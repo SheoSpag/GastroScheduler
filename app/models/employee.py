@@ -16,8 +16,8 @@ class Employee(Base):
     branch_id = Column(Integer, ForeignKey("branch.id", ondelete="CASCADE"), nullable=False)
     branch = relationship("Branch", back_populates="employees")
     
-    locks = relationship("Lock", back_populates="employee")
+    locks = relationship("Lock", back_populates="employee", cascade="all, delete-orphan")
     
-    shifts = relationship("Shift", back_populates="employee")
+    shifts = relationship("Shift", back_populates="employee", cascade="all, delete-orphan")
     
     roles = relationship("Role", secondary=employee_role, back_populates="employees")

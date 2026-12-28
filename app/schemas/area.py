@@ -1,4 +1,4 @@
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from typing import Optional
 from datetime import time
 
@@ -11,13 +11,14 @@ class AreaBase(BaseModel):
     branch_id: int
     
 class AreaCreate(AreaBase):
-    pass 
+    minimum_staff: int = Field(ge=0, le=1000)
+    maximum_staff: int = Field(ge=1, le=1000)
 
 class AreaUpdate(BaseModel):
     opening_time: Optional[time] = None
     closing_time: Optional[time] = None
-    minimum_staff: Optional[int] = None
-    maximum_staff: Optional[int] = None
+    minimum_staff: Optional[int] = Field(default=None, ge=0, le=1000)
+    maximum_staff: Optional[int] = Field(default=None, ge=1, le=1000)
     name: Optional[str] = None
     
 class AreaOut(AreaBase):

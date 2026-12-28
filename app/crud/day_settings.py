@@ -35,7 +35,7 @@ def update_day_settings(db: Session, branch_id: int, week_day: int, day_settings
     try:
         searched_day_settings = get_day_settings(db, branch_id, week_day)
         
-        update_data = day_settings.model_dump(exclude_unset=True)
+        update_data = day_settings.model_dump(exclude_unset=True, exclude_none=True)
         for key, value in update_data.items():
             setattr(searched_day_settings, key, value)
             

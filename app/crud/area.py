@@ -45,13 +45,16 @@ def update_area(db: Session, area_id: int, area: AreaUpdate):
     try:
         searched_area = get_area(db, area_id)
         
-        update_data = area.model_dump(exclude_unset=True)
+        update_data = area.model_dump(exclude_unset=True, exclude_none=True)
         
         for key, value in update_data.items():
             setattr(searched_area, key, value)
             
         if "minimum_staff" in update_data and  update_data["minimum_staff"] == 0:
             raise CustomError(status_code=status.HTTP_400_BAD_REQUEST, detail="Minimum staff must be greater than zero")
+        
+        if searched_area.minimum_staff > searched_area.maximum_staff:
+            raise CustomError(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Minimum staff cannot be greater than maximum staff")
             
         db.commit()
         db.refresh(searched_area)

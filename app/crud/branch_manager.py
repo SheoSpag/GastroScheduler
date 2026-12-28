@@ -61,6 +61,9 @@ def verify_email(db: Session, email: str):
     try:
         user = get_branch_manager_by_email(db, email)
         
+        if not user:
+            raise CustomError(status_code=status.HTTP_404_NOT_FOUND, detail="Branch manager not found")
+        
         if user.is_verified:
             return { "email": "Email already verified"}
         

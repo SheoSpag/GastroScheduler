@@ -73,7 +73,7 @@ def update_branch(db: Session, branch_id: int, branch : BranchUpdate):
     try:
         searched_branch = get_branch(db, branch_id)
         
-        update_data = branch.model_dump(exclude_unset=True)
+        update_data = branch.model_dump(exclude_unset=True, exclude_none=True)
         
         for key, value in update_data.items():
             setattr(searched_branch, key, value)

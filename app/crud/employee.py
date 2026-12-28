@@ -54,7 +54,7 @@ def update_employee(db:Session, employee_id: int, employee: EmployeeUpdate):
     try:
         searched_employee = get_employee(db, employee_id)
         
-        update_data = employee.model_dump(exclude_unset=True)
+        update_data = employee.model_dump(exclude_unset=True, exclude_none=True)
         
         #Only 4 validation
         if "branch_id" in update_data:

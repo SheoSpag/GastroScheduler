@@ -46,7 +46,7 @@ def update_role(db: Session, role_id: int, role: RoleUpdate):
         #Just 4 validation
         searched_role = get_role(db, role_id)
         
-        update_date = role.model_dump(exclude_unset=True)
+        update_date = role.model_dump(exclude_unset=True, exclude_none=True)
         
         for key, value in update_date.items():
             setattr(searched_role, key, value)

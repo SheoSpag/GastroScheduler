@@ -59,10 +59,17 @@ def delete_lock(db: Session, lock_id: int):
     
 
 def update_lock(db: Session, lock_id: int, lock: LockUpdate):
+    from app.models.lock import Lock
     try:
         searched_lock = get_lock(db, lock_id)
         
-        update_data = lock.model_dump(exclude_unset=True)
+        # Only the note can be cleared with null
+        update_data = {key: value for key, value in lock.model_dump(exclude_unset=True).items() if value is not None or key == "note"}
+        
+        if "locked_date" in update_data:
+            repeated = db.query(Lock).filter(Lock.employee_id == searched_lock.employee_id, Lock.locked_date == update_data["locked_date"], Lock.id != lock_id).first()
+            if repeated:
+                raise CustomError(status_code=status.HTTP_409_CONFLICT, detail="There is already a block for that employee on that date")
         
         for key, value in update_data.items():
             setattr(searched_lock, key, value)

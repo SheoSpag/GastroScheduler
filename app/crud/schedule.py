@@ -1,0 +1,206 @@
+from collections import defaultdict
+from datetime import date, datetime, time, timedelta
+
+from fastapi import status
+from sqlalchemy.orm import Session
+
+from app.crud.branch import get_branch
+from app.exceptions.customError import CustomError
+from app.models.area import Area
+from app.models.branch import Branch
+from app.models.employee import Employee
+from app.models.lock import Lock
+from app.models.role import Role
+from app.models.shift import Shift
+from app.utils.error_handler import handle_exception
+from app.utils.shift_rules import MINUTES_PER_DAY, RULES, open_intervals, weekly_minutes
+from services.scheduler import AreaDemand, Worker, solve_week
+
+
+def next_monday(today: date) -> date:
+    return today + timedelta(days=7 - today.weekday())
+
+
+def generate_weekly_schedule(db: Session, branch_id: int, week_start: date | None = None, replace_existing: bool = False):
+    try:
+        week_start = week_start or next_monday(date.today())
+        if week_start.weekday() != 0:
+            raise CustomError(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="week_start must be a Monday")
+
+        get_branch(db, branch_id)
+        # Two simultaneous requests for the same branch must not both write a schedule.
+        branch = db.query(Branch).filter(Branch.id == branch_id).with_for_update().one()
+
+        if not branch.areas:
+            raise CustomError(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="The branch has no areas to schedule")
+        for area in branch.areas:
+            if area.minimum_staff > area.maximum_staff:
+                raise CustomError(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=f"Area '{area.name}' has a minimum staff greater than its maximum")
+
+        old_shift_ids = _branch_shift_ids(db, branch_id, week_start)
+        if old_shift_ids and not replace_existing:
+            raise CustomError(status_code=status.HTTP_409_CONFLICT, detail="The branch already has shifts for that week. Send replace_existing=true to replace them")
+
+        employees = db.query(Employee).filter(Employee.branch_id == branch_id).order_by(Employee.id).all()
+        areas = _build_areas(db, branch, week_start, old_shift_ids)
+        solution = solve_week(
+            areas,
+            _build_workers(db, employees, week_start, old_shift_ids),
+        )
+
+        if solution.status == "timeout":
+            raise CustomError(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="No schedule was found within the time limit, but it was not proven impossible either. Try again with more staff or fewer restrictions")
+        if solution.status == "infeasible":
+            raise CustomError(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=_explain(solution.gaps, branch, week_start))
+
+        if old_shift_ids:
+            db.query(Shift).filter(Shift.id.in_(old_shift_ids)).delete(synchronize_session=False)
+
+        shifts = _build_shifts(solution.assignments, employees, week_start)
+        db.add_all(shifts)
+        db.commit()
+
+        assigned = defaultdict(float)
+        for shift in shifts:
+            assigned[shift.employee_id] += (shift.end_date_time - shift.start_date_time).total_seconds() / 3600
+
+        return {
+            "week_start": week_start,
+            "status": solution.status,
+            "shifts": shifts,
+            "employees": [
+                {
+                    "employee_id": employee.id,
+                    "name": employee.name,
+                    "contracted_hours": round(weekly_minutes(employee.monthly_hours) / 60, 2),
+                    "assigned_hours": assigned[employee.id],
+                }
+                for employee in employees
+            ],
+        }
+    except Exception as e:
+        db.rollback()
+        handle_exception(e, "Internal error generating the schedule")
+
+
+def _branch_shift_ids(db: Session, branch_id: int, week_start: date):
+    rows = (
+        db.query(Shift.id)
+        .join(Role, Shift.role_id == Role.id)
+        .join(Area, Role.area_id == Area.id)
+        .filter(Area.branch_id == branch_id, Shift.date >= week_start, Shift.date < week_start + timedelta(days=7))
+    )
+    return [row.id for row in rows]
+
+
+def _build_areas(db: Session, branch: Branch, week_start: date, ignored_shift_ids):
+    settings = {day.week_day: day for day in branch.days_settings}
+    areas = [
+        AreaDemand(
+            id=area.id,
+            min_staff=area.minimum_staff,
+            max_staff=area.maximum_staff,
+            intervals=open_intervals(area, settings, range(7)),
+        )
+        for area in branch.areas
+    ]
+    for area, demand in zip(branch.areas, areas):
+        if not demand.intervals:
+            raise CustomError(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=f"Area '{area.name}' never opens: its hours and the branch's hours do not overlap")
+
+    # A shift from the Sunday before may still be going on when this week starts, and the other way round.
+    ignored = set(ignored_shift_ids)
+    by_id = {demand.id: demand for demand in areas}
+    nearby = (
+        db.query(Shift, Role.area_id)
+        .join(Role, Shift.role_id == Role.id)
+        .filter(Role.area_id.in_(by_id), Shift.date >= week_start - timedelta(days=1), Shift.date <= week_start + timedelta(days=7))
+    )
+    for shift, area_id in nearby:
+        if shift.id not in ignored:
+            midnight = datetime.combine(week_start, time())
+            by_id[area_id].other_shifts.append(tuple((moment - midnight).total_seconds() / 60 for moment in (shift.start_date_time, shift.end_date_time)))
+
+    too_late = 7 * MINUTES_PER_DAY + RULES.max_shift_minutes
+    for area, demand in zip(branch.areas, areas):
+        already_covered = any(end >= too_late for _, end in demand.other_shifts)
+        if area.minimum_staff and demand.intervals[-1][1] >= too_late and not already_covered:
+            raise CustomError(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=f"Area '{area.name}' opens on Sunday until too late on Monday: shifts must start before Sunday's midnight and cannot last until it closes")
+    return areas
+
+
+def _build_workers(db: Session, employees, week_start: date, ignored_shift_ids):
+    ids = [employee.id for employee in employees]
+    ignored = set(ignored_shift_ids)
+    blocked, fixed = defaultdict(set), defaultdict(list)
+
+    locks = db.query(Lock).filter(Lock.employee_id.in_(ids), Lock.locked_date >= week_start, Lock.locked_date < week_start + timedelta(days=7))
+    for lock in locks:
+        blocked[lock.employee_id].add((lock.locked_date - week_start).days)
+
+    # The Sunday before and the Monday after also matter, because of the rest between shifts.
+    nearby = db.query(Shift).filter(Shift.employee_id.in_(ids), Shift.date >= week_start - timedelta(days=1), Shift.date <= week_start + timedelta(days=7))
+    for shift in nearby:
+        if shift.id in ignored:
+            continue
+        fixed[shift.employee_id].append(_interval(shift, week_start))
+        blocked[shift.employee_id].add((shift.date - week_start).days)
+
+    return [
+        Worker(
+            id=employee.id,
+            contracted_minutes=max(0, weekly_minutes(employee.monthly_hours)),
+            area_ids={role.area_id for role in employee.roles},
+            blocked_days=blocked[employee.id],
+            fixed_shifts=fixed[employee.id],
+        )
+        for employee in employees
+    ]
+
+
+def _interval(shift: Shift, week_start: date):
+    """Minutes from Monday 00:00, rounded outwards so that seconds never shorten a rest."""
+    midnight = datetime.combine(week_start, time())
+    minute = timedelta(minutes=1)
+    return (shift.start_date_time - midnight) // minute, -((midnight - shift.end_date_time) // minute)
+
+
+def _build_shifts(assignments, employees, week_start: date):
+    midnight = datetime.combine(week_start, time())
+    by_id = {employee.id: employee for employee in employees}
+    role_load = defaultdict(int)
+    shifts = []
+
+    for item in sorted(assignments, key=lambda a: (a.start, a.area_id, a.worker_id)):
+        # Staffing is defined per area, so among the employee's roles there, use the least covered that day.
+        roles = [role for role in by_id[item.worker_id].roles if role.area_id == item.area_id]
+        role = min(roles, key=lambda r: (role_load[item.day, r.id], r.id))
+        role_load[item.day, role.id] += item.end - item.start
+        shifts.append(Shift(
+            start_date_time=midnight + timedelta(minutes=item.start),
+            end_date_time=midnight + timedelta(minutes=item.end),
+            date=week_start + timedelta(days=item.day),
+            employee_id=item.worker_id,
+            role_id=role.id,
+        ))
+    return shifts
+
+
+def _explain(gaps, branch: Branch, week_start: date):
+    midnight = datetime.combine(week_start, time())
+    names = {area.id: area.name for area in branch.areas}
+    return {
+        "message": "The minimum staff cannot be covered with the current employees and rules. The gaps show the best coverage found.",
+        "missing_staff_hours": sum(gap.missing_staff * (gap.end - gap.start) for gap in gaps) / 60,
+        "gaps": [
+            {
+                "area_id": gap.area_id,
+                "area": names[gap.area_id],
+                "start": (midnight + timedelta(minutes=gap.start)).isoformat(),
+                "end": (midnight + timedelta(minutes=gap.end)).isoformat(),
+                "missing_staff": gap.missing_staff,
+                "employees_who_could_cover": gap.available_workers,
+            }
+            for gap in gaps
+        ],
+    }

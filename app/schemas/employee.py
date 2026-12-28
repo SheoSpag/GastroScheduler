@@ -1,4 +1,4 @@
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from typing import Optional
 
 class EmployeeBase(BaseModel):
@@ -8,12 +8,13 @@ class EmployeeBase(BaseModel):
     branch_id: int
     
 class EmployeeCreate(EmployeeBase):
-    pass
+    hourly_wage: float = Field(ge=0)
+    monthly_hours: int = Field(ge=0, le=744)
 
 class EmployeeUpdate(BaseModel):
     name: Optional[str] = None
-    hourly_wage: Optional[float] = None
-    monthly_hours: Optional[int] = None
+    hourly_wage: Optional[float] = Field(default=None, ge=0)
+    monthly_hours: Optional[int] = Field(default=None, ge=0, le=744)
     branch_id: Optional[int] = None
 
 class EmployeeOut(EmployeeBase):

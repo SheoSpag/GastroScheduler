@@ -1,5 +1,5 @@
 from datetime import datetime, timedelta
-from jose import jwt
+from jose import JWTError, jwt
 from app.auth.security import verify_password as password_verify
 from datetime import datetime, timedelta, timezone
 from app.exceptions.customError import CustomError
@@ -37,7 +37,7 @@ def verify_email_token(token: str):
         if not email:
             raise CustomError(status_code=400, detail="Invalid token")
         return email
-    except jwt.ExpiredSignatureError:
+    except JWTError:
         raise CustomError(status_code=400, detail="Invalid or expired token")
     
 
