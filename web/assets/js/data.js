@@ -1,0 +1,155 @@
+// What the screens read from the API, and the week worked out from it. Every figure of the app comes from here.
+import { get, listAll } from "./api.js";
+import { NO_AREA, styleAreas } from "./area-style.js";
+import { DAY_MINUTES, addDays, clock, diffDays, mondayOf, today } from "./dates.js";
+import { byName, fold } from "./format.js";
+import { MIN_REST_MINUTES, analyseWeek, merge, openIntervals, weeklyHours } from "./hours.js";
+import { lockText } from "./views/week-parts.js";
+
+/** The API gives up to 62 days of shifts at a time. */
+const MAX_DAYS = 62;
+
+export async function fetchBranch(branchId, signal) {
+  const base = `/branch/${branchId}`;
+  const [areas, roles, employees, locks, settings] = await Promise.all([
+    ...["areas", "roles", "employees", "locks"].map((name) => listAll(`${base}/${name}`, { signal })), get(`${base}/settings/`, { signal }),
+  ]);
+  return { areas, roles, employees: employees.sort(byName), locks, settings: settings ?? [] };
+}
+
+export async function fetchShifts(branchId, from, to, signal) {
+  const parts = [];
+  for (let start = from; start <= to; start = addDays(start, MAX_DAYS)) {
+    const end = addDays(start, MAX_DAYS - 1);
+    parts.push(listAll(`/branch/${branchId}/shifts?from=${start}&to=${end < to ? end : to}`, { signal }));
+  }
+  return (await Promise.all(parts)).flat();
+}
+
+/** The branch and its shifts for some weeks, plus the day before and the day after, which can overlap them. */
+export async function fetchWeeks(branchId, monday, weeks, signal) {
+  const [branch, shifts] = await Promise.all([fetchBranch(branchId, signal), fetchShifts(branchId, addDays(monday, -1), addDays(monday, 7 * weeks), signal)]);
+  return { ...branch, shifts };
+}
+
+/** The closest week with shifts, first after `monday` and then before it. Null if there is none within two months. */
+export async function closestWeek(branchId, monday, signal) {
+  const [next, previous] = await Promise.all([fetchShifts(branchId, addDays(monday, 7), addDays(monday, 6 + MAX_DAYS), signal), fetchShifts(branchId, addDays(monday, -MAX_DAYS), addDays(monday, -1), signal)]);
+  const dates = next.length > 0 ? next.map((shift) => shift.date).sort() : previous.map((shift) => shift.date).sort().reverse();
+  return dates.length > 0 ? mondayOf(dates[0]) : null;
+}
+
+const hoursOf = (item) => (item.end - item.start) / 60;
+
+/** Everything about one week. `filter`: {areaId, roleId, query} narrows the people and the areas, not the data. */
+export function buildModel(monday, data, { areaId = null, roleId = null, query = "" } = {}) {
+  const sunday = addDays(monday, 6);
+  const shifts = data.shifts.filter((shift) => shift.date >= addDays(monday, -1) && shift.date <= addDays(monday, 7));
+  const analysis = analyseWeek(monday, { ...data, shifts });
+  const styles = styleAreas(data.areas);
+  const roles = new Map(data.roles.map((role) => [role.id, role]));
+  const employees = new Map(data.employees.map((person) => [person.id, person]));
+  const locks = new Map(data.locks.filter((lock) => lock.locked_date >= monday && lock.locked_date <= sunday).map((lock) => [`${lock.employee_id}/${lock.locked_date}`, lock]));
+
+  // Somebody who moved to another branch keeps their old shifts here.
+  const people = [...data.employees];
+  for (const { shift } of analysis.around) if (!employees.has(shift.employee_id)) {
+    const gone = { id: shift.employee_id, name: "Ya no está en la sucursal", role_ids: [], monthly_hours: 0, gone: true };
+    employees.set(gone.id, gone);
+    if (analysis.placed.some((item) => item.shift.employee_id === gone.id)) people.push(gone);
+  }
+
+  const assigned = new Map();
+  const byCell = new Map();
+  for (const item of analysis.placed) {
+    assigned.set(item.shift.employee_id, (assigned.get(item.shift.employee_id) ?? 0) + hoursOf(item));
+    const key = `${item.shift.employee_id}/${item.day}`;
+    byCell.set(key, [...(byCell.get(key) ?? []), item]);
+  }
+
+  // Kitchen with kitchen, floor with floor: people follow the area of their first role, then the alphabet.
+  const areaOrder = new Map([...data.areas].sort((a, b) => a.id - b.id).map((area, i) => [area.id, i]));
+  const mainRole = (person) => roles.get(Math.min(...person.role_ids)) ?? null;
+  const place = (person) => areaOrder.get(mainRole(person)?.area_id) ?? 999;
+  people.sort((a, b) => place(a) - place(b) || byName(a, b));
+
+  const matches = (item) => (!areaId || item.areaId === areaId) && (!roleId || item.shift.role_id === roleId);
+  const wanted = fold(query.trim());
+  const belongs = (person) => (!wanted || fold(person.name).includes(wanted))
+    && ((!areaId && !roleId)
+      || person.role_ids.some((id) => (!roleId || id === roleId) && (!areaId || roles.get(id)?.area_id === areaId))
+      || analysis.placed.some((item) => item.shift.employee_id === person.id && matches(item)));
+
+  const model = {
+    monday, data, ...analysis, styles, roles, employees, locks, assigned, byCell, areaId, roleId, query, matches, mainRole,
+    areas: areaId ? data.areas.filter((area) => area.id === areaId) : roleId ? data.areas.filter((area) => area.id === roles.get(roleId)?.area_id) : data.areas,
+    people: people.filter(belongs),
+    isFiltered: Boolean(areaId || roleId || wanted),
+    styleOf: (id) => styles.get(id) ?? NO_AREA,
+    toneOf: (person) => (styles.get(mainRole(person)?.area_id) ?? NO_AREA).tone,
+    roleName: (id) => roles.get(id)?.name ?? "Puesto borrado",
+    isClosed: (day) => Boolean(data.settings.find((item) => item.week_day === ((day % 7) + 7) % 7)?.is_closed),
+    isEmpty: analysis.placed.length === 0,
+    today: today(),
+  };
+  model.problems = problemsOf(model);
+  return model;
+}
+
+/** Shifts that broke a rule after being saved: a day blocked later, new opening hours, a role taken away. */
+function problemsOf(model) {
+  const problems = new Map();
+  const add = (item, text) => problems.set(item.shift.id, [...(problems.get(item.shift.id) ?? []), text]);
+  const openings = new Map(model.data.areas.map((area) => [area.id, merge(openIntervals(area, model.data.settings, [-1, 0, 1, 2, 3, 4, 5, 6, 7]).map((item) => [item.start, item.end]))]));
+  for (const item of model.placed) {
+    const person = model.employees.get(item.shift.employee_id);
+    const lock = model.locks.get(`${person.id}/${item.shift.date}`);
+    if (lock) add(item, `tiene el día bloqueado: ${lockText(lock.lock_reason).toLowerCase()}`);
+    if (model.isClosed(item.day)) add(item, "la sucursal está cerrada ese día");
+    else if (item.areaId && !openings.get(item.areaId)?.some(([start, end]) => start <= item.start && end >= item.end)) add(item, "queda fuera del horario del área");
+    if (!person.gone && !person.role_ids.includes(item.shift.role_id)) add(item, `ya no tiene el puesto ${model.roleName(item.shift.role_id)}`);
+  }
+  const byPerson = new Map();
+  for (const item of [...model.around].sort((a, b) => a.start - b.start)) {
+    const previous = byPerson.get(item.shift.employee_id);
+    if (previous && item.start - previous.end < MIN_REST_MINUTES && item.day >= 0 && item.day < 7) add(item, `no llega a descansar 11 horas desde el turno anterior, que termina a las ${clock(previous.end)}`);
+    byPerson.set(item.shift.employee_id, item);
+  }
+  return problems;
+}
+
+/** The figures of a week, for the people and areas that the model shows. */
+export function metricsOf(model) {
+  const items = model.placed.filter(model.matches);
+  const cells = model.areas.flatMap((area) => model.coverage.get(area.id));
+  const required = cells.reduce((sum, cell) => sum + cell.required, 0);
+  const missing = cells.reduce((sum, cell) => sum + cell.missing, 0);
+  const wage = (item) => model.employees.get(item.shift.employee_id)?.hourly_wage;
+  const priced = items.filter((item) => typeof wage(item) === "number");
+  const hours = items.reduce((sum, item) => sum + hoursOf(item), 0);
+  const pricedHours = priced.reduce((sum, item) => sum + hoursOf(item), 0);
+  const cost = priced.reduce((sum, item) => sum + hoursOf(item) * wage(item), 0);
+  const people = new Set(items.map((item) => item.shift.employee_id));
+  return {
+    hours, cost, required, missing, people: people.size, shifts: items.length,
+    gaps: cells.filter((cell) => cell.missing > 0).length,
+    coverage: required > 0 ? 1 - missing / required : null,
+    unpriced: new Set(items.filter((item) => !priced.includes(item)).map((item) => item.shift.employee_id)).size,
+    costPerHour: pricedHours > 0 ? cost / pricedHours : null,
+    average: people.size > 0 ? hours / people.size : null,
+    contracted: model.people.reduce((sum, person) => sum + weeklyHours(person.monthly_hours), 0),
+    over: [...model.assigned].reduce((sum, [id, worked]) => sum + Math.max(0, worked - weeklyHours(model.employees.get(id).monthly_hours)), 0),
+  };
+}
+
+export const overContract = (model, person) => Math.max(0, (model.assigned.get(person.id) ?? 0) - weeklyHours(person.monthly_hours));
+
+/** Where a shift is in time: {id, text, kind, icon}. */
+export function stageOf(model, item) {
+  if (model.problems.has(item.shift.id)) return { id: "problem", text: "Con conflicto", kind: "bad", icon: "alert" };
+  const now = new Date();
+  const minutes = diffDays(model.monday, today()) * DAY_MINUTES + now.getHours() * 60 + now.getMinutes();
+  if (item.end <= minutes) return { id: "done", text: "Terminado", kind: "plain", icon: "check" };
+  if (item.start <= minutes) return { id: "now", text: "En curso", kind: "good", icon: "clock" };
+  return { id: "next", text: "Programado", kind: "info", icon: "calendar" };
+}

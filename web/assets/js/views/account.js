@@ -1,14 +1,14 @@
-// Cuenta: datos de la sesión, contraseña, tema y salir.
+// Sección de Ajustes, tu cuenta: datos de la sesión, contraseña, tema y salir.
 import { post } from "../api.js";
 import { confirmDialog } from "../dialogs.js";
 import { h, replace } from "../dom.js";
 import { choiceField } from "../forms.js";
 import { leaveSession } from "../main.js";
 import { currentBranch, isOwner, startSession, store } from "../store.js";
-import { button, pageHead, toast } from "../ui.js";
+import { button, toast } from "../ui.js";
 import { passwordForm } from "./auth.js";
 
-export function mount(main) {
+export function accountSection(content) {
   const password = passwordForm({ submitLabel: "Cambiar contraseña", onDone: (me) => { startSession(me); toast("Contraseña cambiada. Las otras sesiones se cerraron."); } });
   const theme = choiceField({ name: "theme", legend: "Tema", value: window.gsTheme.get(), options: [{ value: "system", label: "Como el dispositivo" }, { value: "light", label: "Claro" }, { value: "dark", label: "Oscuro" }] });
   theme.el.addEventListener("change", () => window.gsTheme.set(theme.value));
@@ -20,7 +20,7 @@ export function mount(main) {
     action: () => post("/auth/logout").catch((error) => { if (error.status !== 401) throw error; }),
   }).then((done) => { if (done) leaveSession(); });
 
-  replace(main, pageHead("Cuenta"), h("div", { class: "columns" },
+  replace(content, h("div", { class: "columns" },
     h("section", { class: "panel" }, h("h2", null, "Tus datos"),
       h("dl", { class: "facts" },
         h("div", null, h("dt", null, "Correo"), h("dd", null, store.me.email)),

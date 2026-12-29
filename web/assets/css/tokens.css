@@ -6,93 +6,121 @@
   font-display: swap;
 }
 
-/* Botella (deep green) for the frame and the actions, azulejo (cool tile grey) for the page,
-   mostaza only for "today", tomate only for what is missing. Areas bring the rest of the colour. */
+/* Navy for the frame, one blue for what can be done, neutrals for the rest. The areas and the kinds of
+   absence bring the only other colours, and always next to a code, an icon or a word. */
 :root {
   color-scheme: light;
-  --bg: #e9eeec;
+  --bg: #f5f7fb;
   --surface: #ffffff;
-  --sunk: #dfe6e3;
-  --ink: #15231f;
-  --ink-2: #4a5b55;
-  --line: #c6d1cc;
-  --control: #74857e;
-  --frame: #143d33;
-  --frame-ink: #e6f0ec;
-  --action: #14513f;
-  --action-hover: #0d3f30;
+  --sunk: #edf1f7;
+  --ink: #172033;
+  --ink-2: #5c677c;
+  --line: #e5eaf2;
+  --line-2: #cdd6e3;
+  --control: #8490a5;
+  --navy: #17243a;
+  --frame: #111b2e;
+  --frame-2: #1c2a44;
+  --frame-ink: #c9d4e6;
+  --frame-mute: #93a3bd;
+  --action: #2563eb;
+  --action-hover: #1d4fd0;
   --action-ink: #ffffff;
-  --link: #0f5c46;
-  --today: #f2c14e;
-  --today-ink: #2c2103;
-  --bad: #b3261e;
+  --action-soft: #e8f0fe;
+  --link: #1d4fd0;
+  --blue-2: #60a5fa;
+  --today: #2563eb;
+  --bad: #c81e1e;
   --bad-ink: #ffffff;
-  --bad-soft: #fbe3e0;
-  --warn: #7a4a00;
-  --warn-soft: #fcefd2;
-  --good: #1d6440;
-  --good-soft: #dcefe3;
-  --info-soft: #dde9ee;
-  --night: rgb(21 45 60 / 8%);
-  --focus: #0b57d0;
-  --shade: 0 1px 2px rgb(15 40 33 / 12%);
-  --lift: 0 12px 40px rgb(10 30 25 / 28%);
+  --bad-soft: #fdecec;
+  --bad-mark: #ef4444;
+  --warn: #8a4b00;
+  --warn-soft: #fef4dd;
+  --warn-mark: #f59e0b;
+  --good: #047252;
+  --good-soft: #e2f7ee;
+  --good-mark: #10b981;
+  --info-soft: #e8f0fe;
+  --night: rgb(23 36 58 / 5%);
+  --focus: #1d4fd0;
+  --shade: 0 1px 2px rgb(23 36 58 / 6%);
+  --pop: 0 1px 2px rgb(23 36 58 / 8%), 0 10px 28px rgb(23 36 58 / 14%);
+  --lift: 0 18px 50px rgb(17 27 46 / 28%);
+  --grid: #e5eaf2;
 
-  --font: "Archivo", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-  --narrow: 84%;
-  --wide: 114%;
+  --font: "Archivo", "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --narrow: 88%;
+  --r-s: 5px;
+  --r: 8px;
+  --r-l: 12px;
+  --top: 3.5rem;
 }
 
 [data-theme="dark"] {
   color-scheme: dark;
-  --bg: #111b18;
-  --surface: #1a2723;
-  --sunk: #0c1412;
-  --ink: #e7efec;
-  --ink-2: #a5b6af;
-  --line: #31423c;
-  --control: #7f938b;
-  --frame: #0b2a22;
-  --frame-ink: #dbe9e3;
-  --action: #a7dcc4;
-  --action-hover: #c2ead8;
-  --action-ink: #08261d;
-  --link: #93d3b8;
-  --today: #f2c14e;
-  --today-ink: #2c2103;
-  --bad: #ff9d92;
-  --bad-ink: #3a0905;
-  --bad-soft: #44201d;
-  --warn: #f3c779;
-  --warn-soft: #3a2d13;
-  --good: #92d6ad;
-  --good-soft: #1b3a29;
-  --info-soft: #1d333c;
-  --night: rgb(0 0 0 / 30%);
-  --focus: #8ab8ff;
-  --shade: 0 1px 2px rgb(0 0 0 / 40%);
-  --lift: 0 16px 48px rgb(0 0 0 / 60%);
+  --bg: #0e1626;
+  --surface: #172136;
+  --sunk: #202c45;
+  --ink: #e8eef8;
+  --ink-2: #a5b2c8;
+  --line: #28354f;
+  --line-2: #3a4a69;
+  --control: #7888a5;
+  --navy: #0b1220;
+  --frame: #0a111f;
+  --frame-2: #1a2740;
+  --action: #4b86f0;
+  --action-hover: #6b9cf5;
+  --action-ink: #06122b;
+  --action-soft: #1b2f55;
+  --link: #8fb6fb;
+  --today: #6b9cf5;
+  --bad: #ff9c9c;
+  --bad-ink: #3a0505;
+  --bad-soft: #45202a;
+  --warn: #f6c671;
+  --warn-soft: #3b2f1a;
+  --good: #7ddcb6;
+  --good-soft: #15382f;
+  --info-soft: #1b2f55;
+  --night: rgb(0 0 0 / 22%);
+  --focus: #9cc0ff;
+  --shade: 0 1px 2px rgb(0 0 0 / 35%);
+  --pop: 0 12px 32px rgb(0 0 0 / 50%);
+  --lift: 0 18px 50px rgb(0 0 0 / 60%);
+  --grid: #28354f;
 }
 
-/* Area tones: --t solid (code tag, bar edge), --on text over it, --tint bar body. */
-.tone-0 { --t: #5a6a64; --on: #fff; --tint: #dde4e1; }
-.tone-1 { --t: #1f5c9e; --on: #fff; --tint: #cfe1f4; }
-.tone-2 { --t: #9a4a07; --on: #fff; --tint: #fbdcbd; }
-.tone-3 { --t: #2f6d2a; --on: #fff; --tint: #d2e9c6; }
-.tone-4 { --t: #7b3080; --on: #fff; --tint: #eed8f0; }
-.tone-5 { --t: #6f5a00; --on: #fff; --tint: #f1e5a6; }
-.tone-6 { --t: #0a6a70; --on: #fff; --tint: #c3e8ea; }
-.tone-7 { --t: #a02a56; --on: #fff; --tint: #f8d3df; }
-.tone-8 { --t: #4b4fa3; --on: #fff; --tint: #dcddf6; }
+/* Area tones. --t: solid behind white text; --c: the same hue for chart marks (validated as a set for
+   colour blindness, in this order); --tint: body of a shift; --edge: its border. */
+.tone-0 { --t: #55627a; --c: #7b879b; --on: #fff; --tint: #eef1f6; --edge: #cbd3df; }
+.tone-1 { --t: #2158d6; --c: #2563eb; --on: #fff; --tint: #e6eefe; --edge: #b5cbfa; }
+.tone-2 { --t: #047857; --c: #10b981; --on: #fff; --tint: #def7ec; --edge: #a0e2c8; }
+.tone-3 { --t: #7446d8; --c: #8b5cf6; --on: #fff; --tint: #f0eafe; --edge: #d2c0fb; }
+.tone-4 { --t: #a84f08; --c: #f59e0b; --on: #fff; --tint: #fff0da; --edge: #f7cf94; }
+.tone-5 { --t: #b81f63; --c: #db2777; --on: #fff; --tint: #fde8f1; --edge: #f5b9d3; }
+.tone-6 { --t: #0b7391; --c: #0891b2; --on: #fff; --tint: #def4f9; --edge: #a3dcea; }
+.tone-7 { --t: #855207; --c: #a16207; --on: #fff; --tint: #f8efdb; --edge: #e0cb9b; }
+.tone-8 { --t: #4a40c9; --c: #4f46e5; --on: #fff; --tint: #eae9fd; --edge: #c4c1f8; }
 
 [data-theme="dark"] {
-  & .tone-0 { --t: #a9b8b2; --on: #0f1816; --tint: #33423d; }
-  & .tone-1 { --t: #8fc0f2; --on: #06203b; --tint: #1f4469; }
-  & .tone-2 { --t: #f5ad6d; --on: #371800; --tint: #66390f; }
-  & .tone-3 { --t: #9fd48f; --on: #0c2a08; --tint: #2a5024; }
-  & .tone-4 { --t: #dca5e2; --on: #32073a; --tint: #56305c; }
-  & .tone-5 { --t: #dcc659; --on: #2a2200; --tint: #4f4410; }
-  & .tone-6 { --t: #7dd2d7; --on: #00292c; --tint: #114c51; }
-  & .tone-7 { --t: #f59dbb; --on: #3f0519; --tint: #672a42; }
-  & .tone-8 { --t: #b5b8f7; --on: #14164a; --tint: #393c78; }
+  & .tone-0 { --t: #aab6c9; --c: #8b98ae; --on: #111a2b; --tint: #26324a; --edge: #42506d; }
+  & .tone-1 { --t: #8fb6fb; --c: #4b86f0; --on: #07173a; --tint: #1c3260; --edge: #34559a; }
+  & .tone-2 { --t: #74dcb5; --c: #17b890; --on: #02271b; --tint: #143c33; --edge: #266b58; }
+  & .tone-3 { --t: #c3adfb; --c: #9a77f2; --on: #1f0b52; --tint: #33285e; --edge: #5a4797; }
+  & .tone-4 { --t: #f8c27a; --c: #c98308; --on: #331900; --tint: #44321a; --edge: #7a5822; }
+  & .tone-5 { --t: #f7a3c6; --c: #c2367a; --on: #3f0420; --tint: #4a2139; --edge: #87395f; }
+  & .tone-6 { --t: #86d5ea; --c: #1596b4; --on: #012530; --tint: #123b4a; --edge: #24687f; }
+  & .tone-7 { --t: #e3c88b; --c: #a8842c; --on: #2a1c00; --tint: #3c341f; --edge: #6d5c30; }
+  & .tone-8 { --t: #b9b4fa; --c: #7c6cf0; --on: #130e4a; --tint: #2a2a63; --edge: #4d4b9c; }
+}
+
+/* Kinds of absence: holidays amber, sickness red, a requested day off neutral. */
+.off-vacation { --k: #a45f00; --km: #f59e0b; --kt: #fef1d3; }
+.off-sick { --k: #c81e1e; --km: #ef4444; --kt: #fde7e7; }
+.off-wish, .off-none { --k: #55627a; --km: #8d99ad; --kt: #e9edf4; }
+[data-theme="dark"] {
+  & .off-vacation { --k: #f6c671; --km: #d9931a; --kt: #443417; }
+  & .off-sick { --k: #ff9c9c; --km: #e05252; --kt: #4a222b; }
+  & .off-wish, & .off-none { --k: #b3c0d4; --km: #7888a5; --kt: #2a3650; }
 }

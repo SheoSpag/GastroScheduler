@@ -130,7 +130,7 @@ function failed(entry, { dismiss, again, reload, branchId, monday }) {
     next = "No se cambió ningún turno.";
   } else if (error.status === 422) {
     next = "No se cambió ningún turno.";
-    actions = [linkButton("Revisar áreas", "#/areas", "primary"), linkButton("Revisar horarios", "#/sucursal")];
+    actions = [linkButton("Revisar áreas", "#/areas", "primary"), linkButton("Revisar horarios", "#/ajustes?seccion=horarios")];
   } else if (error.status === 0 || error.status >= 502) {
     title = "Se cortó la conexión mientras se generaba";
     next = "Puede que la semana haya quedado lista igual. Actualizá para verla.";

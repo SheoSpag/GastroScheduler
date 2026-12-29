@@ -63,6 +63,19 @@ export function weekLabelLong(monday) {
   return `${a.d}${a.m === b.m ? "" : ` de ${MONTHS[a.m]}`} al ${b.d} de ${MONTHS[b.m]} de ${b.y}`;
 }
 
+/** "2027-01" of a date, the month `n` later, and "enero de 2027". */
+export const monthOf = (iso) => iso.slice(0, 7);
+export function addMonths(month, n) {
+  const [year, number] = month.split("-").map(Number);
+  const index = year * 12 + number - 1 + n;
+  return `${String(Math.floor(index / 12)).padStart(4, "0")}-${pad((index % 12) + 1)}`;
+}
+export const monthLabel = (month) => `${MONTHS[Number(month.slice(5)) - 1]} de ${month.slice(0, 4)}`;
+export const lastOfMonth = (month) => addDays(`${addMonths(month, 1)}-01`, -1);
+/** The month a week counts for: the one of its Thursday. */
+export const monthOfWeek = (monday) => monthOf(addDays(monday, 3));
+export const firstWeekOf = (month) => mondayOf(`${month}-04`);
+
 /** Minutes between midnight of `day` and a naive local "YYYY-MM-DDTHH:MM[:SS]". */
 export function minutesFrom(day, dateTime) {
   const [date, time] = dateTime.split("T");

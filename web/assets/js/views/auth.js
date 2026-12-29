@@ -4,6 +4,7 @@ import { h, replace } from "../dom.js";
 import { createForm, emailError, nameError, passwordError, required, textField } from "../forms.js";
 import { enter, goToIntended, leaveSession } from "../main.js";
 import { parseHash, rewrite } from "../router.js";
+import { brandMark } from "../shell.js";
 import { store } from "../store.js";
 import { button, linkButton, notice, skeleton } from "../ui.js";
 
@@ -13,7 +14,7 @@ const EVENING = [["tone-1", 2, 34, "Cocina"], ["tone-1", 40, 44, "Cocina"], ["to
 function layout(main, title, lead, ...content) {
   replace(main, h("div", { class: "auth" },
     h("section", { class: "auth-side", "aria-hidden": "true" },
-      h("p", { class: "auth-brand" }, "GastroScheduler"),
+      h("p", { class: "auth-brand" }, brandMark(), "GastroScheduler"),
       h("p", { class: "auth-claim" }, "La semana del restaurante, turno por turno."),
       h("div", { class: "auth-rails" }, EVENING.map(([tone, start, width, name]) => h("div", { class: `auth-rail ${tone}`, vars: { start: `${start}%`, width: `${width}%` } }, h("span", null, name))))),
     h("section", { class: "auth-main" }, h("div", { class: "auth-box" }, h("h1", { tabIndex: -1 }, title), lead && h("p", { class: "lead" }, lead), content))));
@@ -43,7 +44,7 @@ export function login(main) {
     params.volver && notice("info", "Entrá para seguir donde estabas."),
     form.el, extra,
     store.config.signup_enabled && h("p", { class: "auth-alt" }, "¿Es la primera vez? ", h("a", { href: "#/crear-cuenta" }, "Creá la cuenta de tu empresa")),
-    h("p", { class: "auth-alt" }, "Si sos encargado y olvidaste la contraseña, el dueño te puede dar una nueva desde Encargados."));
+    h("p", { class: "auth-alt" }, "¿Olvidaste la contraseña? Si sos encargado, el dueño te da una nueva desde Ajustes. Si sos el dueño, la restablece quien administra el servidor."));
 }
 
 export function signup(main) {
@@ -122,7 +123,7 @@ export function verify(main, { params }) {
     layout(main, "Verificando tu correo", null, skeleton(2, "Verificando…"));
     try {
       const { email } = await post("/auth/verify", { token }, { quiet401: true });
-      layout(main, "Correo verificado", `La cuenta de ${email} ya está activa.`, linkButton(store.me ? "Seguir" : "Entrar", store.me ? "#/semana" : "#/entrar", "primary"));
+      layout(main, "Correo verificado", `La cuenta de ${email} ya está activa.`, linkButton(store.me ? "Seguir" : "Entrar", store.me ? "#/panel" : "#/entrar", "primary"));
       main.querySelector("h1").focus();
     } catch (error) {
       if (error.name !== "ApiError") throw error;

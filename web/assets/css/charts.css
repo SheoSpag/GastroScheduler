@@ -1,0 +1,41 @@
+.chart { display: grid; gap: 0.6rem; min-width: 0; }
+.chart-plot { position: relative; min-width: 0; }
+.chart-plot svg { display: block; width: 100%; }
+.chart-plot:focus-visible { outline-offset: 4px; }
+.chart text { fill: var(--ink-2); font-size: 0.75rem; font-stretch: var(--narrow); }
+.chart .chart-value { fill: var(--ink); font-weight: 640; }
+.chart .grid-line { stroke: var(--grid); stroke-width: 1; }
+.chart .base-line { stroke: var(--line-2); stroke-width: 1; }
+.chart .mark { fill: var(--c, var(--action)); }
+.chart .mark-soft { fill: var(--line-2); }
+.chart .line { fill: none; stroke: var(--c, var(--action)); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.chart .area { fill: var(--c, var(--action)); opacity: 0.09; }
+.chart .dot { fill: var(--c, var(--action)); stroke: var(--surface); stroke-width: 2; }
+.chart .ref-line { stroke: var(--ink-2); stroke-width: 1.5; stroke-dasharray: 6 4; }
+.chart .hover-band { fill: var(--ink); opacity: 0; }
+.chart .hover-band.is-on { opacity: 0.05; }
+.chart-series { --c: var(--action); }
+.legend { display: flex; flex-wrap: wrap; gap: 0.25rem 1rem; font-size: 0.8125rem; color: var(--ink-2); }
+.legend span { display: inline-flex; align-items: center; gap: 0.4rem; }
+.legend i { width: 0.7rem; height: 0.7rem; border-radius: 2px; background: var(--c); }
+.legend i.is-soft { background: var(--line-2); }
+.chart-tip { position: absolute; z-index: 2; top: 0; left: 0; min-width: 9rem; max-width: 16rem; padding: 0.55rem 0.7rem; border: 1px solid var(--line); border-radius: var(--r-s); background: var(--surface); box-shadow: var(--pop); pointer-events: none; font-size: 0.8125rem; }
+.chart-tip p { margin-bottom: 0.25rem; color: var(--ink-2); }
+.chart-tip div { display: flex; align-items: center; gap: 0.45rem; }
+.chart-tip i { width: 0.75rem; height: 3px; border-radius: 2px; background: var(--c); }
+.chart-tip i.is-soft { background: var(--control); }
+.chart-tip strong { min-width: 3.2rem; }
+.chart-table > summary { width: fit-content; font-size: 0.8125rem; color: var(--link); cursor: pointer; }
+.chart-table-scroll { max-height: 18rem; margin-top: 0.4rem; overflow: auto; }
+
+/* Hours per person, against the contract */
+.hbars { display: grid; gap: 0.15rem; }
+.hbar { display: grid; grid-template-columns: minmax(7rem, 11rem) minmax(0, 1fr) 8.5rem; align-items: center; gap: 0.75rem; min-height: 1.875rem; }
+.hbar-track { position: relative; height: 0.75rem; }
+.hbar-track i { position: absolute; inset: 0 auto 0 0; width: var(--w); border-radius: 0 4px 4px 0; background: var(--c, var(--action)); }
+.hbar-track i.is-over { background: var(--warn-mark); }
+.hbar-track b { position: absolute; top: -3px; bottom: -3px; left: var(--at); width: 2px; background: var(--ink); }
+.hbar > span:last-child { white-space: nowrap; }
+.legend b { width: 2px; height: 0.9rem; background: var(--ink); }
+@media (max-width: 599px) { .hbar { grid-template-columns: minmax(0, 1fr) auto; gap: 0 0.75rem; padding: 0.3rem 0; } .hbar-track { grid-row: 2; grid-column: 1 / -1; } }
+@media (forced-colors: active) { .chart .mark, .hbar-track i, .legend i { forced-color-adjust: none; } }

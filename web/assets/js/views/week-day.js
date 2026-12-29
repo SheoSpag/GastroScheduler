@@ -21,7 +21,7 @@ export function renderDay(context) {
     on: { click: () => context.selectDay(d) },
   }, h("span", null, DAYS_SHORT[d]), h("strong", null, dayNumber(dateOf(model, d))), h("span", { class: "day-flag", "aria-hidden": "true" }, !model.isEmpty && !model.isClosed(d) && isShort(d) && "!"))));
 
-  const placed = model.placed.filter((item) => item.day === day && (!model.areaId || item.areaId === model.areaId));
+  const placed = model.placed.filter((item) => item.day === day && model.matches(item));
   const order = new Map(model.data.areas.map((area, i) => [area.id, i]));
   placed.sort((a, b) => (order.get(a.areaId) ?? 99) - (order.get(b.areaId) ?? 99) || a.start - b.start);
   const busy = new Set(model.placed.filter((item) => item.day === day).map((item) => item.shift.employee_id));
@@ -55,11 +55,12 @@ function shiftLine(context, item) {
   const { model, day } = context;
   const style = model.styleOf(item.areaId);
   const person = model.employees.get(item.shift.employee_id);
+  const problems = model.problems.get(item.shift.id);
   return h("li", null, h("button", {
     type: "button", class: ["shift-line", style.tone], data: { focusKey: `c-${person.id}-${day}` },
-    "aria-label": `${person.name}: ${spokenRange(item)}, ${model.roleName(item.shift.role_id)}${style.area ? `, ${style.area.name}` : ""}${model.isClosed(day) ? ". Atención: ese día la sucursal está cerrada" : ""}. Editar`,
+    "aria-label": `${person.name}: ${spokenRange(item)}, ${model.roleName(item.shift.role_id)}${style.area ? `, ${style.area.name}` : ""}${problems ? `. Atención: ${problems.join("; ")}` : ""}. Editar`,
     on: { click: () => openShiftDialog(context, { shift: item.shift }) },
-  }, h("span", { class: "shift-line-head" }, h("strong", { class: "clip" }, person.name), h("span", { class: "shift-time" }, timeRange(item), model.isClosed(day) && icon("alert", 16))),
+  }, h("span", { class: "shift-line-head" }, h("strong", { class: "clip" }, person.name), h("span", { class: "shift-time" }, timeRange(item), problems && icon("alert", 16))),
   h("span", { class: "shift-role" }, areaCode(style), h("span", { class: "clip" }, model.roleName(item.shift.role_id))),
   h("span", { class: "track" }, bar(model.axis, item).el)));
 }

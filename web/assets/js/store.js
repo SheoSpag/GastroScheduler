@@ -11,6 +11,8 @@ export const store = {
   week: null,
   /** Weekly generations: `${branchId}/${monday}` -> {state, ...}. They survive moving to another screen. */
   generations: new Map(),
+  /** What the bell and the search know about the branch: {branchId, data, alerts}. */
+  pulse: null,
 };
 
 export const isOwner = () => store.me?.role === "owner";
@@ -37,6 +39,7 @@ export function clearSession() {
   store.branches = [];
   store.branchId = null;
   store.week = null;
+  store.pulse = null;
   store.generations.clear();
 }
 

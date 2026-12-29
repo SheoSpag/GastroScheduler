@@ -1,92 +1,119 @@
-// Equipo: la lista de personas con sus puestos, horas y próximos días bloqueados.
-import { del, listAll } from "../api.js";
-import { styleAreas, NO_AREA } from "../area-style.js";
-import { shortDate, today } from "../dates.js";
-import { confirmDialog } from "../dialogs.js";
+// Equipo: quiénes son, qué puestos cubren, cuántas horas tienen esta semana y cómo están hoy.
+import { listAll } from "../api.js";
+import { NO_AREA, styleAreas } from "../area-style.js";
+import { fetchBranch } from "../data.js";
+import { addDays, mondayOf, today } from "../dates.js";
 import { h, replace } from "../dom.js";
-import { byName, fold, hours, money, plural } from "../format.js";
+import { fold, hours, money, plural } from "../format.js";
 import { weeklyHours } from "../hours.js";
 import { icon } from "../icons.js";
-import { isOwner, store } from "../store.js";
-import { areaCode, button, createLoader, emptyState, iconButton, linkButton, pageHead, toast } from "../ui.js";
-import { openEmployeeDialog, openLocksDialog, rangesOf } from "./team-dialogs.js";
+import { openMenu } from "../menu.js";
+import { link, rewrite } from "../router.js";
+import { store } from "../store.js";
+import { dataTable } from "../table.js";
+import { avatar, button, createLoader, emptyState, iconButton, linkButton, pageHead, status } from "../ui.js";
+import { roleTags, withoutBranch } from "./common.js";
+import { openAbsenceDialog, openEmployeeDialog, openLocksDialog, removePerson } from "./team-dialogs.js";
 import { lockText } from "./week-parts.js";
 
-export function mount(main, { signal }) {
+const STATES = { trabaja: "Trabaja hoy", libre: "Sin turno hoy", ausente: "Ausente hoy", "sin-puesto": "Sin puesto" };
+
+/** How somebody is today: absent, working, free or without a role. */
+export function todayOf(person, locks, shifts) {
+  const date = today();
+  const lock = locks.find((item) => item.employee_id === person.id && item.locked_date === date);
+  if (lock) return { id: "ausente", text: lockText(lock.lock_reason), kind: `off-${lock.lock_reason ?? "none"}`, icon: lock.lock_reason ?? "lock" };
+  const shift = shifts.find((item) => item.employee_id === person.id && item.date === date);
+  if (shift) return { id: "trabaja", text: `Hoy, ${shift.start_date_time.slice(11, 16)}–${shift.end_date_time.slice(11, 16)}`, kind: "good", icon: "clock" };
+  if (person.role_ids.length === 0) return { id: "sin-puesto", text: "Sin puesto", kind: "warn", icon: "alert" };
+  return { id: "libre", text: "Sin turno hoy", kind: "plain" };
+}
+
+export function mount(main, { params, signal }) {
   const branchId = store.branchId;
-  if (!branchId) {
-    replace(main, pageHead("Equipo"), emptyState({ title: "Primero hace falta una sucursal", text: "Cada persona trabaja en una sucursal.", actions: isOwner() ? [linkButton("Crear sucursal", "#/sucursal", "primary")] : [] }));
-    return null;
-  }
+  if (!branchId) { replace(main, withoutBranch("Equipo")); return null; }
 
+  const filters = { query: "", area: Number(params.area) || null, role: null, state: params.estado in STATES ? params.estado : "" };
+  const table = { sort: "name", descending: false, page: 0, size: 25 };
   let data = null;
-  let query = "";
+
   const add = button("Agregar persona", { kind: "primary", iconName: "plus", "data-focus-key": "add", disabled: true, onClick: () => openEmployeeDialog({ data, branchId, reload }) });
-  const search = h("input", { type: "search", id: "team-search", placeholder: "Nombre o puesto", autocomplete: "off", on: { input: () => { query = search.value; drawList(); } } });
+  const search = h("input", { type: "search", placeholder: "Buscar por nombre o puesto", "aria-label": "Buscar por nombre o puesto", autocomplete: "off", on: { input: () => { filters.query = search.value; table.page = 0; drawList(); } } });
+  const select = (name, label, onPick) => h("select", { "aria-label": label, data: { focusKey: `filter-${name}` }, on: { change: (event) => { onPick(event.target.value); table.page = 0; drawTools(); drawList(); } } });
+  const areaPick = select("area", "Filtrar por área", (value) => { filters.area = Number(value) || null; filters.role = null; });
+  const rolePick = select("role", "Filtrar por puesto", (value) => { filters.role = Number(value) || null; });
+  const statePick = select("state", "Filtrar por estado", (value) => { filters.state = value; });
   const count = h("p", { class: "muted", role: "status" });
-  const tools = h("div", { class: "list-tools", hidden: true }, h("div", { class: "search" }, h("label", { for: "team-search" }, "Buscar"), h("div", { class: "search-box" }, icon("search", 18), search)), count);
+  const tools = h("div", { class: "toolbar", hidden: true }, h("div", { class: "search-box" }, icon("search", 18), search), areaPick, rolePick, statePick, h("div", { class: "toolbar-end" }, count));
   const body = h("div");
-  const load = createLoader(body, { signal, rows: 8 });
-  replace(main, pageHead("Equipo", { actions: [add] }), tools, body);
+  const load = createLoader(body, { signal, rows: 9 });
+  replace(main, pageHead("Equipo", { lead: "Los puestos deciden dónde puede trabajar cada persona y el contrato, cuántas horas recibe al generar.", actions: [add] }), tools, body);
 
-  async function fetchTeam(abort) {
-    const base = `/branch/${branchId}`;
-    const [employees, roles, areas, locks] = await Promise.all(["employees", "roles", "areas", "locks"].map((name) => listAll(`${base}/${name}`, { signal: abort })));
-    return { employees: employees.sort(byName), roles, areas, locks, styles: styleAreas(areas) };
-  }
-
-  function reload(quiet = true) {
-    return load(fetchTeam, (next) => { data = next; draw(); }, { quiet });
-  }
+  const reload = (quiet = true) => load(async (abort) => {
+    const monday = mondayOf(today());
+    const [branch, shifts] = await Promise.all([fetchBranch(branchId, abort), listAll(`/branch/${branchId}/shifts?from=${monday}&to=${addDays(monday, 6)}`, { signal: abort })]);
+    const worked = new Map();
+    for (const shift of shifts) worked.set(shift.employee_id, (worked.get(shift.employee_id) ?? 0) + (Date.parse(`${shift.end_date_time}Z`) - Date.parse(`${shift.start_date_time}Z`)) / 3600000);
+    return { ...branch, shifts, worked, styles: styleAreas(branch.areas), roleOf: new Map(branch.roles.map((role) => [role.id, role])) };
+  }, (next) => { data = next; draw(); }, { quiet });
 
   function draw() {
     add.disabled = false;
     tools.hidden = data.employees.length === 0;
-    if (data.employees.length > 0) return drawList();
+    if (data.employees.length > 0) { drawTools(); return drawList(); }
     replace(body, data.roles.length === 0
       ? emptyState({ title: "Antes del equipo, los puestos", text: "Para que alguien reciba turnos necesita un puesto, por ejemplo Cocinero en Cocina. Creá las áreas y los puestos y volvé acá.", actions: [linkButton("Crear áreas y puestos", "#/areas", "primary")] })
       : emptyState({ title: "Todavía no hay nadie en el equipo", text: "Sumá a cada persona con sus puestos y las horas por mes de su contrato. Con eso se arma la semana.", actions: [button("Agregar persona", { kind: "primary", onClick: () => add.click() })] }));
   }
 
+  function drawTools() {
+    const fill = (el, first, options, value) => { replace(el, h("option", { value: "" }, first), options.map(([id, text]) => h("option", { value: id, selected: String(id) === String(value ?? "") }, text))); el.classList.toggle("is-set", Boolean(value)); };
+    fill(areaPick, "Todas las áreas", data.areas.map((area) => [area.id, area.name]), filters.area);
+    fill(rolePick, "Todos los puestos", data.roles.filter((role) => !filters.area || role.area_id === filters.area).map((role) => [role.id, role.name]), filters.role);
+    fill(statePick, "Todos los estados", Object.entries(STATES), filters.state);
+    rewrite("/equipo", { sucursal: params.sucursal, area: filters.area, estado: filters.state });
+  }
+
   function drawList() {
     if (!data) return;
     const key = document.activeElement?.dataset?.focusKey;
-    const wanted = fold(query.trim());
-    const roleOf = new Map(data.roles.map((role) => [role.id, role]));
-    const rows = data.employees.filter((person) => !wanted || [person.name, ...person.role_ids.map((id) => roleOf.get(id)?.name ?? "")].some((text) => fold(text).includes(wanted)));
-    count.textContent = wanted ? `${rows.length} de ${plural(data.employees.length, "persona", "personas")}` : plural(data.employees.length, "persona", "personas");
-    if (rows.length === 0) return replace(body, emptyState({ title: "Nadie coincide con la búsqueda", actions: [button("Borrar búsqueda", { onClick: () => { search.value = query = ""; drawList(); search.focus(); } })] }));
+    const wanted = fold(filters.query.trim());
+    const state = new Map(data.employees.map((person) => [person.id, todayOf(person, data.locks, data.shifts)]));
+    const rows = data.employees.filter((person) => {
+      const roles = person.role_ids.map((id) => data.roleOf.get(id)).filter(Boolean);
+      return (!wanted || [person.name, ...roles.map((role) => role.name)].some((text) => fold(text).includes(wanted)))
+        && (!filters.area || roles.some((role) => role.area_id === filters.area)) && (!filters.role || person.role_ids.includes(filters.role))
+        && (!filters.state || (filters.state === "sin-puesto" ? person.role_ids.length === 0 : state.get(person.id).id === filters.state));
+    });
+    count.textContent = rows.length === data.employees.length ? plural(rows.length, "persona", "personas") : `${rows.length} de ${plural(data.employees.length, "persona", "personas")}`;
+    if (rows.length === 0) return replace(body, emptyState({ title: "Nadie coincide con los filtros", actions: [button("Quitar los filtros", { onClick: () => { search.value = ""; Object.assign(filters, { query: "", area: null, role: null, state: "" }); drawTools(); drawList(); search.focus(); } })] }));
 
-    replace(body, h("table", { class: "list-table team-table" },
-      h("caption", { class: "sr-only" }, "Personas del equipo"),
-      h("thead", null, h("tr", null, ["Nombre", "Puestos", "Contrato", "Valor hora", "Días bloqueados"].map((text) => h("th", { scope: "col" }, text)), h("th", { scope: "col" }, h("span", { class: "sr-only" }, "Acciones")))),
-      h("tbody", null, rows.map((person) => personRow(person, roleOf)))));
+    const mainStyle = (person) => data.styles.get(data.roleOf.get(Math.min(...person.role_ids))?.area_id) ?? NO_AREA;
+    const areaNames = (person) => [...new Set(person.role_ids.map((id) => data.styles.get(data.roleOf.get(id)?.area_id)?.area.name).filter(Boolean))];
+    const worked = (person) => data.worked.get(person.id) ?? 0;
+    const columns = [
+      { key: "name", label: "Nombre", header: true, sort: (person) => person.name, cell: (person) => h("span", { class: "person" }, avatar(person.name, mainStyle(person).tone), h("span", { class: "person-text" }, h("a", { class: "row-link", href: link("/equipo/persona", { id: person.id }), data: { focusKey: `p-${person.id}` } }, person.name))) },
+      { key: "roles", label: "Puestos", cell: (person) => (person.role_ids.length > 0 ? roleTags(person, data.roleOf, data.styles, NO_AREA) : h("span", { class: "text-warn" }, "Sin puesto")) },
+      { key: "area", label: "Área", sort: (person) => areaNames(person).join(), cell: (person) => areaNames(person).join(", ") || h("span", { class: "muted" }, "Ninguna") },
+      { key: "state", label: "Hoy", sort: (person) => state.get(person.id).text, cell: (person) => { const item = state.get(person.id); return status(item.kind, item.text, item.icon); } },
+      { key: "contract", label: "Contrato", num: true, sort: (person) => person.monthly_hours, cell: (person) => h("span", { class: "nowrap" }, `${hours(weeklyHours(person.monthly_hours))} por semana`, h("span", { class: "cell-sub" }, `${person.monthly_hours} por mes`)) },
+      { key: "worked", label: "Esta semana", sort: worked, cell: (person) => { const total = weeklyHours(person.monthly_hours); const over = worked(person) > total + 0.05; return h("span", { class: "load-cell" }, h("span", null, hours(worked(person)), over && h("span", { class: "text-warn" }, " (pasa el contrato)")), h("span", { class: ["meter", over && "is-over"], "aria-hidden": "true", vars: { fill: `${total > 0 ? Math.min(100, (worked(person) / total) * 100) : 0}%` } })); } },
+      { key: "wage", label: "Valor hora", num: true, sort: (person) => person.hourly_wage, cell: (person) => (typeof person.hourly_wage === "number" ? money(person.hourly_wage) : h("span", { class: "muted" }, "Sin cargar")) },
+      { key: "more", label: "Acciones", hidden: true, className: "row-actions", cell: (person) => { const more = iconButton(`Acciones de ${person.name}`, "more", () => menuOf(person, more), { "aria-haspopup": "menu", "aria-expanded": "false" }); return more; } },
+    ];
+    replace(body, dataTable({ caption: "Personas del equipo", columns, rows, state: table, one: "persona", many: "personas" }));
     if (key) document.querySelector(`main [data-focus-key="${CSS.escape(key)}"]`)?.focus({ preventScroll: true });
   }
 
-  function personRow(person, roleOf) {
-    const upcoming = rangesOf(data.locks.filter((lock) => lock.employee_id === person.id && lock.locked_date >= today()));
-    const locksLabel = upcoming.length > 0 ? `${lockText(upcoming[0].reason)}, ${upcoming[0].from === upcoming[0].to ? shortDate(upcoming[0].from) : `${shortDate(upcoming[0].from)} al ${shortDate(upcoming[0].to)}`}` : "Ninguno próximo";
-    return h("tr", null,
-      h("th", { scope: "row" }, h("button", { type: "button", class: "row-link", data: { focusKey: `p-${person.id}` }, on: { click: () => openEmployeeDialog({ data, branchId, reload, person }) } }, person.name)),
-      h("td", { "data-label": "Puestos" }, person.role_ids.length > 0
-        ? h("ul", { class: "tags" }, person.role_ids.map((id) => roleOf.get(id)).filter(Boolean).map((role) => { const style = data.styles.get(role.area_id) ?? NO_AREA; return h("li", { class: "tag" }, areaCode(style), role.name, style.area && h("span", { class: "sr-only" }, `, ${style.area.name}`)); }))
-        : h("span", { class: "text-warn" }, "Sin puesto: no recibe turnos")),
-      h("td", { "data-label": "Contrato", class: "nowrap" }, plural(person.monthly_hours, "h por mes", "h por mes"), h("span", { class: "cell-sub" }, `${hours(weeklyHours(person.monthly_hours))} por semana`)),
-      h("td", { "data-label": "Valor hora", class: "nowrap" }, typeof person.hourly_wage === "number" ? money(person.hourly_wage) : h("span", { class: "muted" }, "Sin cargar")),
-      h("td", { "data-label": "Días bloqueados" }, h("button", { type: "button", class: "row-link is-soft", data: { focusKey: `l-${person.id}` }, "aria-label": `Días bloqueados de ${person.name}: ${locksLabel}`, on: { click: () => openLocksDialog({ person, branchId, reload }) } }, locksLabel), upcoming.length > 1 && h("span", { class: "cell-sub" }, `y ${plural(upcoming.length - 1, "período más", "períodos más")}`)),
-      h("td", { class: "row-actions" }, iconButton(`Editar a ${person.name}`, "edit", () => openEmployeeDialog({ data, branchId, reload, person })), iconButton(`Eliminar a ${person.name}`, "trash", () => remove(person))));
-  }
-
-  async function remove(person) {
-    const done = await confirmDialog({
-      title: `¿Eliminar a ${person.name}?`, points: ["Se borran todos sus turnos, los pasados y los futuros.", "Se borran sus días bloqueados.", "No se puede deshacer."],
-      confirmLabel: "Eliminar", busyLabel: "Eliminando…", danger: true,
-      action: () => del(`/employee/${person.id}`).catch((error) => { if (error.status !== 404) throw error; }),
-    });
-    if (done) { toast(`${person.name} ya no está en el equipo.`); reload(); }
-  }
+  const menuOf = (person, anchor) => openMenu(anchor, [
+    { label: "Ver la ficha", icon: "user", href: link("/equipo/persona", { id: person.id }) },
+    { label: "Editar datos y puestos", icon: "edit", run: () => openEmployeeDialog({ data, branchId, reload, person }) },
+    { label: "Cargar ausencia", icon: "vacation", run: () => openAbsenceDialog({ people: data.employees, person, branchId, reload }) },
+    { label: "Ver sus días bloqueados", icon: "lock", run: () => openLocksDialog({ person, branchId, reload }) },
+    "-",
+    { label: "Eliminar", icon: "trash", danger: true, run: async () => { if (await removePerson(person)) reload(); } },
+  ], { label: `Acciones de ${person.name}` });
 
   reload(false);
-  return { onParams() {} };
+  return null;
 }

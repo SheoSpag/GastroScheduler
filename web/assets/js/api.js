@@ -17,7 +17,7 @@ export const isStale = (error) => error.status === 404 || error.code === "Someon
 
 export const isAbort = (error) => error?.name === "AbortError";
 
-const listeners = { unauthorized: () => {}, passwordChange: () => {}, changed: () => {} };
+const listeners = { unauthorized: () => {}, passwordChange: () => {}, changed: () => {}, written: () => {} };
 export const onSessionProblem = (handlers) => Object.assign(listeners, handlers);
 
 /**
@@ -42,7 +42,10 @@ export async function request(method, path, { body, signal, quiet401 = false } =
     throw new ApiError(0, null);
   }
 
-  if (response.ok) return data;
+  if (response.ok) {
+    if (method !== "GET" && !path.startsWith("/auth/")) listeners.written();
+    return data;
+  }
   const error = new ApiError(response.status, data, response.headers.get("Retry-After"));
   if (response.status === 401 && !quiet401) listeners.unauthorized();
   if (response.status === 403 && error.code === "You must change your password first") listeners.passwordChange();

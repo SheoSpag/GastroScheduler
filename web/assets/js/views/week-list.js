@@ -1,0 +1,30 @@
+// The same week as a list: one row per shift, to sort, read out or check against something else.
+import { stageOf } from "../data.js";
+import { shortDate } from "../dates.js";
+import { h } from "../dom.js";
+import { hours, moneyWhole, sentence } from "../format.js";
+import { dataTable } from "../table.js";
+import { areaCode, avatar, iconButton, status } from "../ui.js";
+import { openShiftDialog } from "./shift-dialog.js";
+import { shiftMenu } from "./week-actions.js";
+import { timeRange } from "./week-parts.js";
+
+export function renderList(context, state) {
+  const { model } = context;
+  const shown = new Set(model.people.map((person) => person.id));
+  const person = (item) => model.employees.get(item.shift.employee_id);
+  const length = (item) => (item.end - item.start) / 60;
+  const cost = (item) => (typeof person(item).hourly_wage === "number" ? length(item) * person(item).hourly_wage : null);
+  const columns = [
+    { key: "who", label: "Persona", header: true, sort: (item) => person(item).name, cell: (item) => h("span", { class: "person" }, avatar(person(item).name, model.toneOf(person(item)), "s"), h("button", { type: "button", class: "row-link", data: { focusKey: `c-${person(item).id}-${item.day}` }, "aria-label": `Editar el turno de ${person(item).name}, ${shortDate(item.shift.date)}`, on: { click: () => openShiftDialog(context, { shift: item.shift }) } }, person(item).name)) },
+    { key: "when", label: "Día", sort: (item) => item.start, cell: (item) => sentence(shortDate(item.shift.date)) },
+    { key: "time", label: "Horario", sort: (item) => item.start - item.day * 1440, cell: (item) => h("strong", { class: "nowrap" }, timeRange(item)) },
+    { key: "role", label: "Puesto", sort: (item) => model.roleName(item.shift.role_id), cell: (item) => h("span", { class: "tag" }, areaCode(model.styleOf(item.areaId)), model.roleName(item.shift.role_id)) },
+    { key: "area", label: "Área", sort: (item) => model.styleOf(item.areaId).area?.name ?? "", cell: (item) => model.styleOf(item.areaId).area?.name ?? "" },
+    { key: "hours", label: "Horas", num: true, sort: length, cell: (item) => hours(length(item)) },
+    { key: "cost", label: "Costo", num: true, sort: cost, cell: (item) => (cost(item) === null ? h("span", { class: "muted" }, "Sin valor hora") : moneyWhole(cost(item))) },
+    { key: "stage", label: "Estado", sort: (item) => stageOf(model, item).text, cell: (item) => { const stage = stageOf(model, item); return h("span", { title: model.problems.get(item.shift.id)?.join("; ") }, status(stage.kind, stage.text, stage.icon)); } },
+    { key: "more", label: "Acciones", hidden: true, className: "row-actions", cell: (item) => { const more = iconButton(`Acciones del turno de ${person(item).name}, ${shortDate(item.shift.date)}`, "more", () => shiftMenu(context, item, more), { "aria-haspopup": "menu", "aria-expanded": "false" }); return more; } },
+  ];
+  return dataTable({ caption: "Turnos de la semana", columns, rows: model.placed.filter((item) => model.matches(item) && shown.has(item.shift.employee_id)), state, one: "turno", many: "turnos" });
+}

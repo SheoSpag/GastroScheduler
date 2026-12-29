@@ -42,7 +42,21 @@ function lengthOf(start, end) {
   return minutes > 0 ? minutes : minutes + DAY_MINUTES;
 }
 
-export function openShiftDialog(context, { shift, employeeId, day = 0, start = "", end = "", roleId } = {}) {
+/** Asks first; resolves to true once it is gone. */
+export async function removeShift(context, shift) {
+  const { model } = context;
+  const [start, end] = [shift.start_date_time, shift.end_date_time].map((time) => clock(minutesFrom(shift.date, time)));
+  const done = await confirmDialog({
+    title: "¿Borrar este turno?", message: `${model.employees.get(shift.employee_id)?.name}, ${fullDate(shift.date)}, ${start} a ${end}. No se puede deshacer.`,
+    confirmLabel: "Borrar turno", busyLabel: "Borrando…", danger: true,
+    action: () => del(`/shift/${shift.id}`).catch((error) => { if (error.status !== 404) throw error; }),
+  });
+  if (done) { toast("Turno borrado."); context.reload(); }
+  return done;
+}
+
+/** With `shift` it edits it; `to` opens it already pointed at another person or day. Without it, a new one. */
+export function openShiftDialog(context, { shift, to: target, employeeId, day = 0, start = "", end = "", roleId, title } = {}) {
   const { model } = context;
   const editing = Boolean(shift);
   if (editing) {
@@ -51,6 +65,7 @@ export function openShiftDialog(context, { shift, employeeId, day = 0, start = "
     day = Math.round(minutesFrom(model.monday, `${shift.date}T00:00`) / DAY_MINUTES);
     start = clock(minutesFrom(shift.date, shift.start_date_time));
     end = clock(minutesFrom(shift.date, shift.end_date_time));
+    if (target) ({ employeeId, day } = target);
   }
   const people = model.data.employees;
   const personOptions = people.map((person) => ({ value: person.id, label: person.name }));
@@ -97,7 +112,7 @@ export function openShiftDialog(context, { shift, employeeId, day = 0, start = "
         const others = (model.assigned.get(someone.id) ?? 0) - (editing && someone.id === shift.employee_id ? (minutesFrom(shift.date, shift.end_date_time) - minutesFrom(shift.date, shift.start_date_time)) / 60 : 0);
         const total = others + minutes / 60;
         const contracted = weeklyHours(someone.monthly_hours);
-        lines.push(h("p", { class: total > contracted + 0.5 ? "text-warn" : "muted" }, `${someone.name} queda con ${hours(total)} de ${hours(contracted)} esta semana.`));
+        lines.push(h("p", { class: total > contracted + 0.05 ? "text-warn" : "muted" }, `${someone.name} queda con ${hours(total)} de ${hours(contracted)} esta semana.`));
       }
     }
     if (areaId) {
@@ -114,14 +129,13 @@ export function openShiftDialog(context, { shift, employeeId, day = 0, start = "
   for (const field of [from, to]) field.input.addEventListener("input", drawInfo);
 
   const fields = [person, date, role, from, to];
-  const remove = editing && button("Borrar turno", { kind: "quiet-danger", iconName: "trash", onClick: async () => {
+  const remove = editing && button("Borrar", { kind: "quiet-danger", iconName: "trash", "aria-label": "Borrar turno", onClick: async () => {
+    if (!form.busy && await removeShift(context, shift)) dialog.close({ force: true });
+  } });
+  const copy = editing && !target && button("Duplicar", { kind: "quiet", iconName: "copy", "aria-label": "Duplicar turno", onClick: async () => {
     if (form.busy) return;
-    const done = await confirmDialog({
-      title: "¿Borrar este turno?", message: `${model.employees.get(shift.employee_id)?.name}, ${fullDate(shift.date)}, ${start} a ${end}. No se puede deshacer.`,
-      confirmLabel: "Borrar turno", busyLabel: "Borrando…", danger: true,
-      action: () => del(`/shift/${shift.id}`).catch((error) => { if (error.status !== 404) throw error; }),
-    });
-    if (done) { dialog.close({ force: true }); toast("Turno borrado."); context.reload(); }
+    await dialog.tryClose();
+    if (!dialog.el.isConnected) duplicateShift(context, shift);
   } });
   const block = !editing && employeeId && button("Bloquear este día", { kind: "quiet", iconName: "lock", onClick: () => {
     const target = chosen();
@@ -135,7 +149,7 @@ export function openShiftDialog(context, { shift, employeeId, day = 0, start = "
     draftKey: editing ? `shift-${shift.id}` : `shift-new-${employeeId ?? ""}-${model.monday}-${day}`,
     onStale: context.reload, fields, submitLabel: editing ? "Guardar turno" : "Agregar turno",
     layout: [person.el, date.el, noRoles, role.el, h("div", { class: "field-row" }, from.el, to.el), quick, info],
-    secondary: remove || block || [], foot: "dialog-foot",
+    secondary: editing ? [remove, copy] : block || [], foot: "dialog-foot",
     validate(values) {
       const both = values.start_date_time && values.end_date_time;
       return {
@@ -161,7 +175,16 @@ export function openShiftDialog(context, { shift, employeeId, day = 0, start = "
       context.reload();
     },
   });
-  const dialog = openDialog({ title: editing ? "Editar turno" : "Agregar turno", body: form.el, isDirty: form.isDirty, isBusy: () => form.busy, focus: () => (employeeId && !editing ? from.input : person.input) });
+  const dialog = openDialog({ title: title ?? (editing ? "Editar turno" : "Agregar turno"), body: form.el, isDirty: form.isDirty, isBusy: () => form.busy, focus: () => (employeeId && !editing ? from.input : person.input) });
+}
+
+/** A new shift with the same hours and role, on the next day that is free for that person. */
+export function duplicateShift(context, shift) {
+  const { model } = context;
+  const day = Math.round(minutesFrom(model.monday, `${shift.date}T00:00`) / DAY_MINUTES);
+  const free = (d) => !model.isClosed(d) && !model.byCell.has(`${shift.employee_id}/${d}`) && !model.locks.has(`${shift.employee_id}/${dateOf(model, d)}`);
+  const next = [...DAYS.keys()].map((i) => (day + 1 + i) % 7).find(free) ?? day;
+  openShiftDialog(context, { title: "Duplicar turno", employeeId: shift.employee_id, day: next, roleId: shift.role_id, start: clock(minutesFrom(shift.date, shift.start_date_time)), end: clock(minutesFrom(shift.date, shift.end_date_time)) });
 }
 
 export function openCoverageDialog(context, area, day) {

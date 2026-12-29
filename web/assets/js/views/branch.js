@@ -1,4 +1,4 @@
-// Sucursal: horario semanal, sucursales y datos de la empresa.
+// Secciones de Ajustes: horario semanal, sucursales y datos de la empresa.
 import { del, get, patch, post, put } from "../api.js";
 import { DAYS } from "../dates.js";
 import { confirmDialog, openDialog } from "../dialogs.js";
@@ -8,33 +8,29 @@ import { choiceField, createForm, required, textField } from "../forms.js";
 import { span } from "../hours.js";
 import { refreshScreen, updateBranches } from "../main.js";
 import { link, navigate, setLeaveGuard } from "../router.js";
-import { currentBranch, isOwner, rescueWith, store } from "../store.js";
-import { button, createLoader, emptyState, iconButton, notice, pageHead, redrawKeepingFocus, toast } from "../ui.js";
+import { currentBranch, rescueWith, store } from "../store.js";
+import { button, createLoader, emptyState, iconButton, notice, redrawKeepingFocus, toast } from "../ui.js";
 
 const MODES = [["open", "Con horario"], ["free", "Sin restricción"], ["closed", "Cerrado"]];
 const short = (time) => time.slice(0, 5);
 const addressError = (value) => required(value) ?? (value.trim().length < 3 ? "Escribí al menos 3 caracteres." : value.trim().length > 255 ? "Puede tener hasta 255 caracteres." : null);
 
-export function mount(main, { signal }) {
-  const branch = currentBranch();
-  const hoursSection = branch && hoursEditor(branch, signal);
-  const head = h("div", null, pageHead("Sucursal", { lead: branch?.address }));
-  // Editing the list must not mount the screen again: the hours above may have unsaved changes.
-  const list = branch && isOwner() && h("section", { class: "panel" });
-  const redraw = () => { replace(head, pageHead("Sucursal", { lead: currentBranch().address })); redrawKeepingFocus(list, () => drawBranches(list, redraw)); };
-  if (list) drawBranches(list, redraw);
-  replace(main,
-    head,
-    !branch && emptyState(isOwner() ? { title: "Empecemos por tu primera sucursal", text: "Con la dirección alcanza. Después cargás los horarios, las áreas y el equipo.", actions: [button("Agregar sucursal", { kind: "primary", iconName: "plus", onClick: () => openBranchDialog(null, refreshScreen) })] } : { title: "Todavía no tenés sucursal", text: "Pedile al dueño que te asigne una." }),
-    hoursSection,
-    isOwner() && h("div", { class: "columns" }, list, companySection()));
-  return null;
+/** The section of the weekly hours; on its own because it is the only one with unsaved changes to protect. */
+export function hoursSection(content, { signal }) {
+  replace(content, hoursEditor(currentBranch(), signal));
+}
+
+export function branchesSection(content, { actions }) {
+  const panel = h("section", { class: "panel" });
+  const redraw = () => redrawKeepingFocus(panel, () => drawBranches(panel, redraw));
+  replace(actions, button("Agregar sucursal", { kind: "primary", iconName: "plus", "data-focus-key": "add-branch", onClick: () => openBranchDialog(null, redraw) }));
+  drawBranches(panel, redraw);
+  replace(content, panel);
 }
 
 function hoursEditor(branch, signal) {
   const body = h("div");
-  const section = h("section", { class: "panel hours-panel", "aria-labelledby": "hours-title" }, h("h2", { id: "hours-title" }, "Horario semanal"),
-    h("p", { class: "muted" }, "Si cierra más temprano de lo que abre, cierra al día siguiente: 18:00 a 02:00. Sin restricción quiere decir que ese día la sucursal no limita a las áreas."), body);
+  const section = h("section", { class: "panel hours-panel", "aria-label": "Horario semanal" }, body);
   const load = createLoader(body, { signal, rows: 7 });
   let rows = [];
   let busy = false;
@@ -167,11 +163,10 @@ function hoursEditor(branch, signal) {
 }
 
 function drawBranches(section, redraw) {
-  replace(section, h("h2", null, "Sucursales"),
-    h("ul", { class: "plain-list" }, store.branches.map((item) => h("li", { class: "line" },
-      h("div", { class: "grow" }, item.id === store.branchId ? h("strong", null, item.address) : h("a", { href: link("/sucursal", { sucursal: item.id }) }, item.address), item.id === store.branchId && h("span", { class: "cell-sub" }, "La que estás viendo")),
-      iconButton(`Editar ${item.address}`, "edit", () => openBranchDialog(item, redraw), { "data-focus-key": `b-${item.id}` }), iconButton(`Eliminar ${item.address}`, "trash", () => removeBranch(item, redraw))))),
-    h("div", { class: "panel-foot" }, button("Agregar sucursal", { iconName: "plus", "data-focus-key": "add-branch", onClick: () => openBranchDialog(null, redraw) })));
+  if (store.branches.length === 0) return replace(section, emptyState({ title: "Empecemos por tu primera sucursal", text: "Con la dirección alcanza. Después cargás los horarios, las áreas y el equipo." }));
+  replace(section, h("ul", { class: "plain-list" }, store.branches.map((item) => h("li", { class: "line" },
+      h("div", { class: "grow" }, item.id === store.branchId ? h("strong", null, item.address) : h("a", { href: link("/ajustes", { sucursal: item.id, seccion: "sucursales" }) }, item.address), item.id === store.branchId && h("span", { class: "cell-sub" }, "La que estás viendo")),
+      iconButton(`Editar ${item.address}`, "edit", () => openBranchDialog(item, redraw), { "data-focus-key": `b-${item.id}` }), iconButton(`Eliminar ${item.address}`, "trash", () => removeBranch(item, redraw))))));
 }
 
 function openBranchDialog(branch, redraw) {
@@ -181,12 +176,11 @@ function openBranchDialog(branch, redraw) {
     async onSubmit(values) {
       const text = values.address.trim();
       const saved = branch ? await patch(`/branch/${branch.id}`, { address: text }) : await post("/branch/", { address: text, company_id: store.me.company.id });
-      const first = store.branches.length === 0;
       updateBranches([...store.branches.filter((item) => item.id !== saved.id), saved]);
       dialog.close({ force: true });
       toast(branch ? "Sucursal guardada." : "Sucursal agregada. Ahora cargá sus horarios.");
       redraw();
-      if (!branch && !first) navigate("/sucursal", { sucursal: saved.id });
+      if (!branch) navigate("/ajustes", { sucursal: saved.id, seccion: "horarios" });
     },
   });
   const dialog = openDialog({ title: branch ? "Editar sucursal" : "Agregar sucursal", size: "s", body: form.el, isDirty: form.isDirty, isBusy: () => form.busy });
@@ -208,7 +202,7 @@ async function removeBranch(branch, redraw) {
   refreshScreen();
 }
 
-function companySection() {
+export function companySection(content) {
   const name = textField({ name: "name", label: "Nombre", value: store.me.company.name, maxlength: 120, autocomplete: "organization", hint: "Sale en la hoja impresa." });
   const form = createForm({
     draftKey: "company", fields: [name], submitLabel: "Guardar nombre", kind: "plain", validate: (values) => ({ name: required(values.name) }),
@@ -219,5 +213,5 @@ function companySection() {
       toast("Nombre de la empresa guardado.");
     },
   });
-  return h("section", { class: "panel" }, h("h2", null, "Empresa"), form.el);
+  replace(content, h("section", { class: "panel is-narrow" }, form.el));
 }

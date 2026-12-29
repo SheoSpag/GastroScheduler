@@ -89,12 +89,13 @@ export function analyseWeek(monday, { areas, roles, settings, shifts }) {
   let last = -Infinity;
   for (const area of areas) {
     const own = placed.filter((item) => item.areaId === area.id);
-    const days = Array.from({ length: 7 }, () => ({ segments: [], missing: 0, over: false, open: false }));
+    const days = Array.from({ length: 7 }, () => ({ segments: [], missing: 0, required: 0, over: false, open: false }));
     for (const interval of openIntervals(area, settings, [0, 1, 2, 3, 4, 5, 6])) {
       const cell = days[interval.day];
       cell.open = true;
       for (const segment of staffing(interval, own)) {
         cell.segments.push(segment);
+        cell.required += (area.minimum_staff * (segment.end - segment.start)) / 60;
         cell.missing += (Math.max(0, area.minimum_staff - segment.count) * (segment.end - segment.start)) / 60;
         if (segment.count > area.maximum_staff) cell.over = true;
       }

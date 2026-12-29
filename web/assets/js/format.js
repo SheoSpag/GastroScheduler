@@ -8,6 +8,10 @@ export const hours = (value) => `${hoursFormat.format(value)} h`;
 export const money = (value) => (Number.isInteger(value) ? moneyRound : moneyFormat).format(value);
 export const moneyWhole = (value) => moneyRound.format(value);
 export const decimalForInput = (value) => (value === null || value === undefined ? "" : decimalInput.format(value));
+/** Rounded down: 99,6 % covered is not "100 %". */
+export const percent = (value) => `${Math.floor(value * 100 + 1e-9)} %`;
+/** "$ 1,2 M", "$ 350 mil": for the axis of a chart. */
+export const moneyShort = (value) => (value >= 1e6 ? `$ ${hoursFormat.format(value / 1e6)} M` : value >= 1e4 ? `$ ${hoursFormat.format(Math.round(value / 1e3))} mil` : moneyRound.format(value));
 export const plural = (n, one, many) => `${hoursFormat.format(n)} ${n === 1 ? one : many}`;
 
 /** Reads "3.500,50", "3500,5", "3500.50" or "3.500". Returns NaN if it is not a number. */

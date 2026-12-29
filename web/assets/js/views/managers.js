@@ -1,25 +1,27 @@
-// Encargados (solo dueño): accesos por sucursal, con contraseña temporal que se muestra una única vez.
+// Sección de Ajustes, encargados (solo dueño): accesos por sucursal, con contraseña temporal que se muestra una única vez.
 import { del, listAll, patch, post } from "../api.js";
 import { confirmDialog, openDialog } from "../dialogs.js";
 import { h, replace } from "../dom.js";
 import { createForm, emailError, selectField, textField } from "../forms.js";
+import { icon } from "../icons.js";
 import { store } from "../store.js";
-import { button, createLoader, emptyState, linkButton, notice, pageHead, toast } from "../ui.js";
+import { button, createLoader, emptyState, linkButton, notice, toast } from "../ui.js";
 
 const branchOptions = () => store.branches.map((branch) => ({ value: branch.id, label: branch.address }));
 /** Without a mail provider on the server nobody has to verify their address. */
 const mustVerify = (manager) => store.config.email_verification && !manager.is_verified;
 const addressOf = (id) => store.branches.find((branch) => branch.id === id)?.address ?? "Sucursal eliminada";
 
-export function mount(main, { signal }) {
+export function managersSection(content, { signal, actions }) {
   const body = h("div");
   const load = createLoader(body, { signal, rows: 4 });
   const noBranches = store.branches.length === 0;
   const add = button("Agregar encargado", { kind: "primary", iconName: "plus", "data-focus-key": "add", onClick: openCreate });
-  replace(main, pageHead("Encargados", { lead: "Cada encargado maneja el equipo, las áreas y la semana de una sola sucursal. No puede crear sucursales ni otros accesos.", actions: noBranches ? [] : [add] }), body);
+  if (!noBranches) replace(actions, add);
+  replace(content, body, permissions());
   if (noBranches) {
-    replace(body, emptyState({ title: "Primero hace falta una sucursal", text: "Cada encargado entra a una sucursal.", actions: [linkButton("Crear sucursal", "#/sucursal", "primary")] }));
-    return null;
+    replace(body, emptyState({ title: "Primero hace falta una sucursal", text: "Cada encargado entra a una sucursal.", actions: [linkButton("Crear sucursal", "#/ajustes?seccion=sucursales", "primary")] }));
+    return;
   }
 
   const reload = (quiet = true) => load((abort) => listAll("/manager/", { signal: abort }), draw, { quiet });
@@ -30,7 +32,7 @@ export function mount(main, { signal }) {
       return;
     }
     const key = document.activeElement?.dataset?.focusKey;
-    replace(body, h("table", { class: "list-table" }, h("caption", { class: "sr-only" }, "Encargados"),
+    replace(body, h("div", { class: "table-wrap" }, h("table", { class: "list-table" }, h("caption", { class: "sr-only" }, "Encargados"),
       h("thead", null, h("tr", null, ["Correo", "Sucursal", "Estado"].map((text) => h("th", { scope: "col" }, text)), h("th", { scope: "col" }, h("span", { class: "sr-only" }, "Acciones")))),
       h("tbody", null, managers.map((manager) => h("tr", { class: !manager.is_active && "is-off" },
         h("th", { scope: "row" }, manager.email),
@@ -40,7 +42,7 @@ export function mount(main, { signal }) {
           store.branches.length > 1 && button("Cambiar sucursal", { kind: "quiet", "data-focus-key": `m-${manager.id}`, "aria-label": `Cambiar la sucursal de ${manager.email}`, onClick: () => openMove(manager) }),
           button("Nueva contraseña", { kind: "quiet", "aria-label": `Dar una contraseña nueva a ${manager.email}`, "data-focus-key": `p-${manager.id}`, onClick: () => reset(manager) }),
           button(manager.is_active ? "Deshabilitar" : "Habilitar", { kind: "quiet", "aria-label": `${manager.is_active ? "Deshabilitar" : "Habilitar"} a ${manager.email}`, "data-focus-key": `t-${manager.id}`, onClick: () => toggle(manager) }),
-          button("Eliminar", { kind: "quiet-danger", "aria-label": `Eliminar a ${manager.email}`, onClick: () => remove(manager) })))))));
+          button("Eliminar", { kind: "quiet-danger", "aria-label": `Eliminar a ${manager.email}`, onClick: () => remove(manager) }))))))));
     if (key) document.querySelector(`main [data-focus-key="${CSS.escape(key)}"]`)?.focus({ preventScroll: true });
   }
 
@@ -119,5 +121,17 @@ export function mount(main, { signal }) {
   }
 
   reload(false);
-  return null;
+}
+
+/** What the server allows to each kind of account. */
+const PERMISSIONS = [
+  ["Turnos, equipo, ausencias, áreas y horarios de su sucursal", true], ["Generar la semana", true], ["Ver costos y análisis de su sucursal", true],
+  ["Ver y manejar todas las sucursales", false], ["Crear y eliminar sucursales", false], ["Dar y quitar accesos", false], ["Cambiar el nombre de la empresa", false],
+];
+
+function permissions() {
+  const mark = (allowed) => h("td", null, h("span", { class: allowed ? "yes" : "no" }, icon(allowed ? "check" : "close", 18), h("span", { class: "sr-only" }, allowed ? "Sí" : "No")));
+  return h("section", { class: "panel" }, h("h2", null, "Qué puede hacer cada uno"), h("table", { class: "mini-table perm-table" },
+    h("thead", null, h("tr", null, h("th", { scope: "col" }, "Permiso"), h("th", { scope: "col" }, "Dueño"), h("th", { scope: "col" }, "Encargado"))),
+    h("tbody", null, PERMISSIONS.map(([text, manager]) => h("tr", null, h("th", { scope: "row" }, text), mark(true), mark(manager))))));
 }

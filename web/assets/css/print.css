@@ -1,7 +1,8 @@
 @page { size: A4 landscape; margin: 8mm; }
 
 /* With a sheet ready, only the sheet; any other screen prints as it is, without the frame. */
-.topbar, .bottom-nav, .toasts, .skip, dialog { display: none !important; }
+.sidebar, .topbar, .bottom-nav, .toasts, .skip, .menu, .popover, dialog { display: none !important; }
+.shell { display: block !important; }
 html, body { background: #fff !important; color: #000 !important; padding: 0 !important; }
 body:has(#print > *) #app { display: none; }
 
