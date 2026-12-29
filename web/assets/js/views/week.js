@@ -178,9 +178,10 @@ export function mount(main, { params, signal }) {
     const totals = metricsOf(model);
     const partial = Boolean(model.areaId || model.roleId);
     replace(summary,
-      totals.missing > 0
+      // Coverage belongs to the whole team: it says nothing about the person being searched.
+      !model.query.trim() && (totals.missing > 0
         ? h("div", { class: "is-bad" }, icon("alert", 18), h("strong", null, `Faltan ${hours(totals.missing)}`), "para llegar al mínimo")
-        : totals.required > 0 && h("div", { class: "is-good" }, icon("check", 18), h("strong", null, "Mínimos cubiertos")),
+        : totals.required > 0 && h("div", { class: "is-good" }, icon("check", 18), h("strong", null, "Mínimos cubiertos"))),
       h("div", null, h("strong", null, hours(totals.hours)), partial ? "con este filtro" : `de ${num(totals.contracted)} de contrato`),
       h("div", null, h("strong", null, num(totals.shifts)), totals.shifts === 1 ? "turno" : "turnos"),
       h("div", null, h("strong", null, num(totals.people)), `de ${plural(model.people.filter((person) => !person.gone).length, "persona", "personas")} con turnos`),
