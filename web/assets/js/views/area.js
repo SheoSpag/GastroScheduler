@@ -55,7 +55,7 @@ export function mount(main, { params, signal }) {
               : h("p", null, h("strong", null, hours(totals.hours)), " cargadas", totals.coverage !== null && [", ", h("strong", null, percent(totals.coverage)), " del mínimo cubierto"], totals.cost > 0 && [", ", h("strong", null, moneyWhole(totals.cost)), " en sueldos"], ".")),
           h("section", { class: "card" }, cardHead(`Equipo (${people.length})`, roles.length > 0 && button("Sumar a alguien", { iconName: "plus", "data-focus-key": "assign", onClick: () => assign() })),
             people.length === 0 ? h("p", { class: "muted" }, roles.length === 0 ? "Primero creá un puesto y después asignáselo a la gente." : "Nadie tiene un puesto de esta área todavía.")
-              : h("ul", { class: "plain-list" }, people.map((person) => h("li", { class: "line" }, avatar(person.name, style.tone, "s"),
+              : h("ul", { class: "plain-list" }, people.map((person) => h("li", { class: "line is-loose" }, avatar(person.name, style.tone, "s"),
                 h("div", { class: "grow" }, h("a", { class: "row-link", href: link("/equipo/persona", { id: person.id }) }, h("strong", null, person.name)), h("span", { class: "cell-sub" }, `${hours(model.assigned.get(person.id) ?? 0)} de ${hours(weeklyHours(person.monthly_hours))} en la semana`)),
                 h("ul", { class: "tags" }, roles.filter((role) => person.role_ids.includes(role.id)).map((role) => h("li", { class: "status" }, role.name, h("button", { type: "button", class: "tag-x", "aria-label": `Quitarle ${role.name} a ${person.name}`, title: `Quitarle ${role.name}`, on: { click: async () => { if (await unassignRole(person, role)) reload(); } } }, "×"))))))))),
         h("div", { class: "split-col" },

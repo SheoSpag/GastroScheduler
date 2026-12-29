@@ -13,7 +13,7 @@ import { link, rewrite } from "../router.js";
 import { alertRow } from "../shell.js";
 import { isOwner, store } from "../store.js";
 import { areaCode, button, createLoader, linkButton, metric, pageHead, status, toast, weekPicker } from "../ui.js";
-import { withoutBranch } from "./common.js";
+import { costGaps, withoutBranch } from "./common.js";
 import { areaKey, miniWeek } from "./mini-week.js";
 import { ruleList } from "./rules.js";
 import { askGenerate, generationPanel, isGenerating, onGenerationChange } from "./week-generate.js";
@@ -107,7 +107,7 @@ export function mount(main, { params, signal }) {
     const fresh = entry?.state === "done" && !entry.replaceExisting;
     return step(4, "Mirá cómo quedó", h("div", { class: "actions" }, fresh && button("Descartar lo generado", { kind: "quiet-danger", iconName: "trash", onClick: () => discard(entry) }), linkButton("Abrir en Turnos", link("/semana", { semana: monday }), "primary")), h("div", { class: "stack-l" },
       h("div", { class: "metrics is-flat" }, metric({ label: "Cobertura del mínimo", value: totals.coverage === null ? "–" : percent(totals.coverage) }), metric({ label: "Turnos", value: num(totals.shifts), note: `Para ${plural(totals.people, "persona", "personas")}` }),
-        metric({ label: "Horas", value: num(totals.hours), unit: "h", note: `De ${hours(totals.contracted)} de contrato` }), metric({ label: "Costo laboral", value: totals.cost > 0 ? moneyWhole(totals.cost) : "–", note: totals.unpriced > 0 ? `Falta el valor hora de ${plural(totals.unpriced, "persona", "personas")}` : undefined })),
+        metric({ label: "Horas", value: num(totals.hours), unit: "h", note: `De ${hours(totals.contracted)} de contrato` }), metric({ label: "Costo laboral", value: totals.cost > 0 ? moneyWhole(totals.cost) : "–", note: costGaps(totals) ?? undefined })),
       alerts.length > 0 && h("ul", { class: "alert-list" }, alerts.slice(0, 5).map(alertRow)),
       miniWeek(model), areaKey(model)), alerts.some((alert) => alert.level === "bad") ? "stop" : "ok");
   }
@@ -159,7 +159,7 @@ function reviewOf(model) {
   const plan = planOf(model);
   const before = items.length;
   for (const { area, roles, people, needed, available } of plan) {
-    if (openIntervals(area, data.settings, WEEK).length === 0) { add("warn", `${area.name} no abre en la semana`, "No recibe turnos: su horario no coincide con el de la sucursal.", link("/areas/detalle", { id: area.id }), "Ver área"); continue; }
+    if (openIntervals(area, data.settings, WEEK).length === 0) { const needs = area.minimum_staff > 0; add(needs ? "bad" : "warn", `${area.name} no abre en la semana`, needs ? "Pide gente, pero su horario no coincide con el de la sucursal: así no se puede generar." : "No recibe turnos: su horario no coincide con el de la sucursal.", link("/areas/detalle", { id: area.id }), "Ver área", needs); continue; }
     if (needed === 0) continue;
     if (roles.size === 0) { add("bad", `${area.name} no tiene puestos`, "Sin un puesto no se le puede asignar gente.", link("/areas/detalle", { id: area.id }), "Agregar puesto"); continue; }
     if (people.length === 0) { add("bad", `Nadie tiene un puesto de ${area.name}`, null, link("/areas/detalle", { id: area.id }), "Asignar personas"); continue; }

@@ -6,6 +6,8 @@ const decimalInput = new Intl.NumberFormat("es-AR", { maximumFractionDigits: 2, 
 export const num = (value) => hoursFormat.format(value);
 export const hours = (value) => `${hoursFormat.format(value)} h`;
 export const money = (value) => (Number.isInteger(value) ? moneyRound : moneyFormat).format(value);
+/** For small amounts that are the result of a division. */
+export const moneyCents = (value) => money(Math.round(value * 100) / 100);
 export const moneyWhole = (value) => moneyRound.format(value);
 export const decimalForInput = (value) => (value === null || value === undefined ? "" : decimalInput.format(value));
 /** Rounded down: 99,6 % covered is not "100 %". */

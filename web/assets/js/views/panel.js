@@ -4,13 +4,13 @@ import { chart } from "../charts.js";
 import { buildModel, fetchWeeks, metricsOf } from "../data.js";
 import { DAYS, addDays, dayNumber, fullDate, isIsoDate, longDate, mondayOf, monthShort, today, weekLabel, weekLabelLong, weekday } from "../dates.js";
 import { h, replace } from "../dom.js";
-import { hours, money, moneyShort, moneyWhole, num, percent, plural, sentence } from "../format.js";
+import { hours, moneyCents, moneyShort, moneyWhole, num, percent, plural, sentence } from "../format.js";
 import { icon } from "../icons.js";
 import { link, rewrite } from "../router.js";
 import { alertRow } from "../shell.js";
 import { currentBranch, isOwner, store } from "../store.js";
 import { boardSkeleton, button, cardHead, createLoader, emptyState, linkButton, metric, notice, weekPicker } from "../ui.js";
-import { deltaText, jumpToShifts } from "./common.js";
+import { costGaps, deltaText, jumpToShifts } from "./common.js";
 import { areaKey, miniWeek } from "./mini-week.js";
 import { needsSetup, onboarding } from "./onboarding.js";
 import { openShiftDialog } from "./shift-dialog.js";
@@ -98,7 +98,7 @@ export function mount(main, { params, signal }) {
         ? metric({ label: "Trabajan hoy", value: num(workingOn(model, day)), unit: `de ${plural(data.employees.length, "persona", "personas")}`, href: week, iconName: "team", ...(compare ? { delta: deltaText(workingOn(model, day), workingOn(previous, day), num), note: `que el ${DAYS[day]} pasado` } : { note: "Sin semana anterior para comparar" }) })
         : metric({ label: "Con turnos en la semana", value: num(now.people), unit: `de ${plural(data.employees.length, "persona", "personas")}`, href: week, iconName: "team", ...(compare ? { delta: deltaText(now.people, before.people, num), note: "que la semana anterior" } : { note: "Sin semana anterior para comparar" }) }),
       metric({ label: isNow ? "Ausentes hoy" : "Ausentes en la semana", value: num(away(model, isNow ? day : undefined)), unit: "con licencia", href: link("/disponibilidad", { mes: monday.slice(0, 7) }), iconName: "vacation", delta: deltaText(away(model, isNow ? day : undefined), away(previous, isNow ? day : undefined), num), note: isNow ? `que el ${DAYS[day]} pasado` : "que la semana anterior" }),
-      metric({ label: "Horas sin cubrir", value: model.isEmpty ? "–" : num(now.missing), unit: model.isEmpty ? undefined : "h", href: week, iconName: "alert", ...(model.isEmpty ? { note: "La semana no tiene turnos" } : compare ? { delta: deltaText(now.missing, before.missing, hours, false), note: "que la semana anterior" } : { note: now.missing === 0 ? "Todos los mínimos cubiertos" : `En ${plural(now.gaps, "día de un área", "días de un área")}` }) }),
+      metric({ label: "Horas sin cubrir", value: model.isEmpty ? "–" : num(now.missing), unit: model.isEmpty ? undefined : "h", href: week, iconName: "alert", ...(model.isEmpty ? { note: "La semana no tiene turnos" } : compare ? { delta: deltaText(now.missing, before.missing, hours, false), note: "que la semana anterior" } : { note: now.missing === 0 ? "Todos los mínimos cubiertos" : `En ${plural(now.shortDays, "día", "días")} de la semana` }) }),
       metric({ label: "Horas de la semana", value: num(now.hours), unit: "h", href: link("/analisis", { semana: monday }), iconName: "clock", ...(compare ? { delta: deltaText(now.hours, before.hours, hours), note: "que la semana anterior" } : { note: `${hours(now.contracted)} de contrato` }) }));
   }
 
@@ -115,8 +115,8 @@ export function mount(main, { params, signal }) {
     const delta = compare && deltaText(now.cost, before.cost, moneyWhole, false);
     return h("section", { class: "card" }, cardHead("Costo laboral", h("a", { href: link("/analisis", { semana: monday, ver: "costo" }) }, "Ver análisis")),
       h("div", null, h("p", { class: "metric-value" }, now.cost > 0 ? moneyWhole(now.cost) : "–"),
-        h("p", { class: "metric-note" }, delta ? [h("span", { class: ["delta", delta.good === true && "delta-good", delta.good === false && "delta-bad"] }, delta.text), " que la semana anterior"] : now.cost > 0 ? "En sueldos esta semana" : model.isEmpty ? "La semana no tiene turnos" : "Cargá el valor hora de cada persona para verlo",
-          now.unpriced > 0 && now.cost > 0 && `. Falta el valor hora de ${plural(now.unpriced, "persona", "personas")}`)),
+        h("p", { class: "metric-note" }, delta ? [h("span", { class: ["delta", delta.good === true && "delta-good", delta.good === false && "delta-bad"] }, delta.text), " que la semana anterior"] : now.cost > 0 ? "En sueldos esta semana" : model.isEmpty ? "La semana no tiene turnos" : now.unpriced > 0 ? "Cargá el valor hora de cada persona para verlo" : costGaps(now) ?? "Sin costo esta semana",
+          now.cost > 0 && costGaps(now) && `. ${costGaps(now)}`)),
       some && chart({ caption: "Costo laboral por semana", series: [{ name: "Costo", tone: "tone-1" }], height: 170, format: moneyWhole, axis: moneyShort,
         points: models.map((one, i) => ({ label: `${dayNumber(one.monday)} ${monthShort(one.monday)}`, spoken: `Semana del ${weekLabel(one.monday)}`, values: [one.isEmpty ? null : totals[i].cost] })) }));
   }
@@ -127,19 +127,20 @@ export function mount(main, { params, signal }) {
     return h("section", { class: "card" }, h("h2", null, "Indicadores"), h("dl", { class: "facts figures" },
       row("Cobertura del mínimo", model.isEmpty || now.coverage === null ? "–" : percent(now.coverage)),
       row("Horas por persona", now.average === null ? "–" : hours(now.average)),
-      row("Costo por hora", now.costPerHour === null ? "–" : money(Math.round(now.costPerHour))),
-      row("Uso del contrato", now.contracted > 0 ? percent(now.hours / now.contracted) : "–"),
+      row("Costo por hora", now.costPerHour === null ? "–" : moneyCents(now.costPerHour)),
+      row("Uso del contrato", now.use === null ? "–" : percent(now.use)),
       row("Sobre el contrato", hours(now.over))));
   }
 
   function alertCard() {
     const muted = mutedKinds();
-    const alerts = alertsOf(model).filter((alert) => !muted.has(alert.kind));
+    const all = alertsOf(model);
+    const alerts = all.filter((alert) => !muted.has(alert.kind));
     const away = [...model.locks.values()].filter((lock) => lock.lock_reason !== "wish");
     const people = new Set(away.map((lock) => lock.employee_id)).size;
     return h("section", { class: "card" }, cardHead("Para revisar", h("a", { href: link("/ajustes", { seccion: "avisos" }) }, "Elegir avisos")),
       h("ul", { class: "alert-list" }, alerts.slice(0, 6).map(alertRow),
-        alerts.length === 0 && alertRow({ level: "good", icon: "check", title: "Nada pendiente", text: "Los mínimos están cubiertos y ningún turno tiene conflictos.", href: link("/semana", { semana: monday }) }),
+        alerts.length === 0 && alertRow({ level: "good", icon: "check", title: "Nada pendiente", text: all.length > 0 ? `Hay ${plural(all.length, "aviso", "avisos")} de los que elegiste no ver.` : "Los mínimos están cubiertos y ningún turno tiene conflictos.", href: all.length > 0 ? link("/ajustes", { seccion: "avisos" }) : link("/semana", { semana: monday }) }),
         people > 0 && alertRow({ level: "info", icon: "vacation", title: `${plural(people, "persona", "personas")} con licencia en la semana`, text: "Vacaciones o enfermedad ya cargadas.", href: link("/disponibilidad", { mes: monday.slice(0, 7) }) })),
       alerts.length > 6 && h("p", { class: "muted small" }, `Y ${plural(alerts.length - 6, "aviso más", "avisos más")}. Los ves todos en `, h("a", { href: link("/semana", { semana: monday }) }, "Turnos"), "."));
   }

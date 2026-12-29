@@ -73,9 +73,10 @@ export function buildModel(monday, data, { areaId = null, roleId = null, query =
   const place = (person) => areaOrder.get(mainRole(person)?.area_id) ?? 999;
   people.sort((a, b) => place(a) - place(b) || byName(a, b));
 
-  const matches = (item) => (!areaId || item.areaId === areaId) && (!roleId || item.shift.role_id === roleId);
   const wanted = fold(query.trim());
-  const belongs = (person) => (!wanted || fold(person.name).includes(wanted))
+  const named = (person) => !wanted || fold(person.name).includes(wanted);
+  const matches = (item) => (!areaId || item.areaId === areaId) && (!roleId || item.shift.role_id === roleId) && named(employees.get(item.shift.employee_id));
+  const belongs = (person) => named(person)
     && ((!areaId && !roleId)
       || person.role_ids.some((id) => (!roleId || id === roleId) && (!areaId || roles.get(id)?.area_id === areaId))
       || analysis.placed.some((item) => item.shift.employee_id === person.id && matches(item)));
@@ -118,7 +119,7 @@ function problemsOf(model) {
   return problems;
 }
 
-/** The figures of a week, for the people and areas that the model shows. */
+/** The figures of a week, for the people and areas that the model shows. Of who moved to another branch, neither the contract nor the wage is known here. */
 export function metricsOf(model) {
   const items = model.placed.filter(model.matches);
   const cells = model.areas.flatMap((area) => model.coverage.get(area.id));
@@ -130,19 +131,23 @@ export function metricsOf(model) {
   const pricedHours = priced.reduce((sum, item) => sum + hoursOf(item), 0);
   const cost = priced.reduce((sum, item) => sum + hoursOf(item) * wage(item), 0);
   const people = new Set(items.map((item) => item.shift.employee_id));
+  const contracted = model.people.reduce((sum, person) => sum + weeklyHours(person.monthly_hours), 0);
+  const gone = items.filter((item) => model.employees.get(item.shift.employee_id).gone);
   return {
     hours, cost, required, missing, people: people.size, shifts: items.length,
-    gaps: cells.filter((cell) => cell.missing > 0).length,
+    shortDays: new Set(model.areas.flatMap((area) => model.coverage.get(area.id).flatMap((cell, day) => (cell.missing > 0 ? [day] : [])))).size,
     coverage: required > 0 ? 1 - missing / required : null,
-    unpriced: new Set(items.filter((item) => !priced.includes(item)).map((item) => item.shift.employee_id)).size,
+    unpriced: new Set(items.filter((item) => !priced.includes(item) && !gone.includes(item)).map((item) => item.shift.employee_id)).size,
+    gone: new Set(gone.map((item) => item.shift.employee_id)).size,
     costPerHour: pricedHours > 0 ? cost / pricedHours : null,
     average: people.size > 0 ? hours / people.size : null,
-    contracted: model.people.reduce((sum, person) => sum + weeklyHours(person.monthly_hours), 0),
-    over: [...model.assigned].reduce((sum, [id, worked]) => sum + Math.max(0, worked - weeklyHours(model.employees.get(id).monthly_hours)), 0),
+    contracted,
+    use: contracted > 0 ? (hours - gone.reduce((sum, item) => sum + hoursOf(item), 0)) / contracted : null,
+    over: model.people.reduce((sum, person) => sum + overContract(model, person), 0),
   };
 }
 
-export const overContract = (model, person) => Math.max(0, (model.assigned.get(person.id) ?? 0) - weeklyHours(person.monthly_hours));
+export const overContract = (model, person) => (person.gone ? 0 : Math.max(0, (model.assigned.get(person.id) ?? 0) - weeklyHours(person.monthly_hours)));
 
 /** Where a shift is in time: {id, text, kind, icon}. */
 export function stageOf(model, item) {

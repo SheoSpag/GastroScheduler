@@ -1,5 +1,6 @@
 // Pieces that several screens repeat.
 import { h } from "../dom.js";
+import { plural } from "../format.js";
 import { link } from "../router.js";
 import { isOwner } from "../store.js";
 import { areaCode, button, emptyState, linkButton, pageHead } from "../ui.js";
@@ -24,6 +25,14 @@ export function jumpToShifts({ branchId, monday, signal, onJump }) {
     if (found && !signal.aborted) slot.append(button(`Ir a la semana del ${weekLabel(found)}`, { onClick: () => onJump(found) }));
   }, (error) => { if (error.name !== "ApiError" && error.name !== "AbortError") throw error; });
   return slot;
+}
+
+/** Who is left out of a labour cost and why, or null when nobody is. */
+export function costGaps({ unpriced, gone }) {
+  return [
+    unpriced > 0 && `Falta el valor hora de ${plural(unpriced, "persona", "personas")}.`,
+    gone > 0 && `No incluye a ${plural(gone, "persona", "personas")} que ya no ${gone === 1 ? "está" : "están"} en la sucursal.`,
+  ].filter(Boolean).join(" ") || null;
 }
 
 /** The difference between two figures in words. `good`: whether going up is good; without it, no colour. */

@@ -184,7 +184,7 @@ export function mount(main, { params, signal }) {
       h("div", null, h("strong", null, hours(totals.hours)), partial ? "con este filtro" : `de ${num(totals.contracted)} de contrato`),
       h("div", null, h("strong", null, num(totals.shifts)), totals.shifts === 1 ? "turno" : "turnos"),
       h("div", null, h("strong", null, num(totals.people)), `de ${plural(model.people.filter((person) => !person.gone).length, "persona", "personas")} con turnos`),
-      totals.cost > 0 && h("div", null, h("strong", null, moneyWhole(totals.cost)), "en sueldos", totals.unpriced > 0 && ` (falta el valor hora de ${plural(totals.unpriced, "persona", "personas")})`),
+      totals.cost > 0 && h("div", null, h("strong", null, moneyWhole(totals.cost)), "en sueldos", totals.unpriced > 0 && ` (falta el valor hora de ${plural(totals.unpriced, "persona", "personas")})`, totals.gone > 0 && ` (sin ${plural(totals.gone, "persona", "personas")} que ya no ${totals.gone === 1 ? "está" : "están"} en la sucursal)`),
       h("div", { class: "saved" }, icon("check", 16), "Los cambios se guardan solos"));
   }
 

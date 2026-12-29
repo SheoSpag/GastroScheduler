@@ -143,7 +143,7 @@ const helpItems = () => [
   { label: "Teclado y atajos", icon: "info", run: () => helpDialog("Teclado y atajos", [
     "Ctrl + K abre la búsqueda desde cualquier pantalla.",
     "En la grilla de Turnos, las flechas pasan de celda en celda e Inicio y Fin van a los extremos.",
-    "Enter abre el turno o agrega uno en un día libre. Mayús + F10 abre sus acciones: duplicar, mover o borrar.",
+    "Enter abre el turno o agrega uno en un día libre. Mayús + F10 abre sus acciones: editar, copiar, duplicar o borrar.",
     "Con el mouse, arrastrá un turno a otro día u otra persona. Con Ctrl apretado, lo copia.",
     "En los gráficos, las flechas recorren los valores.",
   ]) },

@@ -4,12 +4,12 @@ import { download, toCsv } from "../csv.js";
 import { buildModel, fetchWeeks, metricsOf } from "../data.js";
 import { DAYS, DAYS_SHORT, addDays, dayNumber, isIsoDate, mondayOf, monthShort, numericDate, today, weekLabel } from "../dates.js";
 import { h, replace } from "../dom.js";
-import { hours, money, moneyShort, moneyWhole, num, percent, plural, sentence } from "../format.js";
+import { hours, moneyCents, moneyShort, moneyWhole, num, percent, plural, sentence } from "../format.js";
 import { weeklyHours } from "../hours.js";
 import { link, rewrite } from "../router.js";
 import { isOwner, store } from "../store.js";
 import { boardSkeleton, button, createLoader, emptyState, linkButton, metric, notice, pageHead, tabs, toast, weekPicker } from "../ui.js";
-import { deltaText, jumpToShifts, withoutBranch } from "./common.js";
+import { costGaps, deltaText, jumpToShifts, withoutBranch } from "./common.js";
 
 const PERIODS = [4, 8, 12];
 const TABS = [["resumen", "Resumen"], ["costo", "Costo laboral"], ["productividad", "Cobertura"], ["equipo", "Equipo"]];
@@ -69,22 +69,24 @@ export function mount(main, { params, signal }) {
     const now = totalsOf(metrics.filter((_, i) => !models[i].isEmpty));
     const oldModels = all.slice(0, state.weeks).filter((model) => !model.isEmpty);
     const before = oldModels.length === used.length ? totalsOf(oldModels.map(metricsOf)) : null;
-    const unpriced = new Set(used.flatMap((model) => model.placed.map((item) => model.employees.get(item.shift.employee_id)).filter((person) => typeof person.hourly_wage !== "number").map((person) => person.id))).size;
-    const context = { metrics, used, now, before };
+    const unpriced = new Set(used.flatMap((model) => model.placed.map((item) => model.employees.get(item.shift.employee_id)).filter((person) => !person.gone && typeof person.hourly_wage !== "number").map((person) => person.id))).size;
+    const gone = new Set(used.flatMap((model) => model.placed.map((item) => item.shift.employee_id).filter((id) => model.employees.get(id).gone))).size;
+    const isAboutCost = state.tab === "resumen" || state.tab === "costo";
+    const context = { metrics, used, now, before, unpriced };
 
     replace(body,
-      unpriced > 0 && state.tab !== "productividad" && state.tab !== "equipo" && h("div", { class: "stack-l" }, notice("warn", h("p", null, `El costo no incluye a ${plural(unpriced, "persona", "personas")} sin valor hora. `, h("a", { href: "#/equipo" }, "Cargarlo en Equipo"))), h("div")),
+      isAboutCost && unpriced + gone > 0 && h("div", { class: "stack-l" }, notice(unpriced > 0 ? "warn" : "info", h("p", null, `El costo no está completo. ${costGaps({ unpriced, gone })} `, unpriced > 0 && h("a", { href: "#/equipo" }, "Cargar el valor hora en Equipo"))), h("div")),
       { resumen: overview, costo: cost, productividad: coverage, equipo: team }[state.tab](context));
   }
 
   const versus = (now, before, write, good) => (before ? { delta: deltaText(now, before, write, good), note: "que el período anterior" } : {});
   const kpis = {
-    cost: ({ now, before }) => metric({ label: "Costo laboral", value: now.cost > 0 ? moneyWhole(now.cost) : "–", iconName: "money", note: now.cost > 0 ? undefined : "Falta el valor hora", ...(now.cost > 0 && before?.cost > 0 ? versus(now.cost, before.cost, moneyWhole, false) : {}) }),
+    cost: ({ now, before, unpriced }) => metric({ label: "Costo laboral", value: now.cost > 0 ? moneyWhole(now.cost) : "–", iconName: "money", note: now.cost > 0 ? undefined : unpriced > 0 ? "Falta el valor hora" : "Son turnos de gente que ya no está", ...(now.cost > 0 && before?.cost > 0 ? versus(now.cost, before.cost, moneyWhole, false) : {}) }),
     hours: ({ now, before, used }) => metric({ label: "Horas trabajadas", value: num(now.hours), unit: "h", iconName: "clock", note: `En ${plural(used.length, "semana", "semanas")} con turnos`, ...(before ? versus(now.hours, before.hours, hours) : {}) }),
     coverage: ({ now, before }) => metric({ label: "Cobertura del mínimo", value: now.coverage === null ? "–" : percent(now.coverage), iconName: "check", note: now.coverage === null ? "Ningún área tiene mínimo" : undefined, ...(before?.coverage != null && now.coverage !== null ? versus(now.coverage * 100, before.coverage * 100, (value) => `${num(value)} puntos`, true) : {}) }),
     average: ({ now, before }) => metric({ label: "Horas por persona", value: num(now.average ?? 0), unit: "h por semana", iconName: "user", ...(before ? versus(now.average, before.average, hours) : {}) }),
     over: ({ now, before }) => metric({ label: "Sobre el contrato", value: num(now.over), unit: "h", iconName: "alert", note: "Horas por encima del contrato semanal", ...(before ? versus(now.over, before.over, hours, false) : {}) }),
-    rate: ({ now, before }) => metric({ label: "Costo por hora", value: now.costPerHour === null ? "–" : money(Math.round(now.costPerHour)), iconName: "chart", ...(now.costPerHour !== null && before?.costPerHour ? versus(now.costPerHour, before.costPerHour, moneyWhole, false) : {}) }),
+    rate: ({ now, before }) => metric({ label: "Costo por hora", value: now.costPerHour === null ? "–" : moneyCents(now.costPerHour), iconName: "chart", ...(now.costPerHour !== null && before?.costPerHour ? versus(now.costPerHour, before.costPerHour, moneyCents, false) : {}) }),
   };
   const cards = (context, names) => h("div", { class: ["metrics", names.length === 6 && "is-six"] }, names.map((name) => kpis[name](context)));
   const weekPoint = (model, values) => ({ label: `${dayNumber(model.monday)} ${monthShort(model.monday)}`, spoken: `Semana del ${weekLabel(model.monday)}`, values });
@@ -115,9 +117,9 @@ export function mount(main, { params, signal }) {
     const people = new Map(used.flatMap((model) => [...data.employees, ...model.people]).map((person) => [person.id, person]));
     const total = (person) => used.reduce((all, model) => all + model.placed.filter((item) => item.shift.employee_id === person.id).reduce((some, item) => some + value(model, item), 0), 0) / used.length;
     const rows = [...people.values()].map((person) => ({ person, total: total(person) })).sort((a, b) => b.total - a.total);
-    return bars(rows.map(({ person, total: amount }) => ({ label: person.name, href: person.gone ? undefined : link("/equipo/persona", { id: person.id }), value: amount, tone: "tone-1", mark: mark?.(person), over: mark && amount > mark(person) + 0.05, text: text(amount, person) })));
+    return bars(rows.map(({ person, total: amount }) => ({ label: person.name, href: person.gone ? undefined : link("/equipo/persona", { id: person.id }), value: amount, tone: "tone-1", mark: person.gone ? undefined : mark?.(person), over: !person.gone && mark && amount > mark(person) + 0.05, text: text(amount, person) })));
   }
-  const hoursPerPerson = (context) => h("div", { class: "stack" }, h("div", { class: "legend" }, h("span", { class: "tone-1" }, h("i"), "Promedio por semana"), h("span", null, h("b"), "Contrato")), perPerson(context, (_, item) => lengthOf(item), (amount, person) => `${hours(amount)} de ${num(weeklyHours(person.monthly_hours))}`, (person) => weeklyHours(person.monthly_hours)));
+  const hoursPerPerson = (context) => h("div", { class: "stack" }, h("div", { class: "legend" }, h("span", { class: "tone-1" }, h("i"), "Promedio por semana"), h("span", null, h("b"), "Contrato")), perPerson(context, (_, item) => lengthOf(item), (amount, person) => (person.gone ? hours(amount) : `${hours(amount)} de ${num(weeklyHours(person.monthly_hours))}`), (person) => weeklyHours(person.monthly_hours)));
 
   const overview = (context) => [cards(context, ["cost", "hours", "coverage", "average", "over", "rate"]), h("div", { class: "charts" },
     context.now.cost > 0 && box("Costo por semana", costTrend(context)), box("Horas por área", hoursByArea()),
@@ -125,12 +127,12 @@ export function mount(main, { params, signal }) {
     box("Horas por persona", hoursPerPerson(context), true))];
 
   function cost(context) {
-    if (!(context.now.cost > 0)) return emptyState({ title: "Falta el valor hora", text: "Con el valor hora de cada persona se calcula el costo de cada semana, por área y por día.", actions: [linkButton("Ir a Equipo", "#/equipo", "primary")] });
+    if (!(context.now.cost > 0)) return context.unpriced === 0 ? emptyState({ title: "No hay costos para mostrar", text: "Los turnos de este período son de gente que ya no está en la sucursal." }) : emptyState({ title: "Falta el valor hora", text: "Con el valor hora de cada persona se calcula el costo de cada semana, por área y por día.", actions: [linkButton("Ir a Equipo", "#/equipo", "primary")] });
     const series = areaSeries();
     return [cards(context, ["cost", "rate", "hours"]), h("div", { class: "charts" }, box("Costo por semana", costTrend(context)),
       box("Costo por área", chart({ caption: "Costo por área y semana", kind: "stack", series, format: moneyWhole, axis: moneyShort, points: models.map((model) => weekPoint(model, series.map((area) => model.placed.filter((item) => item.areaId === area.id).reduce((total, item) => total + costOf(model, item), 0)))) })),
       box("Última semana contra la anterior", weekVersus(), true),
-      box("Costo semanal por persona", perPerson(context, costOf, (amount, person) => (typeof person.hourly_wage === "number" ? moneyWhole(amount) : "Sin valor hora")), true))];
+      box("Costo semanal por persona", perPerson(context, costOf, (amount, person) => (typeof person.hourly_wage === "number" ? moneyWhole(amount) : person.gone ? "Sin dato" : "Sin valor hora")), true))];
   }
 
   function coverage(context) {
