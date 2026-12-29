@@ -1,4 +1,4 @@
-from sqlalchemy import Column, Integer, Time, String, ForeignKey
+from sqlalchemy import CheckConstraint, Column, Integer, Time, String, ForeignKey
 from sqlalchemy.orm import relationship
 from app.db.db import Base
 
@@ -17,3 +17,20 @@ class Area(Base):
 
     
     roles = relationship("Role", back_populates="area", cascade="all, delete-orphan", passive_deletes=True)
+
+    peaks = relationship("AreaPeak", cascade="all, delete-orphan", passive_deletes=True, order_by="AreaPeak.id", lazy="selectin")
+
+
+class AreaPeak(Base):
+    """A part of a week day in which the area needs another minimum, larger or smaller. It may end after midnight."""
+    __tablename__ = "area_peak"
+
+    id = Column(Integer, primary_key=True)
+    week_day = Column(Integer, nullable=False)
+    start_time = Column(Time, nullable=False)
+    end_time = Column(Time, nullable=False)
+    minimum_staff = Column(Integer, nullable=False)
+
+    area_id = Column(Integer, ForeignKey("area.id", ondelete="CASCADE"), nullable=False, index=True)
+
+    __table_args__ = (CheckConstraint("week_day BETWEEN 0 AND 6 AND minimum_staff >= 0", name="area_peak_check"),)

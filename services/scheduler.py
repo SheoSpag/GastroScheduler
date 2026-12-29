@@ -24,7 +24,7 @@ from time import monotonic
 
 from ortools.sat.python import cp_model
 
-from app.utils.shift_rules import MINUTES_PER_DAY, RULES, SchedulingRules, merge
+from app.utils.shift_rules import MINUTES_PER_DAY, SchedulingRules, merge
 
 DAYS = range(7)
 SOLVED = (cp_model.OPTIMAL, cp_model.FEASIBLE)
@@ -39,7 +39,12 @@ class AreaDemand:
     min_staff: int
     max_staff: int
     intervals: list  # (start, end) in which the area is open, without overlaps
-    other_shifts: list = field(default_factory=list)  # (start, end) of its shifts from the neighbouring weeks
+    other_shifts: list = field(default_factory=list)  # (start, end) of its shifts from the neighbouring weeks, and of the pinned ones
+    peaks: list = field(default_factory=list)  # (start, end, min_staff) that replaces the minimum meanwhile
+
+    def needed(self, start, end):
+        """The minimum in a slot, which never has a peak starting or ending inside it (see _grid)."""
+        return min(self.max_staff, max((staff for s, e, staff in self.peaks if s < end and start < e), default=self.min_staff))
 
 
 @dataclass
@@ -80,7 +85,7 @@ class Solution:
 
 
 def solve_week(
-    areas, workers, rules: SchedulingRules = RULES, cover_seconds=30.0, hours_seconds=20.0, explain_seconds=6.0
+    areas, workers, rules: SchedulingRules, cover_seconds=30.0, hours_seconds=20.0, explain_seconds=6.0
 ) -> Solution:
     deadline = monotonic() + cover_seconds
     covered, impossible, undecided = [], [], False
@@ -180,7 +185,7 @@ def _share_hours(areas, workers, rules, step, covered, seconds):
     deadline = monotonic() + seconds
     grid = min(step, rules.slot_minutes)
     target = _unavoidable_cost(areas, workers, rules, grid)
-    best = _add_shifts(areas, workers, rules, grid, covered)
+    best = _add_shifts(areas, workers, rules, grid, covered, deadline)
     if _hours_cost(workers, best) == target:
         return Solution("optimal", best)
 
@@ -246,7 +251,7 @@ class _Draft:
             for points in self.openings[area.id]:
                 for start, end in zip(points, points[1:]):
                     fewest, most = _others_working(area.other_shifts, start, end)
-                    self.missing[area.id, start] = area.min_staff - fewest
+                    self.missing[area.id, start] = area.needed(start, end) - fewest
                     self.room[area.id, start] = area.max_staff - most
         for item in plan:
             self.add(item, next(points for points in self.openings[item.area_id] if points[0] <= item.start < points[-1]))
@@ -306,8 +311,8 @@ def _quick_plan(areas, workers, rules):
     return draft.plan
 
 
-def _add_shifts(areas, workers, rules, grid, plan):
-    """Adds shifts to a plan wherever they fit, one at a time, always for whoever has the most hours left."""
+def _add_shifts(areas, workers, rules, grid, plan, deadline):
+    """Adds shifts to a plan wherever they fit, one at a time, always for whoever has the most hours left, until the time is over."""
     draft = _Draft(areas, workers, rules, grid, plan)
     pending = {
         worker.id: [
@@ -323,7 +328,7 @@ def _add_shifts(areas, workers, rules, grid, plan):
         remaining = draft.left[worker.id] - (end - start)
         return remaining < grid or remaining >= rules.min_shift_minutes, end - start, -start
 
-    while any(pending.values()):
+    while any(pending.values()) and monotonic() < deadline:
         worker = max((worker for worker in workers if pending[worker.id]), key=lambda worker: draft.left[worker.id])
         # Room and hours only shrink, so what does not fit now never will.
         options = pending[worker.id] = [option for option in pending[worker.id] if draft.fits(worker, *option)]
@@ -348,7 +353,7 @@ def _improve_by_groups(areas, workers, rules, grid, plan, goal, target, seconds)
         if goal == "hours":
             worked = _worked_minutes(plan)
             return [worker for worker in workers if _budget(worker) - worked[worker.id] >= grid]
-        short = {area_id for area_id, *_ in _uncovered(areas, rules, plan)}
+        short = {area_id for area_id, *_ in uncovered(areas, rules, plan)}
         return [worker for worker in workers if worker.area_ids & short]
 
     cost = cost_of(plan)
@@ -384,7 +389,7 @@ def _improve_by_groups(areas, workers, rules, grid, plan, goal, target, seconds)
     return plan
 
 
-def _uncovered(areas, rules, plan):
+def uncovered(areas, rules, plan):
     """(area_id, start, end, missing staff) for every slot below the minimum."""
     for area in areas:
         changes = defaultdict(int)
@@ -396,13 +401,13 @@ def _uncovered(areas, rules, plan):
         staff = list(accumulate(changes.get(moment, 0) for moment in moments))
         for points in segments:
             for start, end in zip(points, points[1:]):
-                missing = area.min_staff - min(staff[bisect_left(moments, start):bisect_left(moments, end)])
+                missing = area.needed(start, end) - min(staff[bisect_left(moments, start):bisect_left(moments, end)])
                 if missing > 0:
                     yield area.id, start, end, missing
 
 
 def _missing_minutes(areas, rules, plan):
-    return sum((end - start) * count for _, start, end, count in _uncovered(areas, rules, plan))
+    return sum((end - start) * count for _, start, end, count in uncovered(areas, rules, plan))
 
 
 def _gaps(areas, workers, rules, plan):
@@ -412,7 +417,7 @@ def _gaps(areas, workers, rules, plan):
         for worker in workers for area_id in grids.keys() & worker.area_ids
     }
     gaps = []
-    for area_id, start, end, count in _uncovered(areas, rules, plan):
+    for area_id, start, end, count in uncovered(areas, rules, plan):
         available = sum(
             any(s <= start and end <= e for s, e in reachable.get((worker.id, area_id), ())) for worker in workers
         )
@@ -488,6 +493,7 @@ def _grid(area, step):
                 points.update(range(inner_start, inner_end, step), [inner_end])
         # Someone must be able to take over from a shift of the neighbouring weeks.
         points.update(int(moment) for shift in area.other_shifts for moment in shift if start < int(moment) < end)
+        points.update(moment for peak in area.peaks for moment in peak[:2] if start < moment < end)
         segments.append(sorted(points))
     return segments
 
@@ -542,7 +548,8 @@ def _minimum_missing(areas, workers, rules):
     for area in areas:
         for index, (start, end) in enumerate(area.intervals):
             helped = sum(max(0, min(end, e) - max(start, s)) for s, e in area.other_shifts)
-            demand = max(0, floor(area.min_staff * (end - start) - helped))
+            slots = [(a, b) for points in _grid(area, rules.fine_slot_minutes) for a, b in zip(points, points[1:]) if start <= a and b <= end]
+            demand = max(0, floor(sum(area.needed(a, b) * (b - a) for a, b in slots) - helped))
             gap = model.new_int_var(0, demand, "")
             model.add(sum(received[area.id, index]) + gap >= demand)
             missing.append(gap)
@@ -607,9 +614,10 @@ def _search_by_shifts(areas, workers, rules, step, seconds, goal=None, hint=()):
             for start, end in zip(points, points[1:]):
                 fewest, most = _others_working(area.other_shifts, start, end)
                 staff = sum(covering[area.id, start])
-                missing = model.new_int_var(0, area.min_staff if goal == "coverage" else 0, "")
+                needed = area.needed(start, end)
+                missing = model.new_int_var(0, needed if goal == "coverage" else 0, "")
                 cost.append((end - start) * missing)
-                model.add(staff + fewest + missing >= area.min_staff)
+                model.add(staff + fewest + missing >= needed)
                 model.add(staff <= max(0, area.max_staff - most))
 
     if goal:
@@ -674,10 +682,11 @@ class _WeekModel:
         for area in areas:
             for points in self.grids[area.id]:
                 for start, end in zip(points, points[1:]):
-                    missing = self.model.new_int_var(0, area.min_staff, "")
+                    needed = area.needed(start, end)
+                    missing = self.model.new_int_var(0, needed, "")
                     # Shifts from the neighbouring weeks may still be going on here.
                     fewest, most = _others_working(area.other_shifts, start, end)
-                    self.model.add(sum(staff[area.id, start]) + fewest + missing >= area.min_staff)
+                    self.model.add(sum(staff[area.id, start]) + fewest + missing >= needed)
                     self.model.add(sum(staff[area.id, start]) <= max(0, area.max_staff - most))
                     self.slots.append((area.id, start, end, missing))
         self.total_missing = sum((end - start) * missing for _, start, end, missing in self.slots)
@@ -763,7 +772,8 @@ class _WeekModel:
             for points in self.grids[area.id]:
                 if not any(start < points[-1] and points[0] < end for start, end in area.other_shifts):
                     teams = ceil((points[-1] - points[0]) / self.rules.max_shift_minutes)
-                    self.model.add(sum(starts[area.id, points[0]]) >= teams * area.min_staff)
+                    fewest = min(area.needed(start, end) for start, end in zip(points, points[1:]))
+                    self.model.add(sum(starts[area.id, points[0]]) >= teams * fewest)
         return self
 
     def cover_the_most(self, plan, seconds, known_missing):

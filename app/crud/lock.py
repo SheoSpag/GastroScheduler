@@ -4,6 +4,7 @@ from fastapi import status
 from sqlalchemy.orm import Session
 
 from app.auth.scope import get_visible, lock_branch, visible
+from app.crud.audit import record
 from app.db.errors import commit_unique
 from app.exceptions.customError import CustomError
 from app.models import Account, Employee, Lock
@@ -30,6 +31,7 @@ def create_lock(db: Session, account: Account, lock: LockCreate):
 
     created_lock = Lock(locked_date=lock.locked_date, note=lock.note, lock_reason=lock.lock_reason or LockReason.WISH, employee_id=lock.employee_id)
     db.add(created_lock)
+    record(db, account, "absence.created", lock.employee_id, date=lock.locked_date.isoformat())
     commit_unique(db, REPEATED)
     return created_lock
 
@@ -44,6 +46,7 @@ def update_lock(db: Session, account: Account, lock_id: int, lock: LockUpdate):
 
     for key, value in update_data.items():
         setattr(searched_lock, key, value)
+    record(db, account, "absence.updated", searched_lock.employee_id, date=searched_lock.locked_date.isoformat(), fields=sorted(update_data))
     commit_unique(db, REPEATED)
     return searched_lock
 
@@ -52,5 +55,6 @@ def delete_lock(db: Session, account: Account, lock_id: int):
     lock_branch(db, searched_lock.employee.branch_id)
 
     db.delete(searched_lock)
+    record(db, account, "absence.deleted", searched_lock.employee_id, date=searched_lock.locked_date.isoformat())
     db.commit()
     return searched_lock

@@ -1,19 +1,37 @@
 from collections import defaultdict
 from datetime import date, datetime, time, timedelta
-from threading import BoundedSemaphore
+from contextlib import contextmanager
+from threading import Lock as ThreadLock
 
 from fastapi import status
 from sqlalchemy.orm import Session
 
 from app.auth.scope import get_visible, lock_branch
+from app.crud.audit import record
 from app.exceptions.customError import CustomError
 from app.models import Account, Area, Branch, Employee, Lock, Role, Shift
-from app.utils.shift_rules import MINUTES_PER_DAY, RULES, open_intervals, weekly_minutes
+from app.utils.clock import today
+from app.utils.shift_rules import MINUTES_PER_DAY, SchedulingRules, open_intervals, weekly_minutes
 from services.scheduler import AreaDemand, Worker, solve_week
 
 # Each generation takes all the processor, a thread and a connection for up to a minute.
 MAX_SIMULTANEOUS = 2
-_free_slots = BoundedSemaphore(MAX_SIMULTANEOUS)
+_generating = []  # the companies
+_generating_lock = ThreadLock()
+
+
+@contextmanager
+def _turn(company_id: int):
+    """Only one per company, so that none can take the place of the others."""
+    with _generating_lock:
+        if company_id in _generating or len(_generating) >= MAX_SIMULTANEOUS:
+            raise CustomError(status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail="The server is busy generating other schedules. Try again in a minute", headers={"Retry-After": "60"})
+        _generating.append(company_id)
+    try:
+        yield
+    finally:
+        with _generating_lock:
+            _generating.remove(company_id)
 
 
 def next_monday(today: date) -> date:
@@ -21,9 +39,10 @@ def next_monday(today: date) -> date:
 
 
 def generate_weekly_schedule(db: Session, account: Account, branch_id: int, week_start: date | None = None, replace_existing: bool = False):
-    week_start = week_start or next_monday(date.today())
-    if week_start.weekday() != 0:
-        raise CustomError(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail="week_start must be a Monday")
+    """Pinned shifts stay where they are, and the rest of the week is planned around them."""
+    week_start = week_start or next_monday(today(account.company))
+    check_monday(week_start)
+    rules = account.company.rules
 
     get_visible(db, account, Branch, branch_id)
     branch = lock_branch(db, branch_id, to_generate=True)
@@ -38,16 +57,12 @@ def generate_weekly_schedule(db: Session, account: Account, branch_id: int, week
     if old_shift_ids and not replace_existing:
         raise CustomError(status_code=status.HTTP_409_CONFLICT, detail="The branch already has shifts for that week. Send replace_existing=true to replace them")
 
-    employees = db.query(Employee).filter(Employee.branch_id == branch_id).order_by(Employee.id).all()
-    areas = _build_areas(db, branch, week_start, old_shift_ids)
+    employees = db.query(Employee).filter(Employee.branch_id == branch_id, Employee.is_active, Employee.is_minor.is_(False)).order_by(Employee.id).all()
+    areas = build_areas(db, branch, week_start, old_shift_ids, rules)
     workers = _build_workers(db, employees, week_start, old_shift_ids)
 
-    if not _free_slots.acquire(blocking=False):
-        raise CustomError(status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail="The server is busy generating other schedules. Try again in a minute", headers={"Retry-After": "60"})
-    try:
-        solution = solve_week(areas, workers)
-    finally:
-        _free_slots.release()
+    with _turn(account.company_id):
+        solution = solve_week(areas, workers, rules)
 
     if solution.status == "timeout":
         raise CustomError(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="No schedule was found within the time limit, but it was not proven impossible either. Try again with more staff or fewer restrictions")
@@ -59,6 +74,7 @@ def generate_weekly_schedule(db: Session, account: Account, branch_id: int, week
 
     shifts = _build_shifts(solution.assignments, employees, week_start)
     db.add_all(shifts)
+    record(db, account, "schedule.generated", branch_id, week_start=week_start.isoformat(), shifts=len(shifts), replaced=len(old_shift_ids))
     db.commit()
 
     assigned = defaultdict(float)
@@ -81,29 +97,51 @@ def generate_weekly_schedule(db: Session, account: Account, branch_id: int, week
     }
 
 
+def check_monday(week_start: date):
+    if week_start.weekday() != 0:
+        raise CustomError(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail="week_start must be a Monday")
+
+
 def _branch_shift_ids(db: Session, branch_id: int, week_start: date):
+    """Those the planner may replace."""
     rows = (
         db.query(Shift.id)
         .join(Role, Shift.role_id == Role.id)
         .join(Area, Role.area_id == Area.id)
-        .filter(Area.branch_id == branch_id, Shift.date >= week_start, Shift.date < week_start + timedelta(days=7))
+        .filter(Area.branch_id == branch_id, Shift.date >= week_start, Shift.date < week_start + timedelta(days=7), Shift.is_pinned.is_(False))
     )
     return [row.id for row in rows]
 
 
-def _build_areas(db: Session, branch: Branch, week_start: date, ignored_shift_ids):
+def _build_peaks(area: Area):
+    """They may end on the next day. Those of Sunday also count at the start of the week, as those of the Sunday before."""
+    peaks = []
+    for peak in area.peaks:
+        start, end = (peak.week_day * MINUTES_PER_DAY + moment.hour * 60 + moment.minute for moment in (peak.start_time, peak.end_time))
+        end += MINUTES_PER_DAY if end <= start else 0
+        peaks.append((start, end, peak.minimum_staff))
+        if end > 7 * MINUTES_PER_DAY:
+            peaks.append((start - 7 * MINUTES_PER_DAY, end - 7 * MINUTES_PER_DAY, peak.minimum_staff))
+    return peaks
+
+
+def build_areas(db: Session, branch: Branch, week_start: date, ignored_shift_ids, rules: SchedulingRules, to_plan: bool = True):
+    """What each area needs in the week. Without `to_plan`, only to look at it, one that never opens is not an error."""
     settings = {day.week_day: day for day in branch.days_settings}
     by_id, names = {}, {area.id: area.name for area in branch.areas}
     for area in branch.areas:
         intervals = open_intervals(area, settings, range(7))
         if intervals:
-            by_id[area.id] = AreaDemand(id=area.id, min_staff=area.minimum_staff, max_staff=area.maximum_staff, intervals=intervals)
-        elif area.minimum_staff:
+            by_id[area.id] = AreaDemand(
+                id=area.id, min_staff=area.minimum_staff, max_staff=area.maximum_staff, intervals=intervals, peaks=_build_peaks(area),
+            )
+        elif area.minimum_staff and to_plan:
             always_closed = len(settings) == 7 and all(day.is_closed for day in settings.values())
             reason = "the branch is closed every day" if always_closed else "its hours and the branch's hours do not overlap"
             raise CustomError(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=f"Area '{area.name}' never opens: {reason}")
 
     # A shift from the Sunday before may still be going on when this week starts, and the other way round.
+    # The pinned ones of this week are also taken into account here.
     ignored = set(ignored_shift_ids)
     nearby = (
         db.query(Shift, Role.area_id)
@@ -115,8 +153,8 @@ def _build_areas(db: Session, branch: Branch, week_start: date, ignored_shift_id
             midnight = datetime.combine(week_start, time())
             by_id[area_id].other_shifts.append(tuple((moment - midnight).total_seconds() / 60 for moment in (shift.start_date_time, shift.end_date_time)))
 
-    too_late = 7 * MINUTES_PER_DAY + RULES.max_shift_minutes
-    for demand in by_id.values():
+    too_late = 7 * MINUTES_PER_DAY + rules.max_shift_minutes
+    for demand in by_id.values() if to_plan else ():
         already_covered = any(end >= too_late for _, end in demand.other_shifts)
         if demand.min_staff and demand.intervals[-1][1] >= too_late and not already_covered:
             raise CustomError(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=f"Area '{names[demand.id]}' opens on Sunday until too late on Monday: shifts must start before Sunday's midnight and cannot last until it closes")

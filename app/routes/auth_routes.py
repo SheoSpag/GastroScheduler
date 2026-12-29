@@ -3,15 +3,19 @@ from fastapi.security import OAuth2PasswordRequestForm
 from pydantic import TypeAdapter, ValidationError
 from typing import Annotated
 
-from app.auth.email_verification import send_verification_email, verification_link
 from app.auth.jwt_auth import create_access_token
-from app.auth.rate_limit import LoginAttempt, client_address, limit_password_change, limit_resend, limit_signup
+from app.auth.rate_limit import LoginAttempt, client_address, limit_link, limit_password_change, limit_resend, limit_signup
 from app.auth.sessions import DB, SessionAccount, bearer_token, clear_session_cookie, set_session_cookie
 from app.config import settings
+from app.db.db import SessionLocal
+from app.mail.outbox import queue_mail
 from app.crud import account as accounts
 from app.exceptions.customError import CustomError
-from app.schemas.account import AuthConfig, ChangePassword, Login, Me, ResendVerification, Signup, SignupOut, Token, VerificationToken, VerifiedEmail
-from app.schemas.common import Email
+from app.schemas.account import (
+    AcceptInvitation, AuthConfig, ChangeEmail, ChangePassword, ForgotPassword, Invitation, LinkToken, Login, Me, NewPasswordWithToken,
+    ResendVerification, Signup, SignupOut, Token, VerificationToken, VerifiedEmail,
+)
+from app.schemas.common import LoginName
 
 # The only routes, with /health and the interface, that do not need an account.
 public_router = APIRouter()
@@ -34,12 +38,10 @@ def get_config():
     return AuthConfig(signup_enabled=settings.allow_signup, email_verification=settings.mail_enabled)
 
 @public_router.post("/signup", response_model=SignupOut, status_code=status.HTTP_201_CREATED, dependencies=[Depends(_signup_enabled)])
-def signup(data: Signup, request: Request, response: Response, background: BackgroundTasks, db: DB):
+def signup(data: Signup, request: Request, response: Response, db: DB):
     limit_signup(client_address(request))
     owner = accounts.create_company_with_owner(db, data)
-    if settings.mail_enabled:
-        background.add_task(send_verification_email, owner.email, verification_link(owner))
-    else:
+    if not settings.mail_enabled:
         set_session_cookie(response, owner)
     return {"account": owner, "verification_required": settings.mail_enabled}
 
@@ -52,22 +54,58 @@ def login(data: Login, request: Request, response: Response, db: DB):
 @public_router.post("/token", response_model=Token)
 def get_token(form: Annotated[OAuth2PasswordRequestForm, Depends()], request: Request, db: DB):
     try:
-        email = TypeAdapter(Email).validate_python(form.username.strip())
+        email = TypeAdapter(LoginName).validate_python(form.username)
     except ValidationError:
         email = ""  # nobody has it
     return {"access_token": create_access_token(_log_in(db, request, email, form.password)), "token_type": "bearer"}
 
 @public_router.post("/verify", response_model=VerifiedEmail)
-def verify_email(data: VerificationToken, db: DB):
-    return {"email": accounts.verify_email(db, data.token).email}
+def verify_email(data: VerificationToken, request: Request, db: DB):
+    limit_link(client_address(request))
+    return {"email": accounts.verify_email(db, data.token, data.password).email}
 
 @public_router.post("/resend-verification", status_code=status.HTTP_202_ACCEPTED)
-def resend_verification(data: ResendVerification, request: Request, background: BackgroundTasks, db: DB):
+def resend_verification(data: ResendVerification, request: Request, db: DB):
     allowed = limit_resend(client_address(request), data.email)
     account = accounts.get_account_by_email(db, data.email)
     if allowed and settings.mail_enabled and account and not account.is_verified:
-        background.add_task(send_verification_email, account.email, verification_link(account))
+        queue_mail(db, account, "verify_email")
+        db.commit()
     return {}
+
+def _ask_for_reset(email: str):
+    with SessionLocal() as db:
+        accounts.ask_for_password_reset(db, email)
+
+@public_router.post("/forgot-password", status_code=status.HTTP_202_ACCEPTED)
+def forgot_password(data: ForgotPassword, request: Request, background: BackgroundTasks):
+    """It answers the same for any address."""
+    if limit_resend(client_address(request), data.email, "reset"):
+        background.add_task(_ask_for_reset, data.email)
+    return {}
+
+@public_router.post("/reset-password", status_code=status.HTTP_204_NO_CONTENT)
+def reset_password(data: NewPasswordWithToken, request: Request, db: DB):
+    limit_link(client_address(request))
+    accounts.reset_password(db, data.token, data.password)
+
+@public_router.post("/invitation", response_model=Invitation)
+def read_invitation(data: LinkToken, request: Request, db: DB):
+    limit_link(client_address(request))
+    account = accounts.read_invitation(db, data.token)
+    return Invitation(login=account.email, name=account.employee_name, company=account.company.name, language=account.language)
+
+@public_router.post("/accept-invitation", response_model=Me)
+def accept_invitation(data: AcceptInvitation, request: Request, response: Response, db: DB):
+    limit_link(client_address(request))
+    account = accounts.accept_invitation(db, data.token, data.password, data.language)
+    set_session_cookie(response, account)
+    return account
+
+@public_router.post("/confirm-email", response_model=VerifiedEmail)
+def confirm_email_change(data: LinkToken, request: Request, db: DB):
+    limit_link(client_address(request))
+    return {"email": accounts.confirm_email_change(db, data.token).email}
 
 @router.get("/me", response_model=Me)
 def get_me(account: SessionAccount):
@@ -87,3 +125,20 @@ def change_password(data: ChangePassword, account: SessionAccount, request: Requ
     if bearer_token(request) is None:
         set_session_cookie(response, account)
     return account
+
+@router.post("/change-email", status_code=status.HTTP_202_ACCEPTED)
+def change_email(data: ChangeEmail, account: SessionAccount, request: Request, db: DB):
+    succeeded = limit_password_change(account.id)
+    limit_resend(client_address(request), data.new_email, "change", tell=True)
+    accounts.ask_for_email_change(db, account, data.new_email, data.password)
+    succeeded()
+    return {}
+
+@router.post("/resend-my-verification", status_code=status.HTTP_202_ACCEPTED)
+def resend_my_verification(account: SessionAccount, request: Request, db: DB):
+    """For employees, who can log in before verifying their address."""
+    limit_resend(client_address(request), account.email, tell=True)
+    if not account.is_verified:
+        queue_mail(db, account, "verify_email")
+        db.commit()
+    return {}

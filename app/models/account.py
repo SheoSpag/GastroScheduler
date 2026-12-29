@@ -1,14 +1,19 @@
-from sqlalchemy import Boolean, CheckConstraint, Column, ForeignKey, ForeignKeyConstraint, Integer, String, false, true
+from sqlalchemy import Boolean, CheckConstraint, Column, DateTime, ForeignKey, ForeignKeyConstraint, Integer, String, false, true
 from sqlalchemy.orm import relationship
 from app.db.db import Base
+from app.utils.clock import utcnow
 
 OWNER = "owner"
 MANAGER = "manager"
+EMPLOYEE = "employee"
 
 
 class Account(Base):
     """
     Someone who can log in. An owner sees their whole company and a manager only one branch of it.
+    An employee only sees what is theirs, through /me: their branch is not here but in `employee`, so
+    that a query made for managers finds nothing for them.
+    `email` is what they log in with. Employees without an email have a user name instead, without an @.
     `token_version` is written in every session token: adding one to it ends all the sessions.
     """
     __tablename__ = "account"
@@ -27,9 +32,29 @@ class Account(Base):
 
     branch_id = Column(Integer, nullable=True, index=True)
 
+    employee_id = Column(Integer, ForeignKey("employee.id", ondelete="CASCADE"), nullable=True, unique=True)
+    employee = relationship("Employee", back_populates="account")
+
+    language = Column(String, nullable=False, default="es", server_default="es")
+    email_notifications = Column(Boolean, nullable=False, default=True, server_default=true())
+    created_at = Column(DateTime, nullable=False, default=utcnow)  # UTC
+
+    @property
+    def settings(self):
+        return None if self.role == EMPLOYEE else self.company
+
+    @property
+    def employee_name(self):
+        return self.employee.name if self.employee else None
+
+    @property
+    def has_email(self) -> bool:
+        return "@" in self.email
+
     __table_args__ = (
         CheckConstraint(
-            "(role = 'owner' AND branch_id IS NULL) OR (role = 'manager' AND branch_id IS NOT NULL)",
+            "(role = 'owner' AND branch_id IS NULL AND employee_id IS NULL) OR (role = 'manager' AND branch_id IS NOT NULL AND employee_id IS NULL)"
+            " OR (role = 'employee' AND branch_id IS NULL AND employee_id IS NOT NULL)",
             name="account_role_check",
         ),
         CheckConstraint("email = lower(email)", name="account_email_check"),

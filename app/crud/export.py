@@ -1,0 +1,53 @@
+"""What is kept about a person or a company, as plain data (GDPR, articles 15 and 20)."""
+from sqlalchemy.orm import Session
+
+from app.models import (
+    Account, Announcement, Area, AuditEntry, Branch, Company, DaySettings, Employee, Lock, Notification, PublishedShift, Role, ScheduleVersion, Shift, TimeOffRequest,
+)
+
+SECRET = {"hashed_password", "token_version"}
+
+
+def _row(row, *without):
+    return {column.key: getattr(row, column.key) for column in row.__table__.columns if column.key not in SECRET and column.key not in without}
+
+def _rows(query, *without):
+    return [_row(row, *without) for row in query]
+
+def export_employee(db: Session, employee: Employee):
+    account = employee.account
+    published = db.query(PublishedShift).join(ScheduleVersion).filter(ScheduleVersion.is_current, PublishedShift.employee_id == employee.id)
+    return {
+        "employee": _row(employee),
+        "roles": [{"role": role.name, "area": role.area.name} for role in employee.roles],
+        "account": _row(account) if account else None,
+        "shifts": _rows(db.query(Shift).filter(Shift.employee_id == employee.id).order_by(Shift.date)),
+        "published_shifts": _rows(published.order_by(PublishedShift.date), "role_id"),
+        "absences": _rows(db.query(Lock).filter(Lock.employee_id == employee.id).order_by(Lock.locked_date)),
+        "requests": _rows(db.query(TimeOffRequest).filter(TimeOffRequest.employee_id == employee.id).order_by(TimeOffRequest.id)),
+        "notifications": _rows(db.query(Notification).filter(Notification.account_id == account.id).order_by(Notification.id)) if account else [],
+    }
+
+def export_company(db: Session, account: Account):
+    company_id = account.company_id
+    branches = db.query(Branch.id).filter(Branch.company_id == company_id)
+    areas = db.query(Area.id).filter(Area.branch_id.in_(branches))
+    employees = db.query(Employee.id).filter(Employee.branch_id.in_(branches))
+    versions = db.query(ScheduleVersion.id).filter(ScheduleVersion.branch_id.in_(branches))
+    company_areas = db.query(Area).filter(Area.id.in_(areas)).order_by(Area.id).all()
+    return {
+        "company": _row(db.get(Company, company_id)),
+        "accounts": _rows(db.query(Account).filter(Account.company_id == company_id).order_by(Account.id)),
+        "branches": _rows(db.query(Branch).filter(Branch.company_id == company_id).order_by(Branch.id)),
+        "day_settings": _rows(db.query(DaySettings).filter(DaySettings.branch_id.in_(branches))),
+        "areas": [{**_row(area), "peaks": _rows(area.peaks)} for area in company_areas],
+        "roles": _rows(db.query(Role).filter(Role.area_id.in_(areas)).order_by(Role.id)),
+        "employees": [{**_row(employee), "role_ids": employee.role_ids} for employee in db.query(Employee).filter(Employee.id.in_(employees)).order_by(Employee.id)],
+        "absences": _rows(db.query(Lock).filter(Lock.employee_id.in_(employees)).order_by(Lock.id)),
+        "requests": _rows(db.query(TimeOffRequest).filter(TimeOffRequest.employee_id.in_(employees)).order_by(TimeOffRequest.id)),
+        "shifts": _rows(db.query(Shift).filter(Shift.employee_id.in_(employees)).order_by(Shift.id)),
+        "schedule_versions": _rows(db.query(ScheduleVersion).filter(ScheduleVersion.id.in_(versions)).order_by(ScheduleVersion.id)),
+        "published_shifts": _rows(db.query(PublishedShift).filter(PublishedShift.version_id.in_(versions)).order_by(PublishedShift.id)),
+        "announcements": _rows(db.query(Announcement).filter(Announcement.branch_id.in_(branches)).order_by(Announcement.id)),
+        "activity": _rows(db.query(AuditEntry).filter(AuditEntry.company_id == company_id).order_by(AuditEntry.id)),
+    }

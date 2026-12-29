@@ -1,8 +1,13 @@
 from fastapi import APIRouter, status, Response
 from typing import List
 
+from app.auth.jwt_auth import create_invitation_token
+from app.auth.rate_limit import limit_invitation
 from app.auth.sessions import DB, CurrentAccount
-from app.crud import employee as employees
+from app.config import settings
+from app.crud import account as accounts, employee as employees
+from app.crud.export import export_employee as export
+from app.schemas.account import InvitedEmployee, InviteEmployee
 from app.schemas.common import Limit, PathId, Skip
 from app.schemas.employee import EmployeeCreate, EmployeeOut, EmployeeUpdate
 from app.schemas.employee_role import EmployeeRoleOut
@@ -47,3 +52,19 @@ def update_employee(employee_id: PathId, employee: EmployeeUpdate, account: Curr
 @router.delete("/{employee_id}", response_model=EmployeeOut)
 def delete_employee(employee_id: PathId, account: CurrentAccount, db: DB):
     return employees.delete_employee(db, account, employee_id)
+
+@router.post("/{employee_id}/invite", response_model=InvitedEmployee)
+def invite_employee(employee_id: PathId, data: InviteEmployee, account: CurrentAccount, db: DB):
+    limit_invitation(account.company_id, data.email)
+    invited, sent = accounts.invite_employee(db, account, employee_id, data.email, data.language)
+    link = None if sent else f"{settings.public_base_url}/#/invitacion?token={create_invitation_token(invited, by='link')}"
+    return InvitedEmployee(login=invited.email, sent=sent, link=link)
+
+@router.delete("/{employee_id}/access", status_code=status.HTTP_204_NO_CONTENT)
+def remove_employee_access(employee_id: PathId, account: CurrentAccount, db: DB):
+    accounts.remove_employee_access(db, account, employee_id)
+
+@router.get("/{employee_id}/export")
+def export_employee(employee_id: PathId, account: CurrentAccount, db: DB):
+    """What is kept about one person, for when they ask for it."""
+    return export(db, employees.get_employee(db, account, employee_id))

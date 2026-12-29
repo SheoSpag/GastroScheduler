@@ -1,6 +1,7 @@
 from sqlalchemy.orm import Session
 
 from app.auth.scope import get_visible, lock_branch, not_found, visible
+from app.crud.audit import record
 from app.models import Account, Branch, DaySettings
 from app.schemas.day_settings import SettingsUpdate
 
@@ -21,5 +22,6 @@ def update_day_settings(db: Session, account: Account, branch_id: int, week_day:
 
     for key, value in day_settings.model_dump(exclude_unset=True, exclude_none=True).items():
         setattr(searched_day_settings, key, value)
+    record(db, account, "day_settings.updated", branch_id, week_day=week_day)
     db.commit()
     return searched_day_settings

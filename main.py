@@ -1,4 +1,5 @@
 import logging
+from contextlib import asynccontextmanager
 from urllib.parse import urlsplit
 
 from fastapi import Depends, FastAPI, Request
@@ -12,6 +13,7 @@ from starlette.exceptions import HTTPException
 from starlette.middleware.body_limit import RequestBodyLimitMiddleware
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
+from app import logs, worker
 from app.auth.sessions import DB, check_csrf
 from app.config import settings
 from app.db.errors import DEADLOCK, FOREIGN_KEY, LOCKED, UNIQUE, error_code
@@ -50,13 +52,23 @@ async def conflict_handler(request: Request, exc: Exception):
 async def database_unavailable_handler(request: Request, exc: Exception):
     if isinstance(exc, OperationalError) and error_code(exc) in LOCKED | DEADLOCK:
         return await conflict_handler(request, exc)
-    logger.error("The database is not available: %s", exc)
+    # Only its first line: the next ones can have whole rows.
+    logger.error("The database is not available: %s", str(exc).splitlines()[0])
     return error(503, "The service is not available right now. Try again in a minute")
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    logs.configure(settings.json_logs)
+    thread = worker.start() if settings.run_worker else None
+    yield
+    if thread:
+        worker.stop(thread)
 
 
 def create_app() -> FastAPI:
     docs = {"docs_url": None, "redoc_url": None, "openapi_url": None} if settings.production else {}
-    app = FastAPI(title="GastroScheduler", dependencies=[Depends(check_csrf)], **docs)
+    app = FastAPI(title="GastroScheduler", dependencies=[Depends(check_csrf)], lifespan=lifespan, **docs)
 
     app.add_exception_handler(CustomError, custom_error_handler)
     app.add_exception_handler(HTTPException, http_error_handler)
@@ -78,8 +90,9 @@ def create_app() -> FastAPI:
 
     @app.get("/health")
     def health(db: DB):
+        """"ok", or "degraded" if the site works but emails are not going out. Without a database it is a 503."""
         db.execute(text("SELECT 1"))
-        return {"status": "ok"}
+        return {"status": "ok" if worker.is_healthy(db) else "degraded"}
 
     app.include_router(router)
     add_interface(app)

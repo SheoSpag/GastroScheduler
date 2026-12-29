@@ -8,8 +8,8 @@ from sqlalchemy.orm import Session
 
 from app.db.errors import LOCKED, error_code
 from app.exceptions.customError import CustomError
-from app.models import Account, Area, Branch, Company, DaySettings, Employee, Lock, Role, Shift
-from app.models.account import OWNER
+from app.models import Account, Announcement, Area, Branch, Company, DaySettings, Employee, Lock, Role, ScheduleVersion, Shift, TimeOffRequest
+from app.models.account import MANAGER, OWNER
 
 # How to get from each table to its branch. A shift belongs to the branch where it is worked.
 PATH_TO_BRANCH = {
@@ -20,8 +20,11 @@ PATH_TO_BRANCH = {
     Role: (Role.area, Area.branch),
     Lock: (Lock.employee, Employee.branch),
     Shift: (Shift.role, Role.area, Area.branch),
+    TimeOffRequest: (TimeOffRequest.employee, Employee.branch),
+    ScheduleVersion: (ScheduleVersion.branch,),
+    Announcement: (Announcement.branch,),
 }
-NAMES = {DaySettings: "Day settings"}
+NAMES = {DaySettings: "Day settings", TimeOffRequest: "Request", ScheduleVersion: "Version"}
 
 
 def not_found(model):
@@ -33,6 +36,8 @@ def forbidden():
 
 
 def visible(db: Session, account: Account, model):
+    if account.role not in (OWNER, MANAGER):
+        raise forbidden()
     query = db.query(model)
     for step in PATH_TO_BRANCH[model]:
         query = query.join(step)
@@ -64,7 +69,7 @@ def lock_row(db: Session, row):
 
 def lock_branch(db: Session, branch_id: int, to_generate: bool = False):
     """
-    Whoever generates a schedule holds the branch alone, for up to a minute. Whoever changes something
+    Whoever generates or publishes a schedule holds the branch alone, for up to a minute. Whoever changes something
     the generator has already read holds it together with others. Nobody waits: it is an error at once.
     Reading, and creating areas, roles and employees, is always possible.
     """
@@ -74,7 +79,7 @@ def lock_branch(db: Session, branch_id: int, to_generate: bool = False):
     except OperationalError as e:
         if error_code(e) not in LOCKED:
             raise
-        raise CustomError(status.HTTP_409_CONFLICT, "A schedule is already being generated for this branch") from e
+        raise CustomError(status.HTTP_409_CONFLICT, "The schedule of this branch is being generated or published. Try again in a moment") from e
     if not branch:
         raise not_found(Branch)
     return branch

@@ -29,11 +29,23 @@ class Settings:
     maileroo_api_key: str
     sender_email: str
     trusted_proxies: tuple
+    mail_provider: str = ""
+    smtp_host: str = ""
+    smtp_port: int = 587
+    smtp_user: str = ""
+    smtp_password: str = ""
+    smtp_security: str = "starttls"
+    ops_email: str = ""
+    employee_session_days: int = 30
+    trial_days: int = 0
+    run_worker: bool = True
+    json_logs: bool = False
 
     @property
     def mail_enabled(self) -> bool:
         """Without a mail provider nobody could verify their address, so it is not required."""
-        return bool(self.maileroo_api_key and self.sender_email)
+        ready = {"maileroo": self.maileroo_api_key, "smtp": self.smtp_host, "log": True}
+        return bool(self.sender_email and ready.get(self.mail_provider or "maileroo"))
 
 
 def origin_of(url: str) -> str:
@@ -57,12 +69,21 @@ def load_settings(env) -> Settings:
     def value(name, default=""):
         return (env.get(name) or "").strip() or default
 
-    def minutes(name, default):
+    def number(name, default, lowest, highest, what):
         text = value(name, str(default))
-        if not text.isdecimal() or not 1 <= int(text) <= 60 * 24 * 365:
-            problems.append(f"{name} must be a number of minutes greater than zero")
+        if not text.isdecimal() or not lowest <= int(text) <= highest:
+            problems.append(f"{name} must be {what}")
             return default
         return int(text)
+
+    def minutes(name, default):
+        return number(name, default, 1, 60 * 24 * 365, "a number of minutes greater than zero")
+
+    def flag(name, default):
+        text = value(name, default).lower()
+        if text not in ("true", "false"):
+            problems.append(f"{name} must be true or false")
+        return text == "true"
 
     app_env = value("APP_ENV", "development")
     if app_env not in ("development", "production"):
@@ -76,9 +97,7 @@ def load_settings(env) -> Settings:
     elif production and not bare.startswith("https://"):
         problems.append("PUBLIC_BASE_URL must start with https:// in production")
 
-    signup = value("ALLOW_SIGNUP", "false" if production else "true").lower()
-    if signup not in ("true", "false"):
-        problems.append("ALLOW_SIGNUP must be true or false")
+    signup = flag("ALLOW_SIGNUP", "false" if production else "true")
 
     secret_key = value("SECRET_KEY")
     if not secret_key:
@@ -89,8 +108,22 @@ def load_settings(env) -> Settings:
         problems.append("SECRET_KEY must be a random value in production")
 
     api_key, sender = value("MAILEROO_API_KEY"), value("SENDER_EMAIL")
-    if production and bool(api_key) != bool(sender):
-        problems.append("MAILEROO_API_KEY and SENDER_EMAIL must be set together")
+    provider = value("MAIL_PROVIDER").lower()
+    host, security = value("SMTP_HOST"), value("SMTP_SECURITY", "starttls").lower()
+    if provider not in ("", "maileroo", "smtp", "log"):
+        problems.append("MAIL_PROVIDER must be smtp, maileroo or log")
+    if security not in ("starttls", "tls", "none"):
+        problems.append("SMTP_SECURITY must be starttls, tls or none")
+    if production:
+        if provider == "log":
+            problems.append("MAIL_PROVIDER=log writes the links to the accounts in the log, so it is only for development")
+        if provider == "smtp" and not (host and sender):
+            problems.append("MAIL_PROVIDER=smtp needs SMTP_HOST and SENDER_EMAIL")
+        if provider in ("", "maileroo") and (bool(api_key) != bool(sender) or (provider and not api_key)):
+            problems.append("MAILEROO_API_KEY and SENDER_EMAIL must be set together")
+        if signup and not sender:
+            # Otherwise anyone could take the address of another person.
+            problems.append("ALLOW_SIGNUP=true needs a mail provider in production, to check whose each address is")
 
     proxies = []
     for text in filter(None, (item.strip() for item in value("TRUSTED_PROXIES").split(","))):
@@ -102,7 +135,7 @@ def load_settings(env) -> Settings:
     settings = Settings(
         production=production,
         public_base_url=origin_of(base_url),
-        allow_signup=signup == "true",
+        allow_signup=signup,
         secret_key=secret_key,
         database_url=_database_url(env, value, problems),
         session_minutes=minutes("SESSION_MINUTES", 12 * 60),
@@ -110,6 +143,17 @@ def load_settings(env) -> Settings:
         maileroo_api_key=api_key,
         sender_email=sender,
         trusted_proxies=tuple(proxies),
+        mail_provider=provider,
+        smtp_host=host,
+        smtp_port=number("SMTP_PORT", 465 if security == "tls" else 587, 1, 65535, "a port"),
+        smtp_user=value("SMTP_USER"),
+        smtp_password=env.get("SMTP_PASSWORD") or "",
+        smtp_security=security,
+        ops_email=value("OPS_EMAIL"),
+        employee_session_days=number("EMPLOYEE_SESSION_DAYS", 30, 1, 365, "a number of days"),
+        trial_days=number("TRIAL_DAYS", 0, 0, 365, "a number of days, or 0 without a trial"),
+        run_worker=flag("RUN_WORKER", "true"),
+        json_logs=flag("JSON_LOGS", "true" if production else "false"),
     )
     if problems:
         raise ConfigError("Invalid configuration: " + "; ".join(problems))

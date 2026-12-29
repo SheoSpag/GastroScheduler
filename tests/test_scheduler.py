@@ -3,9 +3,14 @@ from collections import defaultdict
 from time import perf_counter
 
 from app.utils.shift_rules import MINUTES_PER_DAY as DAY, RULES
-from services.scheduler import AreaDemand, Worker, solve_week
+from services.scheduler import AreaDemand, Worker
+from services.scheduler import solve_week as solve_week_with
 
 H = 60
+
+
+def solve_week(areas, workers, **times):
+    return solve_week_with(areas, workers, RULES, **times)
 
 
 def area(id=1, min_staff=1, max_staff=2, window=(10 * H, 18 * H), days=range(7)):

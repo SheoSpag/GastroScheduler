@@ -6,12 +6,13 @@ from fastapi import Depends, Request, Response, status
 from fastapi.security import OAuth2PasswordBearer
 from sqlalchemy.orm import Session
 
-from app.auth.jwt_auth import ACCESS, create_access_token, read_token
+from app.auth.jwt_auth import ACCESS, create_access_token, read_token, session_minutes
 from app.auth.scope import forbidden
 from app.config import settings
 from app.db.db import get_db
 from app.exceptions.customError import CustomError
-from app.models.account import OWNER, Account
+from app.utils.clock import today
+from app.models.account import EMPLOYEE, OWNER, Account
 
 TOKEN_PATH = "/auth/token"
 SAFE_METHODS = ("GET", "HEAD", "OPTIONS")
@@ -28,7 +29,7 @@ def cookie_name() -> str:
 
 def set_session_cookie(response: Response, account: Account):
     response.set_cookie(
-        cookie_name(), create_access_token(account), max_age=settings.session_minutes * 60,
+        cookie_name(), create_access_token(account), max_age=session_minutes(account) * 60,
         path="/", httponly=True, samesite="lax", secure=settings.production,
     )
 
@@ -69,12 +70,28 @@ def get_session_account(request: Request, db: DB, _: Annotated[str | None, Depen
     account = db.get(Account, int(claims["sub"])) if claims else None
     if not account or not account.is_active or account.token_version != claims.get("version"):
         raise not_authenticated()
+    if account.company.is_suspended:
+        raise suspended()
     return account
 
-def get_account(account: Annotated[Account, Depends(get_session_account)]) -> Account:
+def suspended():
+    return CustomError(status.HTTP_403_FORBIDDEN, "This company is suspended")
+
+def _ready(account: Account) -> Account:
     if account.must_change_password:
         raise CustomError(status.HTTP_403_FORBIDDEN, "You must change your password first")
     return account
+
+def get_account(account: Annotated[Account, Depends(get_session_account)]) -> Account:
+    """Whoever plans. Employees have their own routes, under /me."""
+    if account.role == EMPLOYEE:
+        raise forbidden()
+    return _ready(account)
+
+def get_employee_account(account: Annotated[Account, Depends(get_session_account)]) -> Account:
+    if account.role != EMPLOYEE:
+        raise forbidden()
+    return _ready(account)
 
 def get_owner(account: Annotated[Account, Depends(get_account)]) -> Account:
     if account.role != OWNER:
@@ -82,6 +99,21 @@ def get_owner(account: Annotated[Account, Depends(get_account)]) -> Account:
     return account
 
 
+def check_can_write(request: Request, account: Annotated[Account, Depends(get_session_account)]):
+    """When the subscription ends nothing is lost: it can be read and exported, and people can still be erased."""
+    if request.method in SAFE_METHODS or not is_read_only(account.company):
+        return
+    route = request.scope.get("route")
+    if getattr(route, "name", "") not in ALWAYS_ALLOWED:
+        raise CustomError(status.HTTP_403_FORBIDDEN, "The subscription has ended: nothing can be changed until it is renewed")
+
+ALWAYS_ALLOWED = ("delete_employee", "delete_branch", "delete_manager", "read_notifications", "update_preferences")
+
+def is_read_only(company) -> bool:
+    return company.subscription != "none" and company.paid_until is not None and company.paid_until < today(company)
+
+
 SessionAccount = Annotated[Account, Depends(get_session_account)]
 CurrentAccount = Annotated[Account, Depends(get_account)]
 CurrentOwner = Annotated[Account, Depends(get_owner)]
+CurrentEmployee = Annotated[Account, Depends(get_employee_account)]

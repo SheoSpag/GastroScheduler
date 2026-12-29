@@ -4,6 +4,8 @@ from fastapi import status
 from sqlalchemy.orm import Session, selectinload
 
 from app.auth.scope import get_visible, get_visible_company, lock_branch, visible
+from app.crud.audit import record
+from app.crud.limits import MAX_BRANCHES, check_room
 from app.exceptions.customError import CustomError
 from app.models import Account, Area, Branch, DaySettings, Employee, Lock, Role, Shift
 from app.schemas.branch import BranchCreate, BranchUpdate
@@ -23,7 +25,7 @@ def _inside(db: Session, account: Account, model, branch_id: int):
     return visible(db, account, model).filter(Branch.id == branch_id)
 
 def get_branch_employees(db: Session, account: Account, branch_id: int, skip: int, limit: int):
-    query = _inside(db, account, Employee, branch_id).options(selectinload(Employee.roles))
+    query = _inside(db, account, Employee, branch_id).options(selectinload(Employee.roles), selectinload(Employee.account))
     return query.order_by(Employee.id).offset(skip).limit(limit).all()
 
 def get_branch_locks(db: Session, account: Account, branch_id: int, skip: int, limit: int):
@@ -45,6 +47,7 @@ def get_branch_shifts(db: Session, account: Account, branch_id: int, first: date
 
 def create_branch(db: Session, account: Account, branch: BranchCreate):
     get_visible_company(db, account, branch.company_id)
+    check_room(db, Branch, Branch.company_id == branch.company_id, MAX_BRANCHES)
 
     created_branch = Branch(address=branch.address, company_id=branch.company_id)
     created_branch.days_settings = [
@@ -52,6 +55,8 @@ def create_branch(db: Session, account: Account, branch: BranchCreate):
         for day in range(7)
     ]
     db.add(created_branch)
+    db.flush()
+    record(db, account, "branch.created", created_branch.id)
     db.commit()
     return created_branch
 
@@ -63,6 +68,7 @@ def update_branch(db: Session, account: Account, branch_id: int, branch: BranchU
 
     if branch.address is not None:
         searched_branch.address = branch.address
+        record(db, account, "branch.updated", branch_id, fields=["address"])
     db.commit()
     return searched_branch
 
@@ -70,6 +76,8 @@ def delete_branch(db: Session, account: Account, branch_id: int):
     searched_branch = get_branch(db, account, branch_id)
     lock_branch(db, branch_id)
 
+    counts = {model.__tablename__: _inside(db, account, model, branch_id).count() for model in (Employee, Shift)}
     db.delete(searched_branch)
+    record(db, account, "branch.deleted", branch_id, deleted=counts)
     db.commit()
     return searched_branch

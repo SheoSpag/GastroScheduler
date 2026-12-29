@@ -276,14 +276,16 @@ def test_an_area_that_needs_nobody_may_never_open(branch):
 
 def test_only_a_few_schedules_at_the_same_time(branch):
     from app.crud import schedule
-    for _ in range(schedule.MAX_SIMULTANEOUS):
-        assert schedule._free_slots.acquire(blocking=False)
-    try:
-        response = branch.post(URL, json={"week_start": MONDAY})
-        assert response.status_code == 429
-        assert response.json() == {"error": "The server is busy generating other schedules. Try again in a minute"}
-    finally:
-        schedule._free_slots.release(schedule.MAX_SIMULTANEOUS)
+    # Those of others, up to the limit, and one of the same company
+    for others in ([2, 3], [1]):
+        assert len(others) <= schedule.MAX_SIMULTANEOUS
+        schedule._generating.extend(others)
+        try:
+            response = branch.post(URL, json={"week_start": MONDAY})
+            assert response.status_code == 429
+            assert response.json() == {"error": "The server is busy generating other schedules. Try again in a minute"}
+        finally:
+            schedule._generating.clear()
     # Neither a success nor an error keeps the place
     for _ in range(schedule.MAX_SIMULTANEOUS + 1):
         assert branch.post(URL, json={"week_start": MONDAY, "replace_existing": True}).status_code == 201

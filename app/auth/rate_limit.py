@@ -135,19 +135,32 @@ def limit_signup(address: str):
     limiter.hit((("signup", address), 20, HOUR))
 
 
-def limit_resend(address: str, email: str) -> bool:
-    """Whether that address may get another email. Asking too much from one place is an error, but this is not told."""
-    limiter.hit((("resend", address), 20, HOUR))
+def limit_resend(address: str, email: str, kind: str = "resend", tell: bool = False) -> bool:
+    """Whether that address may get another email. Asking too much from one place is an error, but this is only told to its owner."""
+    limiter.hit(((kind, address), 20, HOUR))
     try:
-        limiter.hit((("resend", email), 3, HOUR))
+        limiter.hit(((kind, email), 3, HOUR))
     except CustomError:
+        if tell:
+            raise
         return False
     return True
 
 
-def limit_manager_email(company_id: int, email: str):
-    """Creating and deleting managers must not be a way of flooding someone's mailbox."""
-    limiter.hit((("resend", email), 3, HOUR), (("manager emails", company_id), 30, HOUR))
+def limit_link(address: str):
+    """Opening links that arrive by email. They cannot be guessed, but checking them costs time."""
+    limiter.hit((("link", address), 60, HOUR))
+
+
+def limit_invitation(company_id: int, email: str | None):
+    """Creating accounts must not be a way of flooding someone's mailbox, nor of finding out which addresses have one."""
+    limits = [(("resend", email), 3, HOUR)] if email and settings.mail_enabled else []
+    limiter.hit(*limits, (("invitations", company_id), 120, HOUR))
+
+
+def limit_generation(company_id: int):
+    """Planning a week takes the whole processor for up to a minute."""
+    limiter.hit((("generate", company_id), 40, HOUR))
 
 
 def limit_password_change(account_id: int):

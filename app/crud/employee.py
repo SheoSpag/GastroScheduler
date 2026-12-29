@@ -1,14 +1,16 @@
-from datetime import date
-
 from fastapi import status
 from sqlalchemy.orm import Session
 
 from app.auth.scope import forbidden, get_visible, lock_branch, lock_row, visible
+from app.crud.account import end_sessions
+from app.crud.audit import record
+from app.crud.limits import MAX_EMPLOYEES, check_room
 from app.db.errors import commit_unique
 from app.exceptions.customError import CustomError
-from app.models import Account, Branch, Employee, Lock, Role, Shift
+from app.models import Account, Branch, Employee, Lock, PublishedShift, Role, ScheduleVersion, Shift
 from app.models.account import OWNER
 from app.schemas.employee import EmployeeCreate, EmployeeUpdate
+from app.utils.clock import today
 
 
 def get_employee(db: Session, account: Account, employee_id: int):
@@ -25,14 +27,25 @@ def get_employee_roles(db: Session, account: Account, employee_id: int, skip: in
     get_employee(db, account, employee_id)
     return visible(db, account, Role).filter(Role.employees.any(Employee.id == employee_id)).order_by(Role.id).offset(skip).limit(limit).all()
 
-def _upcoming_shifts(db: Session, employee_id: int):
-    return db.query(Shift.id).filter(Shift.employee_id == employee_id, Shift.date >= date.today())
+def _upcoming_shifts(db: Session, account: Account, employee_id: int):
+    return db.query(Shift.id).filter(Shift.employee_id == employee_id, Shift.date >= today(account.company))
+
+def _check_nothing_is_published(db: Session, account: Account, employee_id: int):
+    """What they were told they would work must be cancelled and published first, so that they hear about it."""
+    published = db.query(PublishedShift.id).join(ScheduleVersion).filter(
+        ScheduleVersion.is_current, PublishedShift.employee_id == employee_id, PublishedShift.date >= today(account.company),
+    )
+    if published.first():
+        raise CustomError(status_code=status.HTTP_409_CONFLICT, detail="The employee still has published shifts. Remove them and publish the week first")
 
 def create_employee(db: Session, account: Account, employee: EmployeeCreate):
     get_visible(db, account, Branch, employee.branch_id)
+    check_room(db, Employee, Employee.branch_id == employee.branch_id, MAX_EMPLOYEES)
 
     created_employee = Employee(**employee.model_dump())
     db.add(created_employee)
+    db.flush()
+    record(db, account, "employee.created", created_employee.id, branch_id=employee.branch_id)
     db.commit()
     return created_employee
 
@@ -50,13 +63,23 @@ def update_employee(db: Session, account: Account, employee_id: int, employee: E
     lock_branch(db, searched_employee.branch_id)
     lock_row(db, searched_employee)
     if new_branch_id != searched_employee.branch_id:
-        if _upcoming_shifts(db, employee_id).first():
+        if _upcoming_shifts(db, account, employee_id).first():
             raise CustomError(status_code=status.HTTP_409_CONFLICT, detail="The employee still has upcoming shifts in the current branch")
+        _check_nothing_is_published(db, account, employee_id)
         # Roles belong to a branch
         searched_employee.roles.clear()
 
+    if update_data.get("is_active") is False and searched_employee.is_active:
+        if _upcoming_shifts(db, account, employee_id).first():
+            raise CustomError(status_code=status.HTTP_409_CONFLICT, detail="The employee still has upcoming shifts")
+        _check_nothing_is_published(db, account, employee_id)
+        if searched_employee.account:
+            searched_employee.account.is_active = False
+            end_sessions(searched_employee.account)
+
     for key, value in update_data.items():
         setattr(searched_employee, key, value)
+    record(db, account, "employee.updated", employee_id, fields=sorted(update_data))
     db.commit()
     return searched_employee
 
@@ -64,7 +87,9 @@ def delete_employee(db: Session, account: Account, employee_id: int):
     searched_employee = get_employee(db, account, employee_id)
     lock_branch(db, searched_employee.branch_id)
 
+    lost = db.query(Shift.id).filter(Shift.employee_id == employee_id).count()
     db.delete(searched_employee)
+    record(db, account, "employee.erased", employee_id, branch_id=searched_employee.branch_id, shifts_deleted=lost)
     db.commit()
     return searched_employee
 
@@ -80,6 +105,7 @@ def asign_employee_role(db: Session, account: Account, employee_id: int, role_id
         raise CustomError(status_code=status.HTTP_409_CONFLICT, detail="The role must belong to the same branch as the employee")
 
     searched_employee.roles.append(searched_role)
+    record(db, account, "employee.role_added", employee_id, role_id=role_id)
     commit_unique(db, "Employee already has that role")
     return searched_employee, searched_role
 
@@ -91,8 +117,9 @@ def remove_employee_role(db: Session, account: Account, employee_id: int, role_i
 
     if searched_role not in searched_employee.roles:
         raise CustomError(status_code=status.HTTP_404_NOT_FOUND, detail="The employee does not have that role")
-    if _upcoming_shifts(db, employee_id).filter(Shift.role_id == role_id).first():
+    if _upcoming_shifts(db, account, employee_id).filter(Shift.role_id == role_id).first():
         raise CustomError(status_code=status.HTTP_409_CONFLICT, detail="The employee still has upcoming shifts with that role")
 
     searched_employee.roles.remove(searched_role)
+    record(db, account, "employee.role_removed", employee_id, role_id=role_id)
     db.commit()

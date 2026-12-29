@@ -50,7 +50,7 @@ def test_update_lock_to_a_repeated_date(branch):
 def test_invalid_verification_tokens(client):
     nobody = create_email_verification_token(Account(id=999, email="nobody@example.com"))
     for token in ("garbage", "", nobody):
-        response = client.post("/auth/verify", json={"token": token})
+        response = client.post("/auth/verify", json={"token": token, "password": "x"})
         assert response.status_code == 400
         assert response.json() == {"error": "Invalid or expired token"}
 

@@ -5,7 +5,7 @@ import sys
 import pytest
 
 from app import cli
-from app.models import Company
+from app.models import AuditEntry, Company
 from tests.conftest import PASSWORD, add_account
 
 NEW_PASSWORD = "una contraseña nueva"
@@ -70,3 +70,38 @@ def test_reset_password(client, db, monkeypatch, capsys):
 def test_a_password_is_never_an_argument():
     with pytest.raises(SystemExit):
         cli.main(["reset-password", "--password", "x"])
+
+
+def test_managing_a_company(client, other_company, db, monkeypatch, capsys):
+    def call(*args):
+        code = cli.main(list(args))
+        output = capsys.readouterr()
+        return code, (output.out + output.err).strip()
+
+    client.post("/branch/", json={"address": "Street 1", "company_id": 1})
+    client.post("/employee/", json={"name": "Ana", "monthly_hours": 100, "branch_id": 1})
+    listed = call("companies")[1].splitlines()
+    assert len(listed) == 3 and listed[1].split()[:3] == ["1", "1", "1"] and listed[1].endswith("Test Company")
+    assert call("subscription", "--company-id", "1", "--status", "active", "--paid-until", "2020-01-31") == (0, "Test Company: active, paid until 2020-01-31")
+    assert client.post("/branch/", json={"address": "Street 2", "company_id": 1}).status_code == 403
+    assert other_company.post("/branch/", json={"address": "Street 2", "company_id": 2}).status_code == 201
+    assert call("subscription", "--company-id", "1", "--status", "none")[0] == 0
+    assert client.post("/branch/", json={"address": "Street 2", "company_id": 1}).status_code == 201
+
+    call("suspend", "--company-id", "1")
+    assert client.get("/branch/").status_code == 403
+    call("reactivate", "--company-id", "1")
+    assert client.get("/branch/").status_code == 200
+    assert '"name": "Ana"' in call("export", "--company-id", "1")[1]
+    assert "company.suspended" in call("activity", "--company-id", "1")[1]
+    assert call("diagnostics")[0] == 0
+    assert call("suspend", "--company-id", "9") == (1, "Company not found")
+    assert {"company.suspended", "support.exported", "support.activity_read"} <= {entry.action for entry in db.query(AuditEntry)}
+
+    monkeypatch.setattr("builtins.input", lambda _: "Another name")
+    assert call("delete-company", "--company-id", "1")[0] == 1
+    assert client.get("/branch/").status_code == 200
+    monkeypatch.setattr("builtins.input", lambda _: "Test Company")
+    assert call("delete-company", "--company-id", "1")[0] == 0
+    assert client.get("/branch/").status_code == 401
+    assert [company.name for company in db.query(Company)] == ["Other Company"]

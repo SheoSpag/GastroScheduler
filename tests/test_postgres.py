@@ -9,18 +9,19 @@ from alembic.operations import Operations
 from alembic.script import ScriptDirectory
 from sqlalchemy import text
 
+from app import worker
 from app.auth.scope import lock_branch
 from app.config import ROOT
 from app.crud import schedule, shift as shifts
 from app.db.migrate import BASELINE, MigrationError, migrate
 from app.db.db import Base, SessionLocal, engine
-from app.models import Account, Shift
+from app.models import Account, Mail, ScheduleVersion, Shift
 from services.scheduler import solve_week
 from tests.conftest import only_postgres
 from tests.test_schedule import MONDAY, URL, branch, shift  # noqa: F401
 
 pytestmark = only_postgres
-GENERATING = (409, {"error": "A schedule is already being generated for this branch"})
+GENERATING = (409, {"error": "The schedule of this branch is being generated or published. Try again in a moment"})
 
 
 def at_once(*requests):
@@ -72,10 +73,10 @@ def test_an_unknown_database_is_not_touched(old_database, change):
 
 
 def test_the_database_rejects_impossible_accounts(branch, db):  # noqa: F811
-    for values in ("'a@x.com', 'owner', 1, 1", "'a@x.com', 'manager', 1, NULL", "'a@x.com', 'admin', 1, NULL", "'A@x.com', 'owner', 1, NULL", "'a@x.com', 'manager', 2, 1"):
+    for values in ("'a@x.com', 'owner', 1, 1", "'a@x.com', 'manager', 1, NULL", "'a@x.com', 'admin', 1, NULL", "'A@x.com', 'owner', 1, NULL", "'a@x.com', 'manager', 2, 1", "'a@x.com', 'employee', 1, NULL"):
         db.execute(text("INSERT INTO company (id, name) VALUES (2, 'Other')"))
         with pytest.raises(Exception, match="account_(role|email)_check|account_branch_id_fkey"):
-            db.execute(text(f"INSERT INTO account (hashed_password, email, role, company_id, branch_id) VALUES ('x', {values})"))
+            db.execute(text(f"INSERT INTO account (created_at, hashed_password, email, role, company_id, branch_id) VALUES (now(), 'x', {values})"))
         db.rollback()
 
 
@@ -162,3 +163,68 @@ def test_changing_something_while_it_is_deleted(client):
         url = f"/area/{area['id']}"
         statuses = at_once(*[lambda n=n: client.patch(url, json={"name": f"Bar {n}"}) for n in range(4)], lambda: client.delete(url))
         assert set(statuses) <= {200, 404, 409}, round_
+
+
+def test_publishing_the_same_week_twice_at_once(branch, db):  # noqa: F811
+    branch.post("/shift/", json=shift())
+    revision = branch.get(f"/branch/1/schedule/{MONDAY}").json()["revision"]
+    publish = lambda: branch.post(f"/branch/1/schedule/{MONDAY}/publish", json={"revision": revision})
+    # One is published. The others find the branch taken, or nothing new
+    assert at_once(*[publish] * 5) == [201, 409, 409, 409, 409]
+    assert db.query(ScheduleVersion).count() == 1
+
+
+def test_editing_while_publishing_is_never_lost_nor_published_unseen(branch, db):  # noqa: F811
+    branch.post("/shift/", json=shift())
+    for number in range(8):
+        week = branch.get(f"/branch/1/schedule/{MONDAY}").json()
+        end = f"{MONDAY}T{15 + number % 2}:{'30' if number % 4 > 1 else '00'}:00"
+        at_once(
+            lambda: branch.post(f"/branch/1/schedule/{MONDAY}/publish", json={"revision": week["revision"]}),
+            lambda: branch.patch("/shift/1", json={"end_date_time": end}),
+        )
+        current = db.query(ScheduleVersion).filter(ScheduleVersion.is_current).populate_existing().one_or_none()
+        after = branch.get(f"/branch/1/schedule/{MONDAY}").json()
+        # What is published is what was reviewed or an older version, and any difference is still shown
+        saved = db.get(Shift, 1, populate_existing=True)
+        published = current and current.shifts[0].end_date_time
+        assert bool(after["changes"]) == (published != saved.end_date_time)
+        db.rollback()
+
+
+def test_a_link_opened_twice_at_once(branch, browser):  # noqa: F811
+    token = branch.post("/employee/1/invite", json={}).json()["link"].split("token=")[1]
+    accept = lambda: browser.post("/auth/accept-invitation", json={"token": token, "password": "a long password"})
+    assert at_once(*[accept] * 4) == [200, 400, 400, 400]
+
+
+def test_two_workers_do_not_send_the_same_email(branch, db, monkeypatch):  # noqa: F811
+    db.add_all([Mail(kind="password_changed", data={}, account_id=1) for _ in range(30)])
+    db.commit()
+    sent = []
+    monkeypatch.setattr(worker, "send", lambda *args: sent.append(args))
+    with ThreadPoolExecutor(4) as pool:
+        for future in [pool.submit(worker.deliver_pending) for _ in range(4)]:
+            future.result()
+    assert len(sent) == 30
+
+
+def test_going_back_and_forward_one_version(branch, db):  # noqa: F811
+    """In a schema of its own. What existed before is the same afterwards."""
+    from alembic import command
+    from alembic.config import Config
+    with engine.connect() as connection:
+        connection.execute(text("CREATE SCHEMA round_trip"))
+        connection.execute(text("SET LOCAL search_path = round_trip"))
+        config = Config(ROOT / "alembic.ini")
+        config.attributes["connection"] = connection
+        command.upgrade(config, "0002")
+        connection.execute(text("INSERT INTO company (name) VALUES ('Bar')"))
+        connection.execute(text("INSERT INTO account (email, hashed_password, role, company_id, is_verified) VALUES ('a@b.com', 'x', 'owner', 1, true)"))
+        command.upgrade(config, "head")
+        assert connection.execute(text("SELECT time_zone, currency, max_shift_minutes FROM company")).one() == ("America/Argentina/Buenos_Aires", "ARS", 480)
+        command.downgrade(config, "0002")
+        assert connection.execute(text("SELECT email FROM account")).scalar() == "a@b.com"
+        command.upgrade(config, "head")
+        assert compare_metadata(MigrationContext.configure(connection), Base.metadata) == []
+        connection.rollback()

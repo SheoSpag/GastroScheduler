@@ -5,10 +5,11 @@ from sqlalchemy import extract
 from sqlalchemy.orm import Session
 
 from app.auth.scope import get_visible, lock_branch, lock_row, visible
+from app.crud.audit import record
 from app.exceptions.customError import CustomError
 from app.models import Account, DaySettings, Employee, Lock, Role, Shift
 from app.schemas.shift import ShiftCreate, ShiftUpdate
-from app.utils.shift_rules import RULES, merge, open_intervals
+from app.utils.shift_rules import MINOR_EARLIEST, MINOR_LATEST, MINOR_REST_MINUTES, MINOR_SHIFT_MINUTES, SchedulingRules, merge, open_intervals
 
 
 def get_shift(db: Session, account: Account, shift_id: int):
@@ -23,44 +24,65 @@ def get_employee_shifts_by_month_number(db: Session, account: Account, month_num
         extract('year', Shift.date) == year_number, extract('month', Shift.date) == month_number, Shift.employee_id == employee_id
     ).order_by(Shift.id).all()
 
-def validate_shift(db: Session, employee, role, start: datetime, end: datetime, shift_id: int | None = None):
-    """
-    Rules that every manual shift must meet. The weekly generator applies the same ones in its model.
-    The employee's row must be locked: otherwise two shifts saved at once would not see each other.
-    """
-    day = start.date()
+def _hours(minutes: int) -> str:
+    return f"{minutes / 60:g}"
 
+def find_problem(employee, role, start: datetime, end: datetime, openings, is_blocked: bool, others, rules: SchedulingRules):
+    """
+    The first rule that a shift does not meet, as (status code, text), or None. The weekly generator applies
+    the same ones in its model. `openings` are minutes from the midnight of its day and `others` the shifts
+    of that person from the day before to the day after.
+    """
+    conflict, invalid = status.HTTP_409_CONFLICT, status.HTTP_422_UNPROCESSABLE_CONTENT
+    midnight = datetime.combine(start.date(), time())
+
+    if not employee.is_active:
+        return conflict, "The employee is not active"
     if role not in employee.roles:
-        raise CustomError(status_code=status.HTTP_409_CONFLICT, detail="The employee does not have the role assigned")
-
+        return conflict, "The employee does not have the role assigned"
     if role.area.branch_id != employee.branch_id:
-        raise CustomError(status_code=status.HTTP_409_CONFLICT, detail="The role must belong to the same branch as the employee")
-
+        return conflict, "The role must belong to the same branch as the employee"
     if start >= end:
-        raise CustomError(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail="Shift end time must be after start time")
+        return invalid, "Shift end time must be after start time"
 
-    if end - start > timedelta(minutes=RULES.max_shift_minutes):
-        raise CustomError(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=f"A shift cannot be longer than {RULES.max_shift_minutes // 60} hours")
-
-    # The shift may belong to the previous day's opening, if it closes after midnight.
-    settings = {item.week_day: item for item in db.query(DaySettings).filter(DaySettings.branch_id == role.area.branch_id)}
-    midnight = datetime.combine(day, time())
-    openings = merge(open_intervals(role.area, settings, range(-1, 2), day.weekday()))
+    longest, rest = rules.max_shift_minutes, rules.min_rest_minutes
+    if employee.is_minor:
+        longest, rest = min(longest, MINOR_SHIFT_MINUTES), max(rest, MINOR_REST_MINUTES)
+        if start < midnight + timedelta(minutes=MINOR_EARLIEST) or end > midnight + timedelta(minutes=MINOR_LATEST):
+            return conflict, "Someone under 18 can only work between 6:00 and 22:00"
+    if end - start > timedelta(minutes=longest):
+        return invalid, f"A shift cannot be longer than {_hours(longest)} hours"
     if not any(midnight + timedelta(minutes=opening) <= start and end <= midnight + timedelta(minutes=closing) for opening, closing in openings):
-        raise CustomError(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail="The shift is outside the working hours of the area")
+        return invalid, "The shift is outside the working hours of the area"
+    if is_blocked:
+        return conflict, "The employee has that day blocked"
 
-    if db.query(Lock).filter(Lock.employee_id == employee.id, Lock.locked_date == day).first():
-        raise CustomError(status_code=status.HTTP_409_CONFLICT, detail="The employee has that day blocked")
+    for other in others:
+        if other.date == start.date():
+            return conflict, "The employee already has a shift for that day"
+        if start < other.end_date_time + timedelta(minutes=rest) and other.start_date_time < end + timedelta(minutes=rest):
+            return conflict, f"The employee must rest {_hours(rest)} hours between shifts"
+    return None
 
-    rest = timedelta(minutes=RULES.min_rest_minutes)
+def openings_of(area, settings, day):
+    """When the area is open around a day. A shift may belong to the previous day's opening, if it closes after midnight."""
+    return merge(open_intervals(area, settings, range(-1, 2), day.weekday()))
+
+def validate_shift(db: Session, account: Account, employee, role, start: datetime, end: datetime, shift_id: int | None = None):
+    """The employee's row must be locked: otherwise two shifts saved at once would not see each other."""
+    day = start.date()
+    settings = {item.week_day: item for item in db.query(DaySettings).filter(DaySettings.branch_id == role.area.branch_id)}
     nearby = db.query(Shift).filter(Shift.employee_id == employee.id, Shift.date >= day - timedelta(days=1), Shift.date <= day + timedelta(days=1))
-    for other in nearby:
-        if other.id == shift_id:
-            continue
-        if other.date == day:
-            raise CustomError(status_code=status.HTTP_409_CONFLICT, detail="The employee already has a shift for that day")
-        if start < other.end_date_time + rest and other.start_date_time < end + rest:
-            raise CustomError(status_code=status.HTTP_409_CONFLICT, detail=f"The employee must rest {RULES.min_rest_minutes // 60} hours between shifts")
+    problem = find_problem(
+        employee, role, start, end, openings_of(role.area, settings, day),
+        is_blocked=db.query(Lock.id).filter(Lock.employee_id == employee.id, Lock.locked_date == day).first() is not None,
+        others=[other for other in nearby if other.id != shift_id], rules=account.company.rules,
+    )
+    if problem:
+        raise CustomError(*problem)
+
+def _in_audit(shift: Shift):
+    return {"employee_id": shift.employee_id, "role_id": shift.role_id, "start": shift.start_date_time.isoformat(), "end": shift.end_date_time.isoformat()}
 
 def create_shift(db: Session, account: Account, shift: ShiftCreate):
     searched_employee = get_visible(db, account, Employee, shift.employee_id)
@@ -71,10 +93,12 @@ def create_shift(db: Session, account: Account, shift: ShiftCreate):
 
     lock_branch(db, searched_employee.branch_id)
     lock_row(db, searched_employee)
-    validate_shift(db, searched_employee, searched_role, shift.start_date_time, shift.end_date_time)
+    validate_shift(db, account, searched_employee, searched_role, shift.start_date_time, shift.end_date_time)
 
     created_shift = Shift(**shift.model_dump())
     db.add(created_shift)
+    db.flush()
+    record(db, account, "shift.created", created_shift.id, after=_in_audit(created_shift))
     db.commit()
     return created_shift
 
@@ -82,8 +106,12 @@ def update_shift(db: Session, account: Account, shift_id: int, shift: ShiftUpdat
     searched_shift = get_shift(db, account, shift_id)
     lock_branch(db, searched_shift.role.area.branch_id)
     lock_row(db, searched_shift)
+    before = _in_audit(searched_shift)
 
     updated_data = shift.model_dump(exclude_unset=True, exclude_none=True)
+    seen = updated_data.pop("version", None)
+    if seen is not None and seen != searched_shift.version:
+        raise CustomError(status_code=status.HTTP_409_CONFLICT, detail="Someone else has just changed this shift. Reload and try again")
     employee = get_visible(db, account, Employee, updated_data.get("employee_id", searched_shift.employee_id))
     role = get_visible(db, account, Role, updated_data.get("role_id", searched_shift.role_id))
     start = updated_data.get("start_date_time", searched_shift.start_date_time)
@@ -91,11 +119,13 @@ def update_shift(db: Session, account: Account, shift_id: int, shift: ShiftUpdat
 
     lock_branch(db, employee.branch_id)
     lock_row(db, employee)
-    validate_shift(db, employee, role, start, end, shift_id=shift_id)
+    validate_shift(db, account, employee, role, start, end, shift_id=shift_id)
 
     for key, value in updated_data.items():
         setattr(searched_shift, key, value)
     searched_shift.date = start.date()
+    searched_shift.version += 1
+    record(db, account, "shift.updated", shift_id, before=before, after=_in_audit(searched_shift))
     db.commit()
     return searched_shift
 
@@ -103,6 +133,7 @@ def delete_shift(db: Session, account: Account, shift_id: int):
     searched_shift = get_shift(db, account, shift_id)
     lock_branch(db, searched_shift.role.area.branch_id)
 
+    record(db, account, "shift.deleted", shift_id, before=_in_audit(searched_shift))
     db.delete(searched_shift)
     db.commit()
     return searched_shift

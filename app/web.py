@@ -1,13 +1,18 @@
 """Security headers, safe answers to unexpected errors, and the files of the interface."""
 import logging
 import mimetypes
+from html import escape
+from time import perf_counter
+from uuid import uuid4
 
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 from starlette.datastructures import MutableHeaders
 from starlette.staticfiles import StaticFiles
 
+from app.alerts import alert
 from app.config import ROOT, settings
+from app.logs import request_id
 
 logger = logging.getLogger(__name__)
 
@@ -61,22 +66,35 @@ class SecurityMiddleware:
     async def __call__(self, scope, receive, send):
         if scope["type"] != "http":
             return await self.app(scope, receive, send)
-        started = False
+        started, status, since, name = False, 500, perf_counter(), uuid4().hex[:16]
+        request_id.set(name)
 
         async def send_with_headers(message):
-            nonlocal started
+            nonlocal started, status
             if message["type"] == "http.response.start":
-                started = True
-                MutableHeaders(scope=message).update(_headers_for(scope["path"]))
+                started, status = True, message["status"]
+                MutableHeaders(scope=message).update({**_headers_for(scope["path"]), "X-Request-ID": name})
             await send(message)
 
         try:
             await self.app(scope, receive, send_with_headers)
         except Exception:
-            logger.exception("Unhandled error in %s %r", scope["method"], scope["path"])
+            logger.exception("Unhandled error in %s %s", scope["method"], _route(scope))
+            alert(f"error in {scope['method']} {_route(scope)}", escape(f"Look for the request {name} in the log."))
             if started:
                 raise
             await JSONResponse({"error": "Internal server error"}, 500)(scope, receive, send_with_headers)
+        finally:
+            if not scope["path"].startswith("/assets/"):
+                took = round((perf_counter() - since) * 1000)
+                fields = {"method": scope["method"], "route": _route(scope), "status": status, "ms": took}
+                logger.info("%s %s %s %s ms", scope["method"], _route(scope), status, took, extra={"fields": fields})
+
+
+def _route(scope) -> str:
+    """The route without its values, such as /employee/{employee_id}."""
+    route = scope.get("route")
+    return getattr(route, "path_format", None) or getattr(route, "path", None) or "(unknown)"
 
 
 class _Files(StaticFiles):

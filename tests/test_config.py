@@ -25,7 +25,10 @@ def test_production_defaults():
     settings = load_settings({**PRODUCTION, "PUBLIC_BASE_URL": "https://Turnos.Example.com:443/"})
     assert (settings.production, settings.allow_signup) == (True, False)
     assert settings.public_base_url == "https://turnos.example.com"
-    assert load_settings({**PRODUCTION, "ALLOW_SIGNUP": "True"}).allow_signup is True
+    mail = {"MAIL_PROVIDER": "smtp", "SMTP_HOST": "mail.example.com", "SENDER_EMAIL": "no-reply@example.com"}
+    settings = load_settings({**PRODUCTION, **mail, "ALLOW_SIGNUP": "True"})
+    assert (settings.allow_signup, settings.mail_enabled, settings.smtp_port) == (True, True, 587)
+    assert load_settings({**PRODUCTION, **mail, "SMTP_SECURITY": "tls"}).smtp_port == 465
 
 
 @pytest.mark.parametrize("env, name", [
@@ -41,6 +44,14 @@ def test_production_defaults():
     ({"APP_ENV": "prod"}, "APP_ENV"),
     ({"ALLOW_SIGNUP": "yes"}, "ALLOW_SIGNUP"),
     ({"MAILEROO_API_KEY": "key"}, "SENDER_EMAIL"),
+    ({"ALLOW_SIGNUP": "true"}, "mail provider"),
+    ({"MAIL_PROVIDER": "log", "SENDER_EMAIL": "a@b.com"}, "MAIL_PROVIDER"),
+    ({"MAIL_PROVIDER": "smtp", "SENDER_EMAIL": "a@b.com"}, "SMTP_HOST"),
+    ({"MAIL_PROVIDER": "maileroo"}, "MAILEROO_API_KEY"),
+    ({"MAIL_PROVIDER": "pigeon"}, "MAIL_PROVIDER"),
+    ({"SMTP_SECURITY": "maybe"}, "SMTP_SECURITY"),
+    ({"SMTP_PORT": "0"}, "SMTP_PORT"),
+    ({"TRIAL_DAYS": "many"}, "TRIAL_DAYS"),
     ({"DB_PASSWORD": ""}, "DB_PASSWORD"),
     ({"DB_PORT": "x"}, "DB_PORT"),
     ({"DATABASE_URL": "nonsense"}, "DATABASE_URL"),

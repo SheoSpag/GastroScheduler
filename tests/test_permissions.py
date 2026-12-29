@@ -5,9 +5,13 @@ import pytest
 from fastapi.routing import iter_route_contexts
 from fastapi.testclient import TestClient
 
-from app.auth.sessions import get_account, get_session_account
+from app.auth.sessions import get_account, get_employee_account, get_session_account
+from app.crud.publication import _revision
+from app.auth.scope import visible
 from app.db.db import Base
-from app.models import Area, Branch, Company, DaySettings, Employee, Lock, Role, Shift
+from app.exceptions.customError import CustomError
+from app.models import Account, Announcement, Area, AuditEntry, Branch, Company, DaySettings, Employee, Lock, PublishedShift, Role, ScheduleVersion, Shift, TimeOffRequest
+from app.models.account import EMPLOYEE
 from main import app
 from tests.conftest import add_account, client_of
 
@@ -15,11 +19,15 @@ PUBLIC = {
     ("GET", "/"), ("GET", "/health"),
     ("GET", "/auth/config"), ("POST", "/auth/signup"), ("POST", "/auth/login"), ("POST", "/auth/token"),
     ("POST", "/auth/verify"), ("POST", "/auth/resend-verification"),
+    ("POST", "/auth/forgot-password"), ("POST", "/auth/reset-password"), ("POST", "/auth/confirm-email"),
+    ("POST", "/auth/invitation"), ("POST", "/auth/accept-invitation"),
 }
 DEVELOPMENT_ONLY = {"/docs", "/docs/oauth2-redirect", "/redoc", "/openapi.json"}
-BEFORE_CHANGING_PASSWORD = {("GET", "/auth/me"), ("POST", "/auth/logout"), ("POST", "/auth/change-password")}
+BEFORE_CHANGING_PASSWORD = {("GET", "/auth/me"), ("POST", "/auth/logout"), ("POST", "/auth/change-password"), ("POST", "/auth/change-email"), ("POST", "/auth/resend-my-verification")}
 
 NEW_AREA = {"opening_time": "10:00", "closing_time": "18:00", "minimum_staff": 0, "maximum_staff": 2, "name": "New", "branch_id": 1}
+WEEK = "2025-07-07"
+REVISION = _revision([Shift(employee_id=1, role_id=1, start_date_time=datetime(2025, 7, 9, 10), end_date_time=datetime(2025, 7, 9, 15))])
 NEW_SHIFT = {"start_date_time": "2025-07-14T10:00:00", "end_date_time": "2025-07-14T15:00:00", "date": "2025-07-14", "role_id": 1, "employee_id": 1}
 
 # Every route that needs an account, used on the branch 1 of the company 1 (all its rows have the id 1).
@@ -33,6 +41,25 @@ REQUESTS = {
     ("GET", "/company/"): (None, 200, 200),
     ("GET", "/company/{company_id}"): (None, 200, 200),
     ("PUT", "/company/{company_id}"): ({"name": "New"}, 200, 403),
+    ("GET", "/company/{company_id}/settings"): (None, 200, 200),
+    ("PATCH", "/company/{company_id}/settings"): ({"currency": "USD"}, 200, 403),
+    ("GET", "/company/{company_id}/export"): (None, 200, 403),
+    ("GET", "/audit/"): (None, 200, 403),
+    ("GET", "/branch/{branch_id}/schedule/{week_start}"): (None, 200, 200),
+    ("POST", "/branch/{branch_id}/schedule/{week_start}/publish"): ({"revision": REVISION}, 201, 201),
+    ("POST", "/branch/{branch_id}/schedule/{week_start}/restore"): (None, 200, 200),
+    ("GET", "/branch/{branch_id}/schedule/{week_start}/versions"): (None, 200, 200),
+    ("GET", "/version/{version_id}"): (None, 200, 200),
+    ("GET", "/branch/{branch_id}/requests"): (None, 200, 200),
+    ("POST", "/request/{request_id}/approve"): ({"answer": "Ok"}, 200, 200),
+    ("POST", "/request/{request_id}/reject"): ({"answer": "No"}, 200, 200),
+    ("GET", "/branch/{branch_id}/announcements"): (None, 200, 200),
+    ("POST", "/branch/{branch_id}/announcements"): ({"title": "New", "body": "Text"}, 201, 201),
+    ("DELETE", "/announcement/{announcement_id}"): (None, 204, 204),
+    ("PUT", "/area/{area_id}/peaks"): ({"peaks": [{"week_day": 4, "start_time": "20:00", "end_time": "23:00", "minimum_staff": 2}]}, 200, 200),
+    ("POST", "/employee/{employee_id}/invite"): ({"email": "invited@example.com"}, 200, 200),
+    ("DELETE", "/employee/{employee_id}/access"): (None, 204, 204),
+    ("GET", "/employee/{employee_id}/export"): (None, 200, 200),
     ("GET", "/branch/"): (None, 200, 200),
     ("POST", "/branch/"): ({"address": "New street 1", "company_id": 1}, 201, 403),
     ("GET", "/branch/{branch_id}"): (None, 200, 200),
@@ -79,6 +106,20 @@ REQUESTS = {
     ("DELETE", "/shift/{shift_id}"): (None, 200, 200),
     ("GET", "/shift/month/{month_number}/year/{year_number}/employee/{employee_id}"): (None, 200, 200),
 }
+# What employees use: (body, what they get)
+PORTAL = {
+    ("GET", "/me/shifts"): (None, 200),
+    ("GET", "/me/weeks"): (None, 200),
+    ("GET", "/me/absences"): (None, 200),
+    ("GET", "/me/requests"): (None, 200),
+    ("POST", "/me/requests"): ({"kind": "vacation", "first_date": "2090-01-01", "last_date": "2090-01-07"}, 201),
+    ("POST", "/me/requests/{request_id}/cancel"): (None, 200),
+    ("GET", "/me/announcements"): (None, 200),
+    ("GET", "/me/notifications"): (None, 200),
+    ("POST", "/me/notifications/read"): (None, 204),
+    ("PATCH", "/me/preferences"): ({"language": "de"}, 200),
+    ("GET", "/me/export"): (None, 200),
+}
 LISTS = [path for (method, path) in REQUESTS if method == "GET" and path.count("/") == 2 and path.endswith("/")]
 
 
@@ -98,12 +139,14 @@ def calls_of(dependant):
 
 def test_every_route_needs_an_account_or_is_in_the_public_list():
     found = routes()
-    assert PUBLIC | BEFORE_CHANGING_PASSWORD | REQUESTS.keys() == found.keys()
+    assert PUBLIC | BEFORE_CHANGING_PASSWORD | REQUESTS.keys() | PORTAL.keys() == found.keys()
     for route, dependencies in found.items():
         if route in PUBLIC:
             assert get_session_account not in dependencies, route
         elif route in BEFORE_CHANGING_PASSWORD:
             assert get_session_account in dependencies and get_account not in dependencies, route
+        elif route in PORTAL:
+            assert get_employee_account in dependencies, route
         else:
             assert get_account in dependencies, route
 
@@ -125,6 +168,12 @@ def world(db):
         db.flush()
         db.add(Lock(locked_date=date(2025, 12, 15), employee=employee))
         db.add(Shift(start_date_time=datetime(2025, 7, 9, 10), end_date_time=datetime(2025, 7, 9, 15), date=date(2025, 7, 9), role=role, employee=employee))
+        db.add(TimeOffRequest(kind="vacation", first_date=date(2090, 5, 1), last_date=date(2090, 5, 2), employee=employee, note=f"Note {number}"))
+        db.add(Announcement(title=f"Title {number}", body="Text", branch_id=number))
+        db.add(ScheduleVersion(branch_id=number, week_start=date(2025, 7, 7), number=1, changes={}, shifts=[PublishedShift(
+            start_date_time=datetime(2025, 7, 9, 9), end_date_time=datetime(2025, 7, 9, 15), date=date(2025, 7, 9), break_minutes=0,
+            area_name=f"Area {number}", role_name=f"Role {number}", role_id=number, employee_id=number,
+        )]))
         db.commit()
     accounts = {
         "manager": add_account(db, "manager1@example.com", 1, branch_id=1),  # the account 1, for /manager/1
@@ -133,15 +182,18 @@ def world(db):
         "other owner": add_account(db, "owner2@example.com", 2),
         "temporary": add_account(db, "manager3@example.com", 1, branch_id=1, must_change_password=True),
         "disabled": add_account(db, "manager4@example.com", 1, branch_id=1, is_active=False),
+        "employee": add_account(db, "employee1@example.com", 1, role=EMPLOYEE, employee_id=1),
+        "other employee": add_account(db, "employee3@example.com", 2, role=EMPLOYEE, employee_id=3),
+        "disabled employee": add_account(db, "employee2@example.com", 1, role=EMPLOYEE, employee_id=2, is_active=False),
     }
     return {name: client_of(account) for name, account in accounts.items()} | {"nobody": TestClient(app)}
 
 
 def send(client, route, body, number=1):
     method, path = route
-    path = path.replace("{month_number}", "7").replace("{year_number}", "2025")
+    path = path.replace("{month_number}", "7").replace("{year_number}", "2025").replace("{week_start}", WEEK)
     path = "/".join(str(number) if part.startswith("{") else part for part in path.split("/"))
-    params = {"from": "2025-07-01", "to": "2025-07-31"} if path.endswith("/shifts") else None
+    params = {"from": "2025-07-01", "to": "2025-07-31"} if path.endswith(("/shifts", "/weeks", "/absences")) else None
     headers = {"X-Requested-With": "GastroScheduler"}
     return client.request(method, path, json=body, params=params, headers=headers)
 
@@ -162,13 +214,16 @@ def test_what_each_account_gets(world, db, route):
     response = send(world["temporary"], route, body)
     assert (response.status_code, response.json()) == (403, {"error": "You must change your password first"})
 
+    response = send(world["employee"], route, body)
+    assert (response.status_code, response.json()) == (403, {"error": "You do not have permission to do this"})
+
     if route[1] not in LISTS:
         response = send(world["other owner"], route, body)
         assert response.status_code == 404
         assert response.json() == send(world["owner"], route, change_ids(body), number=999).json()
 
         response = send(world["other manager"], route, body)
-        own_company = route == ("GET", "/company/{company_id}")
+        own_company = route in (("GET", "/company/{company_id}"), ("GET", "/company/{company_id}/settings"))
         assert response.status_code == (200 if own_company else 403 if for_manager == 403 else 404)
 
     if for_manager == 403:
@@ -189,6 +244,66 @@ def test_the_owner_can_do_everything(world, route):
     assert send(world["owner"], route, body).status_code == for_owner
 
 
+@pytest.mark.parametrize("route", [route for route, (_, status, _) in REQUESTS.items() if route[0] != "GET" and status < 300], ids=" ".join)
+def test_every_change_is_recorded(world, db, route):
+    """Who did it, and nothing that others should not read."""
+    assert send(world["owner"], route, REQUESTS[route][0]).is_success
+    entries = db.query(AuditEntry).filter(AuditEntry.company_id == 1).all()
+    assert entries and {(entry.actor, entry.account_id) for entry in entries} == {("owner", 3)}
+    written = repr([entry.data for entry in entries])
+    assert not any(private in written for private in ("Note", "Employee 1", "@", "sick", "vacation"))
+
+
+@pytest.mark.parametrize("route", PORTAL, ids=" ".join)
+def test_what_employees_use(world, db, route):
+    body, expected = PORTAL[route]
+    before = everything(db)
+    for name in ("nobody", "disabled employee"):
+        assert send(world[name], route, body).status_code == 401, name
+    for name in ("owner", "manager", "other owner"):
+        response = send(world[name], route, body)
+        assert (response.status_code, response.json()) == (403, {"error": "You do not have permission to do this"}), name
+    if "{request_id}" in route[1]:
+        assert send(world["other employee"], route, body).json() == send(world["employee"], route, body, number=999).json() == {"error": "Request not found"}
+    assert everything(db) == before
+    assert send(world["employee"], route, body).status_code == expected
+
+
+def test_employees_only_see_what_is_theirs(world):
+    def get(name, path):
+        return send(world[name], ("GET", path), None).json()
+
+    for name, number in (("employee", 1), ("other employee", 3)):
+        [shift] = get(name, "/me/shifts")
+        # The published one, which starts at 9, and not the draft, which starts at 10
+        assert (shift["area"], shift["branch"], shift["start_date_time"]) == (f"Area {number}", f"Street {number}", "2025-07-09T09:00:00")
+        assert [row["title"] for row in get(name, "/me/announcements")] == [f"Title {number}"]
+        assert [row["note"] for row in get(name, "/me/requests")] == [f"Note {number}"]
+        export = get(name, "/me/export")
+        assert (export["employee"]["id"], export["account"]["email"]) == (number, f"employee{number}@example.com")
+        assert "password" not in repr(export) or "must_change_password" in export["account"]
+        assert "hashed" not in repr(export)
+    me = world["employee"].get("/auth/me").json()
+    assert (me["role"], me["settings"], me["branch_id"], me["employee_name"]) == ("employee", None, None, "Employee 1")
+
+
+def test_the_gateway_to_the_data_rejects_other_roles(world, db):
+    """Even if a route forgot to check who it is for."""
+    for role in ("employee", "admin", ""):
+        with pytest.raises(CustomError) as error:
+            visible(db, Account(role=role, company_id=1, branch_id=1), Employee)
+        assert error.value.status_code == 403
+
+
+def test_a_company_export_only_has_that_company(world):
+    export = send(world["owner"], ("GET", "/company/{company_id}/export"), None).json()
+    assert [branch["id"] for branch in export["branches"]] == [1, 2]
+    assert [employee["id"] for employee in export["employees"]] == [1, 2]
+    assert {shift["employee_id"] for shift in export["published_shifts"]} == {1, 2}
+    assert {account["company_id"] for account in export["accounts"]} == {1}
+    assert "hashed" not in repr(export) and "Employee 3" not in repr(export)
+
+
 @pytest.mark.parametrize("path", LISTS)
 def test_lists_only_have_what_is_theirs(world, path):
     def ids(name, **params):
@@ -198,6 +313,9 @@ def test_lists_only_have_what_is_theirs(world, path):
     if path == "/manager/":
         assert ids("owner") == [1, 2, 5, 6]
         assert ids("other owner") == []
+        return
+    if path == "/audit/":
+        assert (ids("owner"), ids("manager"), ids("other owner")) == ([], 403, [])
         return
     if path == "/company/":
         assert (ids("owner"), ids("manager"), ids("other owner")) == ([1], [1], [2])

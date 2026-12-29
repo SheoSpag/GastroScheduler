@@ -1,5 +1,5 @@
 from pydantic import BaseModel, Field
-from typing import Annotated, List, Optional
+from typing import Annotated, List, Literal, Optional
 
 from app.schemas.common import Id, Name
 
@@ -11,12 +11,15 @@ class EmployeeCreate(BaseModel):
     hourly_wage: Optional[Wage] = None
     monthly_hours: MonthlyHours
     branch_id: Id
+    is_minor: bool = False
 
 class EmployeeUpdate(BaseModel):
     name: Optional[Name] = None
     hourly_wage: Optional[Wage] = None
     monthly_hours: Optional[MonthlyHours] = None
     branch_id: Optional[Id] = None
+    is_active: Optional[bool] = None
+    is_minor: Optional[bool] = None
 
 class EmployeeOut(BaseModel):
     id: int
@@ -24,8 +27,12 @@ class EmployeeOut(BaseModel):
     hourly_wage: Optional[float]
     monthly_hours: int
     branch_id: int
+    is_active: bool
+    is_minor: bool
     
     model_config = {"from_attributes": True}
 
 class BranchEmployeeOut(EmployeeOut):
     role_ids: List[int]
+    access: Literal["none", "invited", "active", "disabled"]
+    login: Optional[str]

@@ -30,10 +30,20 @@ os.environ.update({
     "MAILEROO_API_KEY": "",
     "SENDER_EMAIL": "",
     "TRUSTED_PROXIES": "",
+    "MAIL_PROVIDER": "",
+    "OPS_EMAIL": "",
+    "TRIAL_DAYS": "0",
+    "RUN_WORKER": "false",
+    "JSON_LOGS": "false",
+    "EMPLOYEE_SESSION_DAYS": "30",
 })
 
+import requests
+
+from app import worker
 from app.auth.jwt_auth import create_access_token
 from app.auth.rate_limit import limiter
+from app.config import settings
 from app.db import migrate
 from app.db.db import Base, SessionLocal, engine
 from app.models import Account, Company
@@ -66,8 +76,8 @@ def pytest_unconfigure():
 
 def add_account(db, email, company_id, branch_id=None, **values):
     account = Account(
-        email=email, company_id=company_id, branch_id=branch_id, role=MANAGER if branch_id else OWNER,
-        **{"hashed_password": PASSWORD_HASH, "is_verified": True, **values},
+        email=email, company_id=company_id, branch_id=branch_id,
+        **{"role": MANAGER if branch_id else OWNER, "hashed_password": PASSWORD_HASH, "is_verified": True, **values},
     )
     db.add(account)
     db.commit()
@@ -107,6 +117,24 @@ def other_company(client, db):
     db.add(Company(name="Other Company"))
     db.commit()
     return client_of(add_account(db, "other@example.com", company_id=2))
+
+@pytest.fixture
+def emails(monkeypatch):
+    """With a mail provider. Has what it was asked to send, which happens as soon as it is saved."""
+    monkeypatch.setattr(settings, "maileroo_api_key", "key")
+    monkeypatch.setattr(settings, "sender_email", "no-reply@example.com")
+    monkeypatch.setattr(worker, "wake", worker.deliver_pending)
+    sent = []
+    def post(url, **options):
+        sent.append(options)
+        response = requests.Response()
+        response.status_code = 200
+        return response
+    monkeypatch.setattr(requests, "post", post)
+    return sent
+
+def token_in(email):
+    return email["data"]["plain"].split("token=")[1].split()[0]
 
 @pytest.fixture
 def browser(db):

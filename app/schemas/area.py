@@ -1,8 +1,19 @@
 from pydantic import BaseModel, Field
-from typing import Optional
+from typing import Annotated, List, Optional
 from datetime import time
 
 from app.schemas.common import ClockTime, Id, Name
+
+class Peak(BaseModel):
+    week_day: int = Field(ge=0, le=6)
+    start_time: ClockTime
+    end_time: ClockTime
+    minimum_staff: int = Field(ge=0, le=1000)
+
+    model_config = {"from_attributes": True}
+
+class PeaksUpdate(BaseModel):
+    peaks: Annotated[List[Peak], Field(max_length=50)]
 
 class AreaCreate(BaseModel):
     opening_time: ClockTime
@@ -28,5 +39,6 @@ class AreaOut(BaseModel):
     maximum_staff: int
     name: str
     branch_id: int
+    peaks: List[Peak]
     
     model_config = {"from_attributes": True}

@@ -13,7 +13,7 @@ from app.auth.jwt_auth import create_access_token, create_email_verification_tok
 from app.config import settings
 from app.models import Account, Company
 from main import app
-from tests.conftest import PASSWORD, add_account, client_of
+from tests.conftest import PASSWORD, add_account, client_of, token_in
 
 NEW_PASSWORD = "another long password"
 SIGNUP = {"company_name": " La Esquina ", "email": "Ana@Example.com", "password": PASSWORD}
@@ -25,25 +25,9 @@ def owner(db):
     db.commit()
     return add_account(db, "owner@example.com", company_id=1)
 
-@pytest.fixture
-def emails(monkeypatch):
-    """With a mail provider. Has what it was asked to send."""
-    monkeypatch.setattr(settings, "maileroo_api_key", "key")
-    monkeypatch.setattr(settings, "sender_email", "no-reply@example.com")
-    sent = []
-    def post(url, **options):
-        sent.append(options)
-        response = requests.Response()
-        response.status_code = 200
-        return response
-    monkeypatch.setattr(requests, "post", post)
-    return sent
-
 def log_in(client, email="owner@example.com", password=PASSWORD):
     return client.post("/auth/login", json={"email": email, "password": password})
 
-def token_in(email):
-    return email["data"]["plain"].split("token=")[1].split()[0]
 
 
 def test_signup_creates_the_company_and_logs_in(browser, db):
@@ -53,6 +37,12 @@ def test_signup_creates_the_company_and_logs_in(browser, db):
     me = {
         "id": 1, "email": "ana@example.com", "role": "owner", "company": {"id": 1, "name": "La Esquina"},
         "branch_id": None, "must_change_password": False, "is_verified": False,
+        "employee_id": None, "employee_name": None, "language": "es", "email_notifications": True,
+        "settings": {
+            "time_zone": "Europe/Berlin", "currency": "EUR", "min_shift_minutes": 240, "max_shift_minutes": 480, "min_rest_minutes": 660,
+            "max_days_per_week": 6, "max_week_minutes": 2880, "notice_days": 4, "breaks_paid": True, "retention_months": None,
+            "subscription": "none", "paid_until": None,
+        },
     }
     assert response.json() == {"account": me, "verification_required": False}
     cookie = response.headers["set-cookie"].lower()
@@ -67,7 +57,7 @@ def test_signup_creates_the_company_and_logs_in(browser, db):
 
 
 @pytest.mark.parametrize("field, value", [
-    ("password", "eleven char"), ("password", "ñ" * 37), ("email", "nobody"), ("company_name", "  "), ("company_name", "x" * 121), ("company_name", "a\u0000b"),
+    ("password", "eleven char"), ("password", "ñ" * 37), ("password", "x" * 12), ("password", "Password1234"), ("email", "nobody"), ("company_name", "  "), ("company_name", "x" * 121), ("company_name", "a\u0000b"),
 ])
 def test_signup_validates_without_repeating_what_it_received(browser, field, value):
     response = browser.post("/auth/signup", json={**SIGNUP, field: value})
@@ -79,8 +69,9 @@ def test_signup_validates_without_repeating_what_it_received(browser, field, val
 
 
 def test_password_limits_are_inclusive(browser):
-    assert browser.post("/auth/signup", json={**SIGNUP, "password": "x" * 12}).status_code == 201
-    longest = "ñ" * 36  # 72 bytes
+    assert browser.post("/auth/signup", json={**SIGNUP, "password": "abcde" + "x" * 7}).status_code == 201
+    longest = "ñandú" + "ñ" * 31 + "abc"  # 72 bytes
+    assert len(longest.encode()) == 72
     assert browser.post("/auth/signup", json={**SIGNUP, "email": "b@example.com", "password": longest}).status_code == 201
     assert log_in(browser, "b@example.com", longest).status_code == 200
     assert log_in(browser, "b@example.com", longest + "x").status_code == 401
@@ -172,7 +163,7 @@ def test_invalid_sessions(owner):
         assert TestClient(app).get("/auth/me", headers={"Authorization": f"Bearer {token}"}).status_code == 401, name
 
 def test_an_access_token_does_not_verify_the_email(browser, owner):
-    assert browser.post("/auth/verify", json={"token": create_access_token(owner)}).status_code == 400
+    assert browser.post("/auth/verify", json={"token": create_access_token(owner), "password": PASSWORD}).status_code == 400
 
 
 def test_with_a_bearer_header_the_cookie_does_not_count(browser, owner):
@@ -239,8 +230,12 @@ def test_verification_by_email(browser, db, emails):
     assert f'href="http://testserver/#/verificar?token={token_in(email)}"' in email["data"]["html"]
 
     assert log_in(browser, "o'ana@example.com").json() == {"error": "Email not verified"}
+    # Whoever opens the link must also know the password: someone else may have signed up with that address
+    response = browser.post("/auth/verify", json={"token": token_in(email), "password": "wrong password"})
+    assert (response.status_code, response.json()) == (400, {"error": "The current password is not correct"})
+    assert log_in(browser, "o'ana@example.com").status_code == 403
     for _ in range(2):  # opening the link twice is not an error
-        response = browser.post("/auth/verify", json={"token": token_in(email)})
+        response = browser.post("/auth/verify", json={"token": token_in(email), "password": PASSWORD})
         assert (response.status_code, response.json()) == (200, {"email": "o'ana@example.com"})
     assert log_in(browser, "o'ana@example.com").json()["is_verified"] is True
 
@@ -261,7 +256,7 @@ def test_managers_are_not_a_way_of_flooding_a_mailbox(client, emails):
     ("/auth/login", {"email": "a@example.com", "password": "\ud800"}),
     ("/auth/signup", {"company_name": "Bar", "email": "a@example.com", "password": "\ud800" * 12}),
     ("/auth/signup", {"company_name": "\ud800", "email": "a@example.com", "password": PASSWORD}),
-    ("/auth/verify", {"token": "\ud800"}),
+    ("/auth/verify", {"token": "\ud800", "password": PASSWORD}),
 ])
 def test_text_that_is_not_text(browser, path, body):
     response = browser.post(path, content=json.dumps(body), headers={"Content-Type": "application/json"})
@@ -281,7 +276,7 @@ def test_resend_verification(browser, db, owner, emails):
         resend("Pending@example.com")
     # Nobody's inbox can be flooded, and it is not told
     assert [email["data"]["to"] for email in emails] == ["pending@example.com"] * 3
-    assert browser.post("/auth/verify", json={"token": token_in(emails[-1])}).status_code == 200
+    assert browser.post("/auth/verify", json={"token": token_in(emails[-1]), "password": PASSWORD}).status_code == 200
 
 
 @pytest.mark.parametrize("failure", [requests.ConnectTimeout("to ana@example.com token=abc"), 500])

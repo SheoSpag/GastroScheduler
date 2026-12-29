@@ -13,9 +13,15 @@ class SchedulingRules:
     max_shift_minutes: int = 8 * 60
     min_rest_minutes: int = 11 * 60
     max_days_per_week: int = 6
+    max_week_minutes: int = 48 * 60  # only a warning: the planner never exceeds the contract
 
 
-RULES = SchedulingRules()
+RULES = SchedulingRules()  # those of a company that has not changed them
+
+# Under 18 (German JArbSchG, sections 8, 13 and 14, for restaurants). The planner leaves minors to a person.
+MINOR_REST_MINUTES = 12 * 60
+MINOR_SHIFT_MINUTES = 8 * 60
+MINOR_EARLIEST, MINOR_LATEST = 6 * 60, 22 * 60
 
 
 def _span(opening: time, closing: time):
@@ -87,6 +93,11 @@ def merge(intervals):
         else:
             merged.append((start, end))
     return merged
+
+
+def break_minutes(minutes: int) -> int:
+    """The breaks that a shift must include (German ArbZG, section 4). They are part of its length."""
+    return 45 if minutes > 9 * 60 else 30 if minutes > 6 * 60 else 0
 
 
 def weekly_minutes(monthly_hours: int) -> int:

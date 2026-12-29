@@ -16,6 +16,9 @@ class Lock(Base):
     
     employee_id = Column(Integer, ForeignKey("employee.id", ondelete="CASCADE"), nullable=False)    
     employee = relationship("Employee", back_populates="locks")
+
+    # The approved request it comes from, if any.
+    request_id = Column(Integer, ForeignKey("time_off_request.id", ondelete="CASCADE"), nullable=True, index=True)
     
     
     __table_args__ = (

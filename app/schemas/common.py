@@ -1,6 +1,7 @@
 """Types shared by the schemas and the path and query parameters."""
 from datetime import time
-from typing import Annotated
+from typing import Annotated, Literal
+from zoneinfo import available_timezones
 
 from fastapi import Path, Query
 from pydantic import AfterValidator, EmailStr, Field, StringConstraints
@@ -37,6 +38,25 @@ def _whole_local_minutes(value: time) -> time:
     return value
 
 
+def _time_zone(name: str) -> str:
+    if name not in available_timezones():
+        raise PydanticCustomError("time_zone", "It must be a time zone such as Europe/Berlin")
+    return name
+
+
+def _not_obvious(password: str) -> str:
+    """Length is what matters, but not if it is the same few characters over and over."""
+    if len(set(password.lower())) < 5 or password.lower() in OBVIOUS:
+        raise PydanticCustomError("password_obvious", "The password is too easy to guess")
+    return password
+
+OBVIOUS = {
+    "123456789012", "1234567890123", "123456789123", "1234567890abc", "password1234", "password12345", "passwordpassword", "contraseña123",
+    "contraseña1234", "contrasena123", "contrasena1234", "qwertyuiop12", "qwertyuiop123", "qwertyuiopasdf", "abcdefghijkl", "abcdef123456",
+    "iloveyou1234", "administrador", "administrator", "gastroscheduler", "restaurante123", "passwort1234", "passwort12345", "hallo1234567",
+}
+
+
 def _fits_in_bcrypt(password: str) -> str:
     if len(password.encode()) > 72:
         raise PydanticCustomError("password_too_long", "The password cannot be longer than 72 bytes")
@@ -56,4 +76,9 @@ Intensity = Annotated[int, Field(ge=0, le=1000)]
 
 Email = Annotated[EmailStr, AfterValidator(str.lower)]
 Text = Annotated[str, AfterValidator(_encodable)]
-NewPassword = Annotated[str, Field(min_length=12), AfterValidator(_encodable), AfterValidator(_fits_in_bcrypt)]
+# What someone logs in with: an email, or the user name of an employee who has none.
+LoginName = Annotated[str, StringConstraints(strip_whitespace=True, to_lower=True, max_length=320), AfterValidator(_encodable)]
+Language = Literal["es", "en", "de"]
+TimeZone = Annotated[str, AfterValidator(_time_zone)]
+Currency = Literal["EUR", "ARS", "CHF", "CLP", "COP", "GBP", "MXN", "PEN", "USD", "UYU"]
+NewPassword = Annotated[str, Field(min_length=12), AfterValidator(_encodable), AfterValidator(_fits_in_bcrypt), AfterValidator(_not_obvious)]

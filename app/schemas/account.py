@@ -1,16 +1,18 @@
 from pydantic import BaseModel
 
-from app.schemas.common import Email, Id, Name, NewPassword, Text
-from app.schemas.company import CompanyOut
+from app.schemas.common import Currency, Email, Id, Language, LoginName, Name, NewPassword, Text, TimeZone
+from app.schemas.company import CompanyOut, CompanySettings
 from typing import Literal, Optional
 
 class Signup(BaseModel):
     company_name: Name
     email: Email
     password: NewPassword
+    time_zone: TimeZone = "Europe/Berlin"
+    currency: Currency = "EUR"
 
 class Login(BaseModel):
-    email: Email
+    email: LoginName
     password: Text
 
 class ChangePassword(BaseModel):
@@ -19,6 +21,39 @@ class ChangePassword(BaseModel):
 
 class VerificationToken(BaseModel):
     token: Text
+    password: Text
+
+class LinkToken(BaseModel):
+    token: Text
+
+class NewPasswordWithToken(BaseModel):
+    token: Text
+    password: NewPassword
+
+class AcceptInvitation(NewPasswordWithToken):
+    language: Language = "es"
+
+class Invitation(BaseModel):
+    login: str
+    name: str
+    company: str
+    language: str
+
+class ForgotPassword(BaseModel):
+    email: LoginName
+
+class ChangeEmail(BaseModel):
+    new_email: Email
+    password: Text
+
+class InviteEmployee(BaseModel):
+    email: Optional[Email] = None
+    language: Language = "es"
+
+class InvitedEmployee(BaseModel):
+    login: str
+    sent: bool
+    link: Optional[str]  # to hand over, if it could not be sent by email
 
 class ResendVerification(BaseModel):
     email: Email
@@ -34,9 +69,14 @@ class Token(BaseModel):
 class Me(BaseModel):
     id: int
     email: str
-    role: Literal["owner", "manager"]
+    role: Literal["owner", "manager", "employee"]
     company: CompanyOut
+    settings: Optional[CompanySettings]  # only for whoever plans
     branch_id: Optional[int]
+    employee_id: Optional[int]
+    employee_name: Optional[str]
+    language: str
+    email_notifications: bool
     must_change_password: bool
     is_verified: bool
 
