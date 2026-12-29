@@ -212,7 +212,7 @@ def test_a_suspended_company(branch, browser, db):  # noqa: F811
     db.get(Company, 1).is_suspended = True
     db.commit()
     for response in (branch.get("/auth/me"), branch.get("/branch/1"), log_in(browser, "owner@example.com")):
-        assert answer(response) == (403, {"error": "This company is suspended"})
+        assert answer(response) == (403, {"error": "This company is suspended. Contact support"})
     owner = db.query(Account).one()
     for path, token in (("reset-password", create_reset_token(owner)), ("accept-invitation", create_invitation_token(owner))):
         assert browser.post(f"/auth/{path}", json={"token": token, "password": NEW_PASSWORD}).status_code == 403

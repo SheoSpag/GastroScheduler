@@ -51,7 +51,7 @@ def test_documentation_in_development(browser):
 def test_production(production, owner):  # noqa: F811
     for path in ("/docs", "/redoc", "/openapi.json", "/docs/oauth2-redirect"):
         assert production.get(path).status_code == 404
-    assert production.get("/auth/config").json() == {"signup_enabled": False, "email_verification": False}
+    assert production.get("/auth/config").json() == {"signup_enabled": False, "email_verification": False, "support_email": None, "links": {}}
     assert production.get("/health").headers["strict-transport-security"].startswith("max-age=")
 
     response = log_in(production)

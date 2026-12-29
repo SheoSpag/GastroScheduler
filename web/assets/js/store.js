@@ -1,3 +1,6 @@
+import { setTimeZone, today } from "./dates.js";
+import { setCurrency } from "./format.js";
+
 // Session state shared by the views. It is emptied on logout so that nothing survives a change of account.
 export const store = {
   config: { signup_enabled: false, email_verification: false },
@@ -16,6 +19,9 @@ export const store = {
 };
 
 export const isOwner = () => store.me?.role === "owner";
+export const isEmployee = () => store.me?.role === "employee";
+/** The subscription ended: everything can be seen and downloaded, but the server accepts no changes. */
+export const isReadOnly = () => { const settings = store.me?.settings; return Boolean(settings && settings.subscription !== "none" && settings.paid_until && settings.paid_until < today()); };
 export const currentBranch = () => store.branches.find((branch) => branch.id === store.branchId) ?? null;
 
 const key = () => `gs-branch-${store.me?.id}`;
@@ -56,4 +62,11 @@ export function rescueDrafts() {
 export function startSession(me) {
   if (store.draftsOwner !== null && store.draftsOwner !== me.id) store.drafts.clear();
   store.me = me;
+  setTimeZone(me.time_zone);
+  setCurrency(me.settings?.currency ?? "EUR");
+}
+
+/** After changing the settings of the company in this tab. */
+export function updateSettings(settings) {
+  startSession({ ...store.me, settings, time_zone: settings.time_zone });
 }

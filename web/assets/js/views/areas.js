@@ -7,7 +7,7 @@ import { openMenu } from "../menu.js";
 import { link } from "../router.js";
 import { currentBranch, store } from "../store.js";
 import { button, createLoader, emptyState, iconButton, pageHead, status } from "../ui.js";
-import { describeHours, openAreaDialog, openRoleDialog, openingWarning, removeArea, staffText } from "./area-dialogs.js";
+import { describeHours, openAreaDialog, openPeaksDialog, openRoleDialog, openingWarning, removeArea, staffText } from "./area-dialogs.js";
 import { withoutBranch } from "./common.js";
 
 /** How well an area is covered in the week of the model: {kind, text, icon}. */
@@ -46,6 +46,7 @@ export function mount(main, { signal }) {
     const href = link("/areas/detalle", { id: area.id });
     const more = iconButton(`Acciones de ${area.name}`, "more", () => openMenu(more, [
       { label: "Editar área", icon: "edit", run: () => open(area) },
+      { label: "Horas pico", hint: "Más gente en ciertos horarios", icon: "clock", run: () => openPeaksDialog(area, { reload }) },
       { label: "Agregar puesto", icon: "plus", run: () => openRoleDialog(area, null, { reload }) },
       "-", { label: "Eliminar área", icon: "trash", danger: true, run: async () => { if (await removeArea(area)) reload(); } },
     ], { label: `Acciones de ${area.name}` }), { "aria-haspopup": "menu", "aria-expanded": "false" });

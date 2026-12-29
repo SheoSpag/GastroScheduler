@@ -24,9 +24,25 @@ function fromUtc(ms) {
   return `${String(d.getUTCFullYear()).padStart(4, "0")}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}`;
 }
 
-export function today() {
-  const now = new Date();
-  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+let zone;
+/** The time zone of the company: what day it is there, wherever this device is. Without it, the one of the device. */
+export function setTimeZone(name) {
+  try { new Intl.DateTimeFormat("en", { timeZone: name }); zone = name; } catch { zone = undefined; } // An old browser may not know it.
+}
+
+/** {date, minutes} of this moment on the clock of the company. */
+export function now(moment = new Date()) {
+  const parts = Object.fromEntries(new Intl.DateTimeFormat("en-CA", { timeZone: zone, hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" }).formatToParts(moment).map((part) => [part.type, part.value]));
+  return { date: `${parts.year}-${parts.month}-${parts.day}`, minutes: Number(parts.hour) * 60 + Number(parts.minute) };
+}
+export const today = () => now().date;
+
+/** A moment of the API, which are in UTC and without a zone, on the clock of the company. */
+export const momentParts = (utc) => now(new Date(/(Z|[+-]\d{2}:\d{2})$/.test(utc) ? utc : `${utc}Z`));
+/** "4 ene 2027, 18:30" */
+export function momentText(utc) {
+  const { date, minutes } = momentParts(utc);
+  return `${numericDate(date)}, ${clock(minutes)}`;
 }
 
 export const addDays = (iso, days) => fromUtc(toUtc(iso) + days * DAY_MS);

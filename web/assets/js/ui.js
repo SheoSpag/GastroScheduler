@@ -1,6 +1,7 @@
 // Small shared pieces: buttons, tags, notices and the loading / empty / error / forbidden states.
 import { h, replace } from "./dom.js";
 import { sentence } from "./format.js";
+import { t } from "./i18n.js";
 import { icon } from "./icons.js";
 import { addDays, addMonths, isIsoDate, monthLabel, mondayOf, monthOf, today, weekLabel, weekLabelLong } from "./dates.js";
 
@@ -74,14 +75,14 @@ export function emptyState({ title, text, actions = [], level = "h2" }) {
 }
 
 export function errorState(error, retry) {
-  if (error.status === 403) return emptyState({ title: "No tenés permiso para ver esto", text: error.message });
+  if (error.status === 403) return emptyState({ title: t("No tenés permiso para ver esto"), text: error.message });
   return h("div", { class: "state", role: "alert" },
-    h("h2", { class: "state-title" }, error.status === 0 ? "Sin conexión" : "No pudimos cargar esta pantalla"),
-    h("p", { class: "state-text" }, error.message ?? "Ocurrió un problema inesperado."),
-    retry && h("div", { class: "actions" }, button("Reintentar", { kind: "primary", onClick: retry })));
+    h("h2", { class: "state-title" }, error.status === 0 ? t("Sin conexión") : t("No pudimos cargar esta pantalla")),
+    h("p", { class: "state-text" }, error.message ?? t("Ocurrió un problema inesperado.")),
+    retry && h("div", { class: "actions" }, button(t("Reintentar"), { kind: "primary", onClick: retry })));
 }
 
-export function skeleton(rows = 6, label = "Cargando…") {
+export function skeleton(rows = 6, label = t("Cargando…")) {
   return h("div", { class: "skeleton", role: "status" }, h("span", { class: "sr-only" }, label), Array.from({ length: rows }, () => h("div", { class: "skeleton-row", "aria-hidden": "true" })));
 }
 
@@ -103,7 +104,7 @@ export function createLoader(container, { signal, rows }) {
   let controller = null;
   signal.addEventListener("abort", () => controller?.abort());
 
-  return async function load(fetcher, render, { quiet = false } = {}) {
+  return async function load(fetcher, render, { quiet = false, keep = false } = {}) {
     const mine = ++turn;
     controller?.abort();
     controller = new AbortController();
@@ -117,6 +118,7 @@ export function createLoader(container, { signal, rows }) {
       if (mine !== turn || signal.aborted || error.name === "AbortError" || error.status === 401) return;
       // A fault of the app itself also has to end the wait; it goes on to the console after that.
       const known = error.name === "ApiError";
+      if (known && keep && container.childElementCount > 0) return; // Refreshing in the background: what is there is better than an error.
       replace(container, errorState(known ? error : {}, () => load(fetcher, render)));
       if (!known) throw error;
     } finally {
@@ -129,7 +131,7 @@ export function createLoader(container, { signal, rows }) {
 export function toast(message, kind = "good", action) {
   const region = document.getElementById("toasts");
   const close = () => item.remove();
-  const item = h("div", { class: `toast toast-${kind}` }, icon(kind === "good" ? "check" : "alert"), h("p", null, message), action && button(action.label, { onClick: () => { close(); action.run(); } }), iconButton("Cerrar aviso", "close", close));
+  const item = h("div", { class: `toast toast-${kind}` }, icon(kind === "good" ? "check" : "alert"), h("p", null, message), action && button(action.label, { onClick: () => { close(); action.run(); } }), iconButton(t("Cerrar aviso"), "close", close));
   region.append(item);
   while (region.children.length > 3) region.firstElementChild.remove();
   if (kind === "good") {

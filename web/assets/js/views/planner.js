@@ -7,7 +7,7 @@ import { DAYS, addDays, diffDays, isIsoDate, mondayOf, today, weekLabel, weekLab
 import { confirmDialog } from "../dialogs.js";
 import { h, replace } from "../dom.js";
 import { hours, list, moneyWhole, num, percent, plural, sentence } from "../format.js";
-import { MAX_SHIFT_MINUTES, openIntervals, weeklyHours } from "../hours.js";
+import { openIntervals, peaksOf, rules, weeklyHours } from "../hours.js";
 import { icon } from "../icons.js";
 import { link, rewrite } from "../router.js";
 import { alertRow } from "../shell.js";
@@ -16,11 +16,10 @@ import { areaCode, button, createLoader, linkButton, metric, pageHead, status, t
 import { costGaps, withoutBranch } from "./common.js";
 import { areaKey, miniWeek } from "./mini-week.js";
 import { ruleList } from "./rules.js";
-import { askGenerate, generationPanel, isGenerating, onGenerationChange } from "./week-generate.js";
+import { askGenerate, countsOf, generationPanel, isGenerating, onGenerationChange } from "./week-generate.js";
 import { LOCK_TEXT, dateOf } from "./week-parts.js";
 
 const WEEKS = 6;
-const MAX_DAYS = 6;
 const WEEK = [0, 1, 2, 3, 4, 5, 6];
 
 export function mount(main, { params, signal }) {
@@ -87,16 +86,16 @@ export function mount(main, { params, signal }) {
         h("tbody", null, plan.map(({ area, people, needed, available }) => h("tr", null,
           h("th", { scope: "row" }, h("a", { class: "row-link area-name", href: link("/areas/detalle", { id: area.id }) }, areaCode(model.styleOf(area.id)), area.name)),
           h("td", { class: "num" }, people.length), h("td", { class: "num" }, hours(needed)), h("td", { class: ["num", available < needed && "text-bad"] }, hours(available)))))),
-        h("p", { class: "muted small" }, "Lo que pide es el mínimo de personas por las horas que abre. Lo disponible son las horas de contrato, sin los días bloqueados. Quien tiene puestos en dos áreas cuenta en las dos."))), bad > 0 ? "stop" : warn > 0 ? null : "ok");
+        h("p", { class: "muted small" }, "Lo que pide es el mínimo de personas por las horas que abre, con sus horas pico. Lo disponible son las horas de contrato, sin los días bloqueados. Quien tiene puestos en dos áreas cuenta en las dos."))), bad > 0 ? "stop" : warn > 0 ? null : "ok");
   }
 
   function goStep(review, blocked) {
     const running = isGenerating(branchId, monday);
-    const count = model.placed.length;
-    const generate = button(count > 0 ? "Generar de nuevo" : "Generar y guardar", { kind: "primary", iconName: "wand", class: "btn-l", disabled: blocked, "aria-disabled": running, "data-focus-key": "generate", onClick: () => askGenerate({ branchId, monday, count }) });
+    const { count, pinned } = countsOf(model);
+    const generate = button(count > 0 ? "Generar de nuevo" : pinned > 0 ? "Completar la semana" : "Generar y guardar", { kind: "primary", iconName: "wand", class: "btn-l", disabled: blocked, "aria-disabled": running, "data-focus-key": "generate", onClick: () => askGenerate({ branchId, monday, count, pinned }) });
     return step(3, `Generá la semana del ${weekLabelLong(monday)}`, null, h("div", { class: "stack-l" },
-      generationPanel({ branchId, monday, count, reload }),
-      h("div", { class: "step-go" }, generate, h("p", { class: "muted grow" }, blocked ? "Resolvé los problemas marcados para poder generar." : count > 0 ? `Reemplaza los ${plural(count, "turno", "turnos")} de esta semana, también los cargados a mano. Antes te pide confirmación.` : "Se guarda apenas termina. Si no te convence, podés corregir turno por turno o descartarla entera.")),
+      generationPanel({ branchId, monday, model, reload }),
+      h("div", { class: "step-go" }, generate, h("p", { class: "muted grow" }, blocked ? "Resolvé los problemas marcados para poder generar." : count > 0 ? `Reemplaza ${count === 1 ? "el turno que no está fijo" : `los ${count} turnos que no están fijos`}${pinned > 0 ? ` y arma la semana alrededor de ${pinned === 1 ? "el que fijaste" : `los ${pinned} que fijaste`}` : ""}. Antes te pide confirmación.` : `${pinned > 0 ? `${pinned === 1 ? "El turno que fijaste queda" : `Los ${pinned} turnos que fijaste quedan`} donde ${pinned === 1 ? "está" : "están"}. ` : ""}Es un borrador: el equipo no lo ve hasta que lo publiques.`)),
       h("details", { class: "fold" }, h("summary", null, "Reglas que siempre se cumplen"), ruleList())), null);
   }
 
@@ -105,18 +104,20 @@ export function mount(main, { params, signal }) {
     const alerts = alertsOf(model).filter((alert) => alert.kind !== "role");
     const entry = store.generations.get(`${branchId}/${monday}`);
     const fresh = entry?.state === "done" && !entry.replaceExisting;
-    return step(4, "Mirá cómo quedó", h("div", { class: "actions" }, fresh && button("Descartar lo generado", { kind: "quiet-danger", iconName: "trash", onClick: () => discard(entry) }), linkButton("Abrir en Turnos", link("/semana", { semana: monday }), "primary")), h("div", { class: "stack-l" },
+    return step(4, "Mirá cómo quedó", h("div", { class: "actions" }, fresh && generatedIn(entry).length > 0 && button("Descartar lo generado", { kind: "quiet-danger", iconName: "trash", onClick: () => discard(entry) }), linkButton("Revisar y publicar en Turnos", link("/semana", { semana: monday }), "primary")), h("div", { class: "stack-l" },
       h("div", { class: "metrics is-flat" }, metric({ label: "Cobertura del mínimo", value: totals.coverage === null ? "–" : percent(totals.coverage) }), metric({ label: "Turnos", value: num(totals.shifts), note: `Para ${plural(totals.people, "persona", "personas")}` }),
         metric({ label: "Horas", value: num(totals.hours), unit: "h", note: `De ${hours(totals.contracted)} de contrato` }), metric({ label: "Costo laboral", value: totals.cost > 0 ? moneyWhole(totals.cost) : "–", note: costGaps(totals) ?? undefined })),
       alerts.length > 0 && h("ul", { class: "alert-list" }, alerts.slice(0, 5).map(alertRow)),
       miniWeek(model), areaKey(model)), alerts.some((alert) => alert.level === "bad") ? "stop" : "ok");
   }
 
-  /** Only what that generation created: shifts added later by hand stay. */
+  /** What is left of that generation, without what somebody pinned or corrected later. */
+  const generatedIn = (entry) => { const made = new Set(entry.result.shifts.map((shift) => shift.id)); return model.placed.map((item) => item.shift).filter((shift) => made.has(shift.id) && !shift.is_pinned); };
+
   async function discard(entry) {
-    const { shifts } = entry.result;
+    const shifts = generatedIn(entry);
     const done = await confirmDialog({
-      title: "¿Descartar los turnos generados?", message: `Se borran los ${plural(shifts.length, "turno", "turnos")} que se crearon para la semana del ${weekLabelLong(monday)}, aunque los hayas corregido.`, points: ["Los que agregaste después a mano quedan."],
+      title: "¿Descartar los turnos generados?", message: `Se borran los ${plural(shifts.length, "turno", "turnos")} que se generaron para la semana del ${weekLabelLong(monday)}.`, points: ["Los que agregaste, corregiste o fijaste quedan."],
       confirmLabel: "Descartar", busyLabel: "Borrando…", danger: true,
       action: async () => { for (const shift of shifts) await del(`/shift/${shift.id}`).catch((error) => { if (error.status !== 404) throw error; }); },
     });
@@ -136,13 +137,16 @@ export function mount(main, { params, signal }) {
 }
 
 const daysOff = (model, person) => WEEK.filter((day) => model.isClosed(day) || model.locks.has(`${person.id}/${dateOf(model, day)}`));
-const canWork = (model, person) => Math.min(weeklyHours(person.monthly_hours), Math.min(MAX_DAYS, 7 - daysOff(model, person).length) * (MAX_SHIFT_MINUTES / 60));
+const canWork = (model, person) => Math.min(weeklyHours(person.monthly_hours), Math.min(rules().max_days_per_week, 7 - daysOff(model, person).length) * (rules().max_shift_minutes / 60));
+
+/** The planner leaves people under 18 to a person. */
+const plannable = (model) => model.data.employees.filter((person) => !person.is_minor);
 
 /** For each area, what its minimum needs and what its people can give in this week. */
 function planOf(model) {
   return model.data.areas.map((area) => {
     const roles = new Set(model.data.roles.filter((role) => role.area_id === area.id).map((role) => role.id));
-    const people = model.data.employees.filter((person) => person.role_ids.some((id) => roles.has(id)));
+    const people = plannable(model).filter((person) => person.role_ids.some((id) => roles.has(id)));
     return { area, roles, people, needed: model.coverage.get(area.id).reduce((sum, cell) => sum + cell.required, 0), available: people.reduce((sum, person) => sum + canWork(model, person), 0) };
   });
 }
@@ -159,7 +163,7 @@ function reviewOf(model) {
   const plan = planOf(model);
   const before = items.length;
   for (const { area, roles, people, needed, available } of plan) {
-    if (openIntervals(area, data.settings, WEEK).length === 0) { const needs = area.minimum_staff > 0; add(needs ? "bad" : "warn", `${area.name} no abre en la semana`, needs ? "Pide gente, pero su horario no coincide con el de la sucursal: así no se puede generar." : "No recibe turnos: su horario no coincide con el de la sucursal.", link("/areas/detalle", { id: area.id }), "Ver área", needs); continue; }
+    if (openIntervals(area, data.settings, WEEK).length === 0) { const needs = area.minimum_staff > 0 || peaksOf(area).length > 0; add(needs ? "bad" : "warn", `${area.name} no abre en la semana`, needs ? "Pide gente, pero su horario no coincide con el de la sucursal: así no se puede generar." : "No recibe turnos: su horario no coincide con el de la sucursal.", link("/areas/detalle", { id: area.id }), "Ver área", needs); continue; }
     if (needed === 0) continue;
     if (roles.size === 0) { add("bad", `${area.name} no tiene puestos`, "Sin un puesto no se le puede asignar gente.", link("/areas/detalle", { id: area.id }), "Agregar puesto"); continue; }
     if (people.length === 0) { add("bad", `Nadie tiene un puesto de ${area.name}`, null, link("/areas/detalle", { id: area.id }), "Asignar personas"); continue; }
@@ -168,7 +172,7 @@ function reviewOf(model) {
     if (available < needed) add("bad", `A ${area.name} no le alcanzan las horas`, `Pide ${hours(needed)} y su equipo puede dar ${hours(available)}.`, link("/areas/detalle", { id: area.id }), "Ver área");
   }
   const needed = plan.reduce((sum, item) => sum + item.needed, 0);
-  const available = data.employees.filter((person) => person.role_ids.length > 0).reduce((sum, person) => sum + canWork(model, person), 0);
+  const available = plannable(model).filter((person) => person.role_ids.length > 0).reduce((sum, person) => sum + canWork(model, person), 0);
   if (items.length === before) {
     if (available < needed) add("bad", "Entre todas las áreas no alcanzan las horas", `Piden ${hours(needed)} y el equipo puede dar ${hours(available)}: hay gente compartida entre áreas.`, "#/equipo", "Ver equipo");
     else add("good", "Las horas del equipo alcanzan para los mínimos", `Las áreas piden ${hours(needed)} y el equipo puede dar ${hours(available)}. Los horarios exactos se comprueban al generar.`);
@@ -178,6 +182,8 @@ function reviewOf(model) {
   if (allDay.length > 0) add("warn", `${sentence(list(allDay.map((area) => area.name)))} ${allDay.length === 1 ? "figura" : "figuran"} con días de 24 horas`, "Ni el área ni la sucursal tienen horario esos días.", link("/ajustes", { seccion: "horarios" }), "Cargar horarios");
   const idle = data.employees.filter((person) => person.role_ids.length === 0);
   if (idle.length > 0) add("warn", `${plural(idle.length, "persona", "personas")} sin puesto`, `${list(idle.slice(0, 4).map((person) => person.name))}${idle.length > 4 ? " y otras" : ""} no ${idle.length === 1 ? "va" : "van"} a recibir turnos.`, link("/equipo", { estado: "sin-puesto" }), "Asignar puesto");
+  const minors = data.employees.filter((person) => person.is_minor);
+  if (minors.length > 0) add("info", `${plural(minors.length, "persona menor", "personas menores")} de 18`, `${list(minors.map((person) => person.name))}: el planificador no ${minors.length === 1 ? "le" : "les"} asigna turnos. Cargalos a mano y fijalos antes de generar.`, link("/semana", { semana: model.monday }), "Ir a Turnos");
   const closed = WEEK.filter((day) => model.isClosed(day));
   if (closed.length > 0) add("info", `La sucursal cierra el ${list(closed.map((day) => DAYS[day]))}`, "Esos días no se planifican.", link("/ajustes", { seccion: "horarios" }), "Ver horarios");
   const byReason = new Map();

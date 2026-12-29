@@ -13,7 +13,7 @@ export class ApiError extends Error {
 }
 
 /** Somebody else deleted or changed it: what is on screen is old. */
-export const isStale = (error) => error.status === 404 || error.code === "Someone else has just changed this. Reload and try again";
+export const isStale = (error) => error.status === 404 || /^Someone else has just changed this|^The request was already answered/.test(error.code);
 
 export const isAbort = (error) => error?.name === "AbortError";
 

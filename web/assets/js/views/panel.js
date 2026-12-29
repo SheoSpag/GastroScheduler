@@ -2,7 +2,7 @@
 import { alertsOf, mutedKinds } from "../alerts.js";
 import { chart } from "../charts.js";
 import { buildModel, fetchWeeks, metricsOf } from "../data.js";
-import { DAYS, addDays, dayNumber, fullDate, isIsoDate, longDate, mondayOf, monthShort, today, weekLabel, weekLabelLong, weekday } from "../dates.js";
+import { DAYS, addDays, dayNumber, fullDate, isIsoDate, longDate, mondayOf, monthShort, now, today, weekLabel, weekLabelLong, weekday } from "../dates.js";
 import { h, replace } from "../dom.js";
 import { hours, moneyCents, moneyShort, moneyWhole, num, percent, plural, sentence } from "../format.js";
 import { icon } from "../icons.js";
@@ -13,9 +13,10 @@ import { boardSkeleton, button, cardHead, createLoader, emptyState, linkButton, 
 import { costGaps, deltaText, jumpToShifts } from "./common.js";
 import { areaKey, miniWeek } from "./mini-week.js";
 import { needsSetup, onboarding } from "./onboarding.js";
+import { openAnnouncementDialog } from "./announcements.js";
 import { openShiftDialog } from "./shift-dialog.js";
 import { openAbsenceDialog, openEmployeeDialog } from "./team-dialogs.js";
-import { askGenerate, generationPanel, isGenerating, onGenerationChange } from "./week-generate.js";
+import { askGenerate, countsOf, generationPanel, isGenerating, onGenerationChange } from "./week-generate.js";
 import { dateOf } from "./week-parts.js";
 
 /** The week on screen and the seven before it, which is what the cost trend shows. */
@@ -23,7 +24,7 @@ const WEEKS = 8;
 const PEOPLE = 9;
 
 function greeting() {
-  const hour = new Date().getHours();
+  const hour = now().minutes / 60;
   return hour < 5 ? "Buenas noches" : hour < 13 ? "Buen día" : hour < 20 ? "Buenas tardes" : "Buenas noches";
 }
 
@@ -38,7 +39,7 @@ export function mount(main, { params, signal }) {
   let model = null;
 
   const picker = h("div");
-  const generate = button("Generar semana", { kind: "primary", iconName: "wand", "data-focus-key": "generate", disabled: true, onClick: () => askGenerate({ branchId, monday, count: model.placed.length }) });
+  const generate = button("Generar semana", { kind: "primary", iconName: "wand", "data-focus-key": "generate", disabled: true, onClick: () => askGenerate({ branchId, monday, ...countsOf(model) }) });
   const panel = h("div", { class: "week-panel" });
   const body = h("div");
   const load = createLoader(body, { signal, rows: boardSkeleton });
@@ -62,7 +63,7 @@ export function mount(main, { params, signal }) {
 
   function drawPanel() {
     generate.setAttribute("aria-disabled", String(isGenerating(branchId, monday)));
-    replace(panel, generationPanel({ branchId, monday, count: model?.placed.length ?? 0, reload }));
+    replace(panel, generationPanel({ branchId, monday, model, reload }));
   }
 
   function draw(data) {
@@ -153,6 +154,7 @@ export function mount(main, { params, signal }) {
       action("Agregar un turno", "plus", () => openShiftDialog(context, { day })),
       action("Cargar una ausencia", "vacation", () => openAbsenceDialog({ people: data.employees, branchId, reload })),
       action("Sumar a alguien al equipo", "user", () => openEmployeeDialog({ data: { ...data, styles: model.styles }, branchId, reload })),
+      action("Escribirle al equipo", "team", () => openAnnouncementDialog({ branchId, reload: () => {} })),
       h("li", null, h("a", { href: link("/planificador", { semana: monday }) }, icon("wand", 18), "Planificar la semana")),
       h("li", null, h("a", { href: link("/semana", { semana: addDays(monday, 7) }) }, icon("week", 18), `Ver la semana del ${longDate(addDays(monday, 7))}`))));
   }

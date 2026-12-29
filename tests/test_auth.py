@@ -43,6 +43,7 @@ def test_signup_creates_the_company_and_logs_in(browser, db):
             "max_days_per_week": 6, "max_week_minutes": 2880, "notice_days": 4, "breaks_paid": True, "retention_months": None,
             "subscription": "none", "paid_until": None,
         },
+        "time_zone": "Europe/Berlin",
     }
     assert response.json() == {"account": me, "verification_required": False}
     cookie = response.headers["set-cookie"].lower()
@@ -78,9 +79,9 @@ def test_password_limits_are_inclusive(browser):
 
 
 def test_signup_can_be_disabled(browser, monkeypatch):
-    assert browser.get("/auth/config").json() == {"signup_enabled": True, "email_verification": False}
+    assert browser.get("/auth/config").json() == {"signup_enabled": True, "email_verification": False, "support_email": None, "links": {}}
     monkeypatch.setattr(settings, "allow_signup", False)
-    assert browser.get("/auth/config").json() == {"signup_enabled": False, "email_verification": False}
+    assert browser.get("/auth/config").json()["signup_enabled"] is False
     response = browser.post("/auth/signup", json=SIGNUP)
     assert (response.status_code, response.json()) == (403, {"error": "Sign-up is disabled"})
 

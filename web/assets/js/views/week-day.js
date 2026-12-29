@@ -25,7 +25,7 @@ export function renderDay(context) {
   const order = new Map(model.data.areas.map((area, i) => [area.id, i]));
   placed.sort((a, b) => (order.get(a.areaId) ?? 99) - (order.get(b.areaId) ?? 99) || a.start - b.start);
   const busy = new Set(model.placed.filter((item) => item.day === day).map((item) => item.shift.employee_id));
-  const rest = model.people.filter((person) => !busy.has(person.id) && !person.gone).sort(byName);
+  const rest = model.people.filter((person) => !busy.has(person.id) && person.is_active).sort(byName);
   const blocked = rest.filter((person) => model.locks.has(`${person.id}/${date}`));
   const free = rest.filter((person) => !model.locks.has(`${person.id}/${date}`));
 
@@ -37,7 +37,7 @@ export function renderDay(context) {
       const cell = model.coverage.get(area.id)[day];
       const style = model.styleOf(area.id);
       return h("button", { type: "button", class: ["cover-line", style.tone, cell.missing > 0 && "is-short"], disabled: !cell.open, data: { focusKey: `v-${area.id}-${day}` }, "aria-label": `${area.name}: ${coverageText(area, cell)}. Ver detalle`, on: { click: () => openCoverageDialog(context, area, day) } },
-        h("span", { class: "cover-line-head" }, areaCode(style), h("span", { class: "clip" }, area.name), h("span", { class: cell.missing > 0 ? "short-tag" : "cover-ok" }, !cell.open ? "No abre" : cell.missing > 0 ? `Faltan ${hours(cell.missing)}` : cell.over ? "Sobre el máximo" : area.minimum_staff === 0 ? "Sin mínimo" : "Cubierta")),
+        h("span", { class: "cover-line-head" }, areaCode(style), h("span", { class: "clip" }, area.name), h("span", { class: cell.missing > 0 ? "short-tag" : "cover-ok" }, !cell.open ? "No abre" : cell.missing > 0 ? `Faltan ${hours(cell.missing)}` : cell.over ? "Sobre el máximo" : cell.required === 0 ? "Sin mínimo" : "Cubierta")),
         h("span", { class: "track" }, coverageStrip(model.axis, area, cell, day)));
     })),
     h("section", { class: "day-shifts" },
@@ -58,9 +58,9 @@ function shiftLine(context, item) {
   const problems = model.problems.get(item.shift.id);
   return h("li", null, h("button", {
     type: "button", class: ["shift-line", style.tone], data: { focusKey: `c-${person.id}-${day}` },
-    "aria-label": `${person.name}: ${spokenRange(item)}, ${model.roleName(item.shift.role_id)}${style.area ? `, ${style.area.name}` : ""}${problems ? `. Atención: ${problems.join("; ")}` : ""}. Editar`,
+    "aria-label": `${person.name}: ${spokenRange(item)}, ${model.roleName(item.shift.role_id)}${style.area ? `, ${style.area.name}` : ""}${item.shift.is_pinned ? ", fijo" : ""}${problems ? `. Atención: ${problems.join("; ")}` : ""}. Editar`,
     on: { click: () => openShiftDialog(context, { shift: item.shift }) },
-  }, h("span", { class: "shift-line-head" }, h("strong", { class: "clip" }, person.name), h("span", { class: "shift-time" }, timeRange(item), problems && icon("alert", 16))),
+  }, h("span", { class: "shift-line-head" }, h("strong", { class: "clip" }, person.name), h("span", { class: "shift-time" }, timeRange(item), problems ? icon("alert", 16) : item.shift.is_pinned && icon("pin", 14))),
   h("span", { class: "shift-role" }, areaCode(style), h("span", { class: "clip" }, model.roleName(item.shift.role_id))),
   h("span", { class: "track" }, bar(model.axis, item).el)));
 }

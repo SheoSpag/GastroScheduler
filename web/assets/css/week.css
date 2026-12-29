@@ -241,3 +241,33 @@ td.is-saving > * { opacity: 0.45; }
 .quick-times:empty { display: none; }
 .quick-times div { display: flex; flex-wrap: wrap; gap: 0.4rem; }
 .shift-info { display: grid; gap: 0.15rem; min-height: 4.2em; padding: 0.7rem 0.9rem; border-radius: var(--r); background: var(--bg); }
+
+/* What the team sees of this week, and the way to change it */
+.publish-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem 0.75rem; margin-bottom: 1rem; padding: 0.6rem 0.6rem 0.6rem 0.9rem; border-radius: var(--r-l); background: var(--warn-soft); }
+.publish-bar[hidden] { display: none; }
+.publish-bar > .icon { flex: none; color: var(--warn); }
+.publish-bar.is-good { background: var(--good-soft); }
+.publish-bar.is-good > .icon { color: var(--good); }
+.publish-bar > .grow { flex: 1 1 14rem; min-width: 0; }
+.publish-bar .btn { min-height: 2.5rem; }
+.shift-time .icon-pin { color: var(--ink-2); }
+.issue-list { max-height: 15rem; overflow-y: auto; }
+.issue-list li { padding: 0.3rem 0; }
+.change-list { max-height: 22rem; overflow-y: auto; }
+.change-line del { color: var(--ink-2); }
+.change-line ins { text-decoration: none; color: var(--ink); font-weight: 560; }
+
+/* Rush hours of an area */
+.peak-rows { display: grid; gap: 0.75rem; }
+.peak-row { display: grid; gap: 0.6rem; padding: 0.75rem; border: 1px solid var(--line-2); border-radius: var(--r); }
+.day-chips { display: flex; flex-wrap: wrap; gap: 0.3rem; }
+.day-chips label { position: relative; }
+.day-chips input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.day-chips span { display: grid; place-items: center; min-width: 2.9rem; min-height: 2.5rem; padding: 0 0.5rem; border: 1px solid var(--control); border-radius: 7px; }
+.day-chips input:checked + span { background: var(--action); border-color: var(--action); color: var(--action-ink); font-weight: 640; }
+.day-chips input:focus-visible + span { outline: 3px solid var(--focus, currentColor); outline-offset: 2px; }
+.peak-times { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
+.peak-times input[type="time"] { width: 7.5rem; }
+.peak-staff { display: flex; align-items: center; gap: 0.5rem; margin-left: auto; }
+.peak-staff input { width: 4rem; }
+@media (max-width: 480px) { .peak-staff { margin-left: 0; } .day-chips span { min-width: 2.45rem; padding: 0; } }

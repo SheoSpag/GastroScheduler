@@ -35,7 +35,10 @@ def _signup_enabled():
 
 @public_router.get("/config", response_model=AuthConfig)
 def get_config():
-    return AuthConfig(signup_enabled=settings.allow_signup, email_verification=settings.mail_enabled)
+    return AuthConfig(
+        signup_enabled=settings.allow_signup, email_verification=settings.mail_enabled,
+        support_email=settings.support_email or None, links=dict(settings.legal_links),
+    )
 
 @public_router.post("/signup", response_model=SignupOut, status_code=status.HTTP_201_CREATED, dependencies=[Depends(_signup_enabled)])
 def signup(data: Signup, request: Request, response: Response, db: DB):

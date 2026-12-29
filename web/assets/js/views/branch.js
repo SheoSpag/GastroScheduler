@@ -1,5 +1,5 @@
-// Secciones de Ajustes: horario semanal, sucursales y datos de la empresa.
-import { del, get, patch, post, put } from "../api.js";
+// Secciones de Ajustes: horario semanal y sucursales.
+import { del, get, patch, post } from "../api.js";
 import { DAYS } from "../dates.js";
 import { confirmDialog, openDialog } from "../dialogs.js";
 import { h, replace, uid } from "../dom.js";
@@ -200,19 +200,4 @@ async function removeBranch(branch, redraw) {
   if (!wasCurrent) return redraw();
   setLeaveGuard(null);
   refreshScreen();
-}
-
-export function companySection(content) {
-  const name = textField({ name: "name", label: "Nombre", value: store.me.company.name, maxlength: 120, autocomplete: "organization", hint: "Sale en la hoja impresa." });
-  const form = createForm({
-    draftKey: "company", fields: [name], submitLabel: "Guardar nombre", kind: "plain", validate: (values) => ({ name: required(values.name) }),
-    async onSubmit(values) {
-      const company = await put(`/company/${store.me.company.id}`, { name: values.name.trim() });
-      store.me.company = { id: company.id, name: company.name };
-      name.value = company.name;
-      updateBranches(store.branches); // the menu shows the name
-      toast("Nombre de la empresa guardado.");
-    },
-  });
-  replace(content, h("section", { class: "panel is-narrow" }, form.el));
 }

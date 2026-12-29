@@ -14,14 +14,24 @@ export const onGenerationChange = (fn) => { listener = fn; };
 
 const keyOf = (branchId, monday) => `${branchId}/${monday}`;
 
-export async function askGenerate({ branchId, monday, count }) {
+/** How many shifts of the week a generation replaces, and how many it leaves where they are. */
+export function countsOf(model) {
+  const pinned = model?.placed.filter((item) => item.shift.is_pinned).length ?? 0;
+  return { count: (model?.placed.length ?? 0) - pinned, pinned };
+}
+
+/** `count`: the shifts that are not pinned, which are the ones to be replaced. */
+export async function askGenerate({ branchId, monday, count, pinned = 0 }) {
   if (store.generations.get(keyOf(branchId, monday))?.state === "running") return;
   if (count === 0) return void run(branchId, monday, false);
   const accepted = await confirmDialog({
-    title: "¿Reemplazar los turnos de esta semana?",
-    message: `La semana del ${weekLabelLong(monday)} ya tiene ${plural(count, "turno", "turnos")}.`,
-    points: ["Se borran todos, también los que cargaste o corregiste a mano.", "Si no se encuentra una semana posible, los turnos actuales quedan como están."],
-    confirmLabel: "Borrar y generar de nuevo", danger: true,
+    title: "¿Generar esta semana de nuevo?",
+    message: `Se ${count === 1 ? "reemplaza 1 turno" : `reemplazan ${count} turnos`} de la semana del ${weekLabelLong(monday)}.`,
+    points: [
+      pinned > 0 ? `${pinned === 1 ? "El turno fijo queda" : `Los ${pinned} turnos fijos quedan`} donde ${pinned === 1 ? "está" : "están"}, y el resto se arma alrededor.` : "No hay turnos fijos. Si querés conservar alguno, cancelá y fijalo desde sus acciones.",
+      "Si no se encuentra una semana posible, los turnos actuales quedan como están.", "El equipo sigue viendo lo publicado hasta que publiques de nuevo.",
+    ],
+    confirmLabel: "Generar de nuevo", danger: true,
   });
   if (accepted) run(branchId, monday, true);
 }
@@ -52,15 +62,18 @@ async function run(branchId, monday, replaceExisting) {
 
 export const isGenerating = (branchId, monday) => store.generations.get(keyOf(branchId, monday))?.state === "running";
 
+/** The result says that the week is a draft: once it is published, that is not true any more. */
+export const forgetGeneration = (branchId, monday) => { if (!isGenerating(branchId, monday)) store.generations.delete(keyOf(branchId, monday)); };
+
 /** What to show above the grid for this week: progress, result, gaps or an explained error. */
-export function generationPanel({ branchId, monday, count, reload }) {
+export function generationPanel({ branchId, monday, model, reload }) {
   const key = keyOf(branchId, monday);
   const entry = store.generations.get(key);
   if (!entry) return null;
   const dismiss = () => { store.generations.delete(key); panel.remove(); document.querySelector("main h1")?.focus(); };
   const again = (replaceExisting) => run(branchId, monday, replaceExisting);
   const build = { running, done, failed }[entry.state];
-  const panel = build(entry, { dismiss, again, reload, count, branchId, monday });
+  const panel = build(entry, { dismiss, again, reload, model, branchId, monday });
   return panel;
 }
 
@@ -91,13 +104,14 @@ function done(entry, { dismiss }) {
   const named = short.slice(0, 5).map((person) => `${person.name} (${hours(person.contracted_hours - person.assigned_hours)})`);
   if (short.length > 5) named.push(`${short.length - 5} más`);
   return h("section", { class: "gen gen-done", role: "status" },
-    h("div", { class: "gen-text" }, h("h2", null, `Semana generada: ${plural(shifts.length, "turno", "turnos")}, ${hours(total)}`),
+    h("div", { class: "gen-text" }, h("h2", null, `Semana generada: ${plural(shifts.length, "turno nuevo", "turnos nuevos")}, ${hours(total)} en total`),
       h("p", null, short.length === 0 ? "Todos llegan a sus horas de contrato." : `Les faltan horas para llegar a su contrato a ${list(named)}.`),
-      status === "feasible" && h("p", { class: "muted" }, "Cumple todas las reglas, aunque con más tiempo quizás se podrían repartir mejor las horas.")),
+      status === "feasible" && h("p", { class: "muted" }, "Cumple todas las reglas, aunque con más tiempo quizás se podrían repartir mejor las horas."),
+      h("p", { class: "muted" }, "Es un borrador. Revisalo y publicalo para que el equipo lo vea.")),
     iconButton("Cerrar resumen", "close", dismiss));
 }
 
-function failed(entry, { dismiss, again, reload, branchId, monday }) {
+function failed(entry, { dismiss, again, reload, model, branchId, monday }) {
   const { error } = entry;
   const close = button("Cerrar", { onClick: dismiss });
   if (error.details?.gaps) return gapPanel(error.details, close);
@@ -112,7 +126,7 @@ function failed(entry, { dismiss, again, reload, branchId, monday }) {
   if (error.code.startsWith("The branch already has shifts")) {
     title = "Esta semana ya tiene turnos";
     next = "Los cargó otra persona hace un momento, o ya terminó una generación anterior.";
-    actions = [refresh, button("Reemplazar los turnos…", { onClick: () => askGenerate({ branchId, monday, count: 1 }) })];
+    actions = [refresh, button("Generar igual…", { onClick: () => askGenerate({ branchId, monday, count: Math.max(1, countsOf(model).count), pinned: countsOf(model).pinned }) })];
   } else if (error.code.startsWith("A schedule is already being generated")) {
     title = "Ya hay una generación en marcha";
     actions = [refresh];
@@ -163,8 +177,8 @@ function gapPanel(details, close) {
       h("h3", null, "Qué podés hacer"),
       h("ul", { class: "points" },
         nobody.length > 0 && h("li", null, `En ${list(nobody)} hay huecos sin nadie que tenga el puesto y el día libre: sumá a alguien o asignale el puesto a otra persona del equipo.`),
-        h("li", null, "Liberar algún día bloqueado, o subir las horas por mes de quien pueda trabajar más."),
-        h("li", null, "Bajar el mínimo de personas del área o acortar su horario.")),
+        h("li", null, "Liberar algún día bloqueado, soltar algún turno fijo, o subir las horas por mes de quien pueda trabajar más."),
+        h("li", null, "Bajar el mínimo de personas del área o de sus horas pico, o acortar su horario.")),
       h("div", { class: "actions" }, linkButton("Revisar equipo", "#/equipo", "primary"), linkButton("Revisar áreas", "#/areas"), close)));
 }
 

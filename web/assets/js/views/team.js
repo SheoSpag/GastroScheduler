@@ -13,13 +13,15 @@ import { store } from "../store.js";
 import { dataTable } from "../table.js";
 import { avatar, button, createLoader, emptyState, iconButton, linkButton, pageHead, status } from "../ui.js";
 import { roleTags, withoutBranch } from "./common.js";
+import { ACCESS, openAccessDialog, setActive } from "./access.js";
 import { openAbsenceDialog, openEmployeeDialog, openLocksDialog, removePerson } from "./team-dialogs.js";
 import { lockText } from "./week-parts.js";
 
-const STATES = { trabaja: "Trabaja hoy", libre: "Sin turno hoy", ausente: "Ausente hoy", "sin-puesto": "Sin puesto" };
+const STATES = { trabaja: "Trabaja hoy", libre: "Sin turno hoy", ausente: "Ausente hoy", "sin-puesto": "Sin puesto", "sin-acceso": "Sin acceso a la app", inactivas: "Inactivas" };
 
 /** How somebody is today: absent, working, free or without a role. */
 export function todayOf(person, locks, shifts) {
+  if (!person.is_active) return { id: "inactivas", text: "Inactiva", kind: "plain" };
   const date = today();
   const lock = locks.find((item) => item.employee_id === person.id && item.locked_date === date);
   if (lock) return { id: "ausente", text: lockText(lock.lock_reason), kind: `off-${lock.lock_reason ?? "none"}`, icon: lock.lock_reason ?? "lock" };
@@ -59,8 +61,9 @@ export function mount(main, { params, signal }) {
 
   function draw() {
     add.disabled = false;
-    tools.hidden = data.employees.length === 0;
-    if (data.employees.length > 0) { drawTools(); return drawList(); }
+    const anybody = data.employees.length + data.former.length > 0;
+    tools.hidden = !anybody;
+    if (anybody) { drawTools(); return drawList(); }
     replace(body, data.roles.length === 0
       ? emptyState({ title: "Antes del equipo, los puestos", text: "Para que alguien reciba turnos necesita un puesto, por ejemplo Cocinero en Cocina. Creá las áreas y los puestos y volvé acá.", actions: [linkButton("Crear áreas y puestos", "#/areas", "primary")] })
       : emptyState({ title: "Todavía no hay nadie en el equipo", text: "Sumá a cada persona con sus puestos y las horas por mes de su contrato. Con eso se arma la semana.", actions: [button("Agregar persona", { kind: "primary", onClick: () => add.click() })] }));
@@ -78,24 +81,27 @@ export function mount(main, { params, signal }) {
     if (!data) return;
     const key = document.activeElement?.dataset?.focusKey;
     const wanted = fold(filters.query.trim());
-    const state = new Map(data.employees.map((person) => [person.id, todayOf(person, data.locks, data.shifts)]));
-    const rows = data.employees.filter((person) => {
+    const inactive = filters.state === "inactivas";
+    const everybody = inactive ? data.former : data.employees;
+    const state = new Map(everybody.map((person) => [person.id, todayOf(person, data.locks, data.shifts)]));
+    const rows = everybody.filter((person) => {
       const roles = person.role_ids.map((id) => data.roleOf.get(id)).filter(Boolean);
       return (!wanted || [person.name, ...roles.map((role) => role.name)].some((text) => fold(text).includes(wanted)))
         && (!filters.area || roles.some((role) => role.area_id === filters.area)) && (!filters.role || person.role_ids.includes(filters.role))
-        && (!filters.state || (filters.state === "sin-puesto" ? person.role_ids.length === 0 : state.get(person.id).id === filters.state));
+        && (!filters.state || (filters.state === "sin-puesto" ? person.role_ids.length === 0 : filters.state === "sin-acceso" ? person.access !== "active" : state.get(person.id).id === filters.state));
     });
-    count.textContent = rows.length === data.employees.length ? plural(rows.length, "persona", "personas") : `${rows.length} de ${plural(data.employees.length, "persona", "personas")}`;
-    if (rows.length === 0) return replace(body, emptyState({ title: "Nadie coincide con los filtros", actions: [button("Quitar los filtros", { onClick: () => { search.value = ""; Object.assign(filters, { query: "", area: null, role: null, state: "" }); drawTools(); drawList(); search.focus(); } })] }));
+    count.textContent = rows.length === everybody.length ? plural(rows.length, inactive ? "inactiva" : "persona", inactive ? "inactivas" : "personas") : `${rows.length} de ${plural(everybody.length, "persona", "personas")}`;
+    if (rows.length === 0) return replace(body, emptyState({ title: inactive && everybody.length === 0 ? "No hay personas inactivas" : "Nadie coincide con los filtros", actions: [button("Quitar los filtros", { onClick: () => { search.value = ""; Object.assign(filters, { query: "", area: null, role: null, state: "" }); drawTools(); drawList(); search.focus(); } })] }));
 
     const mainStyle = (person) => data.styles.get(data.roleOf.get(Math.min(...person.role_ids))?.area_id) ?? NO_AREA;
     const areaNames = (person) => [...new Set(person.role_ids.map((id) => data.styles.get(data.roleOf.get(id)?.area_id)?.area.name).filter(Boolean))];
     const worked = (person) => data.worked.get(person.id) ?? 0;
     const columns = [
-      { key: "name", label: "Nombre", header: true, sort: (person) => person.name, cell: (person) => h("span", { class: "person" }, avatar(person.name, mainStyle(person).tone), h("span", { class: "person-text" }, h("a", { class: "row-link", href: link("/equipo/persona", { id: person.id }), data: { focusKey: `p-${person.id}` } }, person.name))) },
+      { key: "name", label: "Nombre", header: true, sort: (person) => person.name, cell: (person) => h("span", { class: "person" }, avatar(person.name, mainStyle(person).tone), h("span", { class: "person-text" }, h("a", { class: "row-link", href: link("/equipo/persona", { id: person.id }), data: { focusKey: `p-${person.id}` } }, person.name), person.is_minor && h("span", { class: "cell-sub" }, "Menor de 18"))) },
       { key: "roles", label: "Puestos", cell: (person) => (person.role_ids.length > 0 ? roleTags(person, data.roleOf, data.styles, NO_AREA) : h("span", { class: "text-warn" }, "Sin puesto")) },
       { key: "area", label: "Área", extra: true, sort: (person) => areaNames(person).join(), cell: (person) => areaNames(person).join(", ") || h("span", { class: "muted" }, "Ninguna") },
       { key: "state", label: "Hoy", sort: (person) => state.get(person.id).text, cell: (person) => { const item = state.get(person.id); return status(item.kind, item.text, item.icon); } },
+      { key: "access", label: "App", extra: true, sort: (person) => ACCESS[person.access].text, cell: (person) => status(ACCESS[person.access].kind, ACCESS[person.access].text) },
       { key: "contract", label: "Contrato", num: true, wide: true, sort: (person) => person.monthly_hours, cell: (person) => h("span", { class: "nowrap" }, `${hours(weeklyHours(person.monthly_hours))} por semana`, h("span", { class: "cell-sub" }, `${person.monthly_hours} por mes`)) },
       { key: "worked", label: "Esta semana", sort: worked, cell: (person) => { const total = weeklyHours(person.monthly_hours); const over = worked(person) > total + 0.05; return h("span", { class: "load-cell" }, h("span", null, hours(worked(person)), over && h("span", { class: "text-warn" }, " (pasa el contrato)")), h("span", { class: ["meter", over && "is-over"], "aria-hidden": "true", vars: { fill: `${total > 0 ? Math.min(100, (worked(person) / total) * 100) : 0}%` } })); } },
       { key: "wage", label: "Valor hora", num: true, wide: true, sort: (person) => person.hourly_wage, cell: (person) => (typeof person.hourly_wage === "number" ? money(person.hourly_wage) : h("span", { class: "muted" }, "Sin cargar")) },
@@ -105,12 +111,19 @@ export function mount(main, { params, signal }) {
     if (key) document.querySelector(`main [data-focus-key="${CSS.escape(key)}"]`)?.focus({ preventScroll: true });
   }
 
-  const menuOf = (person, anchor) => openMenu(anchor, [
+  const menuOf = (person, anchor) => openMenu(anchor, !person.is_active ? [
+    { label: "Ver la ficha", icon: "user", href: link("/equipo/persona", { id: person.id }) },
+    { label: "Reactivar", icon: "check", run: async () => { if (await setActive(person, true)) reload(); } },
+    "-",
+    { label: "Eliminar con todo su historial", icon: "trash", danger: true, run: async () => { if (await removePerson(person)) reload(); } },
+  ] : [
     { label: "Ver la ficha", icon: "user", href: link("/equipo/persona", { id: person.id }) },
     { label: "Editar datos y puestos", icon: "edit", run: () => openEmployeeDialog({ data, branchId, reload, person }) },
     { label: "Cargar ausencia", icon: "vacation", run: () => openAbsenceDialog({ people: data.employees, person, branchId, reload }) },
     { label: "Ver sus días bloqueados", icon: "lock", run: () => openLocksDialog({ person, branchId, reload }) },
+    { label: person.access === "none" ? "Dar acceso a la app" : "Acceso a la app", icon: "key", run: () => openAccessDialog(person, { reload }) },
     "-",
+    { label: "Desactivar", hint: "Conserva su historial", icon: "close", run: async () => { if (await setActive(person, false)) reload(); } },
     { label: "Eliminar", icon: "trash", danger: true, run: async () => { if (await removePerson(person)) reload(); } },
   ], { label: `Acciones de ${person.name}` });
 

@@ -1,0 +1,227 @@
+// From the working copy to what the team sees: the bar over the week, the review before publishing, the previous
+// versions and the message for whoever does not use the app.
+import { get, post } from "../api.js";
+import { addDays, fullDate, momentText, shortDate, weekLabel, weekLabelLong } from "../dates.js";
+import { confirmDialog, openDialog } from "../dialogs.js";
+import { h, replace } from "../dom.js";
+import { translateMessage } from "../errors.js";
+import { checkField, createForm } from "../forms.js";
+import { hours, plural, sentence } from "../format.js";
+import { icon } from "../icons.js";
+import { openMenu } from "../menu.js";
+import { button, iconButton, notice, skeleton, toast } from "../ui.js";
+import { forgetGeneration } from "./week-generate.js";
+
+const time = (iso) => iso.slice(11, 16);
+const rangeOf = (part) => `${time(part.start_date_time)}–${time(part.end_date_time)}`;
+const people = (n) => plural(n, "persona", "personas");
+const changesText = ({ added = 0, changed = 0, removed = 0 }) => [added > 0 && plural(added, "turno agregado", "turnos agregados"), changed > 0 && plural(changed, "cambiado", "cambiados"), removed > 0 && plural(removed, "quitado", "quitados")].filter(Boolean).join(", ") || "Sin cambios";
+
+/** One line for each thing to look at, with who and when. */
+function issueLine(issue) {
+  const what = translateMessage(issue.detail) ?? issue.detail;
+  const text = what.replace(/\.$/, "");
+  const when = issue.start && `${sentence(shortDate(issue.start.slice(0, 10)))}, ${time(issue.start)} a ${time(issue.end)}`;
+  const detail = {
+    "There is less staff than the minimum": () => `${issue.area}: ${issue.count === 1 ? "falta 1 persona" : `faltan ${issue.count} personas`}`,
+    "The employee works more than their contract": () => `${text}, por ${hours(issue.count)}`,
+    "The employee exceeds the weekly limit of hours": () => `${text}: tiene ${hours(issue.count)}`,
+    "The employee works too many days in the week": () => `${text}: ${plural(issue.count, "día", "días")}`,
+    "Some shifts change with less notice than you set": () => `${text}: ${plural(issue.count, "día", "días")}`,
+  }[issue.detail]?.() ?? text;
+  return h("li", null, h("strong", null, issue.name ?? when ?? detail), issue.name && when && h("span", { class: "muted" }, ` ${when}`), (issue.name || when) && h("span", { class: "cell-sub" }, detail));
+}
+
+function changeLine(change) {
+  const { before, after } = change;
+  const place = (part) => [part.role, part.area].filter(Boolean).join(", ");
+  const samePlace = before && after && place(before) === place(after);
+  return h("li", { class: "line change-line" }, h("div", { class: "grow" }, h("strong", null, change.name), h("span", { class: "muted" }, ` ${shortDate(change.date)}`),
+    h("span", { class: "cell-sub" }, before && h("del", null, rangeOf(before), !samePlace && ` ${place(before)}`), before && after && " ahora ", after && h("ins", null, `${rangeOf(after)} ${place(after)}`))),
+  h("span", { class: `status status-${{ added: "good", changed: "warn", removed: "bad" }[change.kind]}` }, { added: "Nuevo", changed: "Cambia", removed: "Se quita" }[change.kind]));
+}
+
+const changeList = (changes, open) => h("details", { class: "fold", open }, h("summary", null, `Ver los cambios (${changes.length})`), h("ul", { class: "plain-list change-list" }, changes.map(changeLine)));
+
+/** `namesOf()`: id -> person, for the versions, which keep only the id. */
+export function createPublisher({ branchId, reload, namesOf, onState = () => {}, onPublished = () => {} }) {
+  const el = h("section", { class: "publish-bar", "aria-label": "Publicación", hidden: true });
+  let monday = null;
+  let week = null;
+  const path = () => `/branch/${branchId}/schedule/${monday}`;
+
+  /** The bar is a complement: if it fails, the week can still be used and the bar says so. */
+  async function refresh(next, signal) {
+    if (next !== monday) { monday = next; week = null; el.hidden = true; onState(null); }
+    const asked = monday;
+    try {
+      const answer = await get(path(), { signal });
+      if (asked !== monday) return;
+      week = answer;
+      draw();
+    } catch (error) {
+      if (error.name === "AbortError" || error.status === 401) return;
+      if (error.name !== "ApiError") throw error;
+      if (asked !== monday) return;
+      el.hidden = false;
+      el.className = "publish-bar is-warn";
+      replace(el, icon("alert"), h("p", { class: "grow" }, `No pudimos ver si la semana está publicada. ${error.message}`), button("Reintentar", { onClick: () => refresh(monday) }));
+    }
+    onState(week);
+  }
+  /** Another filter of the same week needs no new request. */
+  const show = (next, signal) => { if (next !== monday || !week) refresh(next, signal); };
+  function hide() { monday = week = null; el.hidden = true; onState(null); }
+
+  function draw() {
+    const { published, shifts, changes, issues } = week;
+    el.hidden = !published && shifts === 0;
+    if (el.hidden) return;
+    const errors = issues.filter((issue) => issue.level === "error").length;
+    const more = published && iconButton("Más sobre la publicación", "more", () => openMenu(more, [
+      { label: "Versiones publicadas", hint: "Quién publicó y qué cambió", icon: "history", run: openHistory },
+      changes.length > 0 && { label: "Volver a lo publicado", hint: "Descarta los cambios sin publicar", icon: "left", danger: true, run: restore },
+    ], { label: "Publicación" }), { "aria-haspopup": "menu", "aria-expanded": "false" });
+    const pending = changes.length > 0;
+    el.className = `publish-bar is-${!pending ? "good" : "warn"}`;
+    replace(el, icon(!pending ? "check" : "publish"),
+      h("div", { class: "grow" },
+        h("strong", null, !published ? "Borrador: el equipo todavía no ve esta semana" : pending ? `${plural(changes.length, "cambio", "cambios")} sin publicar` : "Semana publicada"),
+        h("span", { class: "cell-sub" }, !published ? "Cuando esté lista, publicala." : pending ? `El equipo sigue viendo lo del ${momentText(published.published_at)}.` : `El equipo ve lo del ${momentText(published.published_at)}.`,
+          errors > 0 && h("span", { class: "text-bad" }, ` ${errors === 1 ? "Un turno no cumple una regla." : `${errors} turnos no cumplen alguna regla.`}`))),
+      pending && button(published ? "Revisar y publicar" : "Publicar semana", { kind: "primary", iconName: "publish", "data-focus-key": "publish", onClick: openReview }), more);
+  }
+
+  function openReview() {
+    const body = h("div", { class: "stack-l" });
+    let form = null;
+    const dialog = openDialog({ title: `Publicar la semana del ${weekLabelLong(monday)}`, body, isBusy: () => Boolean(form?.busy) });
+
+    async function review(message) {
+      form = null;
+      replace(body, skeleton(4, "Revisando la semana…"));
+      try { week = await get(path()); } catch (error) {
+        if (error.name !== "ApiError") throw error;
+        return replace(body, notice("bad", h("div", { class: "stack" }, h("p", null, error.message), h("div", null, button("Reintentar", { onClick: () => review() })))));
+      }
+      draw();
+      onState(week);
+      const errors = week.issues.filter((issue) => issue.level === "error");
+      const warnings = week.issues.filter((issue) => issue.level === "warning");
+      const accept = checkField({ name: "accept_issues", label: errors.length === 1 ? "Publicar igual, con ese turno así" : "Publicar igual, con esos turnos así" });
+      const affected = new Set(week.changes.map((change) => change.employee_id)).size;
+      const first = !week.published;
+      form = createForm({
+        fields: [accept], submitLabel: "Publicar", busyLabel: "Publicando…", foot: "dialog-foot",
+        layout: errors.length > 0 ? accept.el : [],
+        validate: (values) => (errors.length > 0 && !values.accept_issues ? { accept: "Corregí esos turnos, o marcá la casilla para publicarlos así." } : {}),
+        async onSubmit(values) {
+          let result;
+          try { result = await post(`${path()}/publish`, { revision: week.revision, accept_issues: values.accept_issues }); } catch (error) {
+            if (!error.code?.startsWith("The week changed after")) throw error;
+            setTimeout(() => review("La semana cambió mientras la mirabas. Esta es la revisión nueva."));
+            throw error;
+          }
+          setTimeout(() => done(result));
+        },
+      });
+      replace(body, message && notice("warn", message, { role: "status" }),
+        h("p", null, first ? `${plural(week.changes.length, "turno", "turnos")} para ${people(affected)}. Quien tenga acceso recibe un aviso y ve sus turnos en el teléfono.` : `Cambian los turnos de ${people(affected)}. Reciben un aviso con los días que cambian.`),
+        errors.length > 0 && notice("bad", h("ul", { class: "plain-list issue-list" }, errors.map(issueLine)), { title: errors.length === 1 ? "Un turno no cumple una regla" : `${errors.length} turnos no cumplen alguna regla` }),
+        warnings.length > 0 && notice("warn", h("ul", { class: "plain-list issue-list" }, warnings.map(issueLine)), { title: "Para que lo tengas en cuenta" }),
+        errors.length + warnings.length === 0 && notice("good", "Cumple todas las reglas y cubre los mínimos."),
+        changeList(week.changes, !first), form.el);
+      // Moved here by the skeleton: the keyboard goes on from the title.
+      if (!body.contains(document.activeElement)) dialog.el.querySelector("h2").focus();
+    }
+
+    function done({ version, affected, notified }) {
+      const without = affected - notified;
+      replace(body, h("div", { role: "status" }, notice("good", h("div", { class: "stack" },
+        h("p", null, affected === 0 ? "No cambió ningún turno de hoy en adelante, así que no avisamos a nadie." : notified > 0 ? `Avisamos a ${people(notified)}.` : "Todavía nadie de los que cambian tiene acceso a la app."),
+        without > 0 && notified > 0 && h("p", null, `${without === 1 ? "Una persona no tiene" : `${without} personas no tienen`} acceso: avisales por otro lado.`)), { title: `Versión ${version.number} publicada` })),
+      without > 0 && h("p", { class: "muted" }, "Podés copiar la semana como mensaje para el grupo, o darles acceso desde Equipo."),
+      h("div", { class: "dialog-foot" }, button("Copiar mensaje para el grupo", { iconName: "copy", onClick: () => { dialog.close(); openMessage(version); } }), button("Listo", { kind: "primary", onClick: () => dialog.close() })));
+      dialog.el.querySelector(".dialog-foot .btn-primary")?.focus();
+      forgetGeneration(branchId, monday);
+      onPublished();
+      refresh(monday);
+    }
+    review();
+  }
+
+  async function restore() {
+    const { published, changes } = week;
+    let left = 0;
+    const done = await confirmDialog({
+      title: "¿Volver a lo publicado?", message: `La semana queda como la publicaste el ${momentText(published.published_at)}.`,
+      points: [`Se pierden ${plural(changes.length, "cambio", "cambios")} sin publicar.`, "El equipo no nota nada: ya estaba viendo esa versión."], confirmLabel: "Volver a lo publicado", busyLabel: "Volviendo…", danger: true,
+      action: async () => { left = (await post(`${path()}/restore`)).left_out; },
+    });
+    if (!done) return;
+    toast(left > 0 ? `Listo, menos ${plural(left, "turno", "turnos")} que ya no ${left === 1 ? "es posible" : "son posibles"}: la persona cambió de puesto, de sucursal o ya no está activa.` : "La semana volvió a lo publicado.", left > 0 ? "bad" : "good");
+    reload();
+  }
+
+  const nameOf = (id) => namesOf().get(id)?.name ?? "Alguien que ya no está";
+
+  /** The shifts of a version by day: [{date, shifts}] */
+  function byDay(shifts) {
+    const days = new Map();
+    for (const shift of [...shifts].sort((a, b) => a.start_date_time.localeCompare(b.start_date_time) || nameOf(a.employee_id).localeCompare(nameOf(b.employee_id), "es"))) days.set(shift.date, [...(days.get(shift.date) ?? []), shift]);
+    return [...days].map(([date, own]) => ({ date, shifts: own }));
+  }
+
+  function openHistory() {
+    const body = h("div", { class: "stack-l" }, skeleton(3));
+    openDialog({ title: `Versiones de la semana del ${weekLabel(monday)}`, body });
+    get(`${path()}/versions`).then((versions) => replace(body, h("p", { class: "muted" }, "Cada vez que publicás se guarda una copia que nadie puede cambiar."), versions.map((version) => {
+      const content = h("div", { class: "stack" });
+      return h("details", { class: "fold", on: { toggle: (event) => { if (event.target.open && content.childElementCount === 0) showVersion(version, content); } } },
+        h("summary", null, `Versión ${version.number}${version.is_current ? ", la que ve el equipo" : ""}`, h("span", { class: "cell-sub" }, `${momentText(version.published_at)}, ${version.published_by?.email ?? "una cuenta que ya no existe"}. ${changesText(version.changes)}`)), content);
+    })), (error) => { if (error.name !== "ApiError") throw error; replace(body, notice("bad", error.message)); });
+  }
+
+  async function showVersion(version, content) {
+    replace(content, skeleton(3));
+    try {
+      const { shifts, changes } = await get(`/version/${version.id}`);
+      replace(content, version.number > 1 && changes.length > 0 && changeList(changes, false),
+        shifts.length === 0 ? h("p", { class: "muted" }, "Se publicó sin turnos.") : byDay(shifts).map((day) => h("div", null, h("h3", null, sentence(fullDate(day.date))), h("ul", { class: "plain-list" }, day.shifts.map((shift) => h("li", { class: "line" }, h("span", { class: "grow" }, nameOf(shift.employee_id), h("span", { class: "cell-sub" }, [shift.role_name, shift.area_name].filter(Boolean).join(", "))), h("span", { class: "nowrap" }, rangeOf(shift))))))));
+    } catch (error) {
+      if (error.name !== "ApiError") throw error;
+      replace(content, notice("bad", error.message));
+    }
+  }
+
+  /** What the team sees, as text for a chat. Only what was published: never the draft. */
+  async function openMessage(version = week?.published) {
+    const body = h("div", { class: "stack-l" }, skeleton(4));
+    openDialog({ title: "Mensaje para el grupo", body });
+    try {
+      const { shifts } = await get(`/version/${version.id}`);
+      const text = [`*Turnos del ${weekLabel(version.week_start)}*`, ...Array.from({ length: 7 }, (_, i) => addDays(version.week_start, i)).flatMap((date) => {
+        const own = byDay(shifts).find((day) => day.date === date)?.shifts;
+        return own ? ["", `*${sentence(shortDate(date))}*`, ...own.map((shift) => `${rangeOf(shift)} ${nameOf(shift.employee_id)} (${shift.area_name})`)] : [];
+      })].join("\n");
+      const area = h("textarea", { readOnly: true, rows: 14, "aria-label": "Mensaje" });
+      area.value = text;
+      const state = h("p", { class: "muted", role: "status" });
+      const copy = button("Copiar", { kind: "primary", iconName: "copy", onClick: async () => {
+        // Without https the browser has no clipboard for pages, but it still copies a selection.
+        try { await navigator.clipboard.writeText(text); state.textContent = "Copiado. Pegalo en el grupo."; } catch {
+          area.focus();
+          area.select();
+          state.textContent = document.execCommand("copy") ? "Copiado. Pegalo en el grupo." : "El navegador no dejó copiarlo. Quedó seleccionado: copialo con el teclado.";
+        }
+      } });
+      replace(body, h("p", { class: "muted" }, `Es lo que publicaste el ${momentText(version.published_at)}.`), area, h("div", { class: "dialog-foot" }, state, copy));
+      copy.focus();
+    } catch (error) {
+      if (error.name !== "ApiError") throw error;
+      replace(body, notice("bad", error.message));
+    }
+  }
+
+  return { el, refresh, show, hide, openMessage: () => openMessage(), get published() { return week?.published ?? null; } };
+}

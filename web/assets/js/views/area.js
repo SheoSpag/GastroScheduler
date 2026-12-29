@@ -8,7 +8,7 @@ import { icon } from "../icons.js";
 import { link, navigate } from "../router.js";
 import { currentBranch, store } from "../store.js";
 import { avatar, button, cardHead, createLoader, emptyState, iconButton, linkButton, pageHead, weekPicker } from "../ui.js";
-import { describeHours, openAreaDialog, openAssignDialog, openRoleDialog, openingWarning, removeArea, removeRole, staffText, unassignRole } from "./area-dialogs.js";
+import { describeHours, openAreaDialog, openAssignDialog, openPeaksDialog, openRoleDialog, peakList, openingWarning, removeArea, removeRole, staffText, unassignRole } from "./area-dialogs.js";
 import { withoutBranch } from "./common.js";
 import { openCoverageDialog } from "./shift-dialog.js";
 import { coverageText, dateOf } from "./week-parts.js";
@@ -37,7 +37,7 @@ export function mount(main, { params, signal }) {
     replace(main,
       h("a", { class: "crumb", href: back.href }, icon("left", 16), "Áreas"),
       h("header", { class: ["profile-head", style.tone] }, h("span", { class: "dept-mark", "aria-hidden": "true" }, style.code),
-        h("div", null, h("h1", { tabIndex: -1 }, area.name), h("p", { class: "muted" }, `${staffText(area)} a la vez. ${currentBranch()?.address}`)),
+        h("div", null, h("h1", { tabIndex: -1 }, area.name), h("p", { class: "muted" }, `${staffText(area)}. ${currentBranch()?.address}`)),
         h("div", { class: "actions" }, h("a", { class: "btn btn-plain", href: link("/semana", { semana: monday, area: id }) }, "Ver sus turnos"), button("Editar área", { iconName: "edit", "data-focus-key": "edit", onClick: () => openAreaDialog(area, { branchId, reload }) }),
           iconButton(`Eliminar ${area.name}`, "trash", async () => { if (await removeArea(area)) navigate("/areas"); }))),
       h("div", { class: "split" },
@@ -65,6 +65,8 @@ export function mount(main, { params, signal }) {
               return h("li", { class: "line" }, h("span", { class: "grow" }, role.name, h("span", { class: "cell-sub" }, count === 0 ? "Nadie lo tiene asignado" : plural(count, "persona", "personas"))),
                 iconButton(`Cambiar el nombre de ${role.name}`, "edit", () => openRoleDialog(area, role, { reload }), { "data-focus-key": `r-${role.id}` }), iconButton(`Eliminar ${role.name}`, "trash", async () => { if (await removeRole(role, count)) reload(); }));
             }))),
+          h("section", { class: "card" }, cardHead("Horas pico", button(area.peaks.length > 0 ? "Editar" : "Agregar", { kind: "quiet", iconName: area.peaks.length > 0 ? "edit" : "plus", "aria-label": "Cambiar las horas pico", "data-focus-key": "peaks", onClick: () => openPeaksDialog(area, { reload }) })),
+            area.peaks.length > 0 ? peakList(area) : h("p", { class: "muted" }, "Si el viernes a la noche hace falta más gente que un martes a la tarde, cargalo acá.")),
           h("section", { class: "card" }, h("h2", null, "Cuándo abre"), h("div", { class: "stack" }, h("p", null, describeHours(area)), openingWarning(area, data.settings), h("p", null, h("a", { href: link("/ajustes", { seccion: "horarios" }) }, "Ver los horarios de la sucursal")))))));
   }
 

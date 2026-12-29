@@ -10,6 +10,7 @@ import { isOwner, store } from "../store.js";
 import { dataTable } from "../table.js";
 import { avatar, button, createLoader, emptyState, iconButton, linkButton, monthPicker, pageHead, status, tabs, toast } from "../ui.js";
 import { withoutBranch } from "./common.js";
+import { fetchRequests, requestsView } from "./requests.js";
 import { openLockDialog } from "./shift-dialog.js";
 import { freeRange, openAbsenceDialog, rangeText, rangesOf } from "./team-dialogs.js";
 import { LOCK_TEXT, lockText } from "./week-parts.js";
@@ -37,8 +38,12 @@ export function mount(main, { params, signal }) {
 
   const fetchMonth = async (abort) => {
     const from = `${state.month}-01`;
-    const [branch, shifts] = await Promise.all([fetchBranch(branchId, abort), fetchShifts(branchId, from, lastOfMonth(state.month), abort)]);
-    return { ...branch, shifts, styles: styleAreas(branch.areas), roleOf: new Map(branch.roles.map((role) => [role.id, role])) };
+    const [branch, shifts, requests] = await Promise.all([fetchBranch(branchId, abort), fetchShifts(branchId, from, lastOfMonth(state.month), abort), fetchRequests(branchId, abort)]);
+    // Those on the days that somebody asks for may be in another month.
+    const asked = requests.filter((item) => item.status === "pending");
+    const [first, last] = [asked.map((item) => item.first_date).sort()[0], asked.map((item) => item.last_date).sort().at(-1)];
+    const affected = asked.length > 0 ? await fetchShifts(branchId, first, last, abort) : [];
+    return { ...branch, shifts, requests, affected, styles: styleAreas(branch.areas), roleOf: new Map(branch.roles.map((role) => [role.id, role])) };
   };
   const reload = (quiet = true) => { const { month } = state; return load(fetchMonth, (next) => { data = next; loaded = month; draw(); }, { quiet }); };
 
@@ -46,7 +51,7 @@ export function mount(main, { params, signal }) {
 
   function apply(next) {
     state.month = isIsoDate(`${next.mes}-01`) ? next.mes : monthOf(today());
-    state.tab = next.ver === "ausencias" ? "ausencias" : "calendario";
+    state.tab = ["ausencias", "pedidos"].includes(next.ver) ? next.ver : "calendario";
     rewrite("/disponibilidad", addressOf(state));
     const key = document.activeElement?.dataset?.focusKey;
     replace(picker, monthPicker(state.month, (month) => { rewrite("/disponibilidad", addressOf({ ...state, month }), { push: true }); apply({ mes: month }); }));
@@ -59,9 +64,11 @@ export function mount(main, { params, signal }) {
     const calendar = state.tab === "calendario";
     picker.hidden = !calendar;
     reasonPick.hidden = whenPick.hidden = calendar;
-    tools.hidden = data.employees.length === 0;
+    tools.hidden = data.employees.length === 0 || state.tab === "pedidos";
+    const pending = data.requests.filter((item) => item.status === "pending").length;
     const upcoming = data.employees.reduce((sum, person) => sum + rangesOf(data.locks.filter((lock) => lock.employee_id === person.id && lock.locked_date >= today())).length, 0);
-    replace(tabSlot, tabs("Disponibilidad", [{ id: "calendario", label: "Calendario", href: link("/disponibilidad", addressOf({ ...state, tab: "calendario" })) }, { id: "ausencias", label: "Ausencias", count: upcoming, href: link("/disponibilidad", addressOf({ ...state, tab: "ausencias" })) }], state.tab));
+    replace(tabSlot, tabs("Disponibilidad", [{ id: "calendario", label: "Calendario", href: link("/disponibilidad", addressOf({ ...state, tab: "calendario" })) }, { id: "ausencias", label: "Ausencias", count: upcoming, href: link("/disponibilidad", addressOf({ ...state, tab: "ausencias" })) },
+      { id: "pedidos", label: "Pedidos", count: pending, href: link("/disponibilidad", addressOf({ ...state, tab: "pedidos" })) }], state.tab));
     replace(areaPick, h("option", { value: "" }, "Todas las áreas"), data.areas.map((area) => h("option", { value: area.id, selected: area.id === state.area }, area.name)));
     drawBody();
   }
@@ -75,6 +82,10 @@ export function mount(main, { params, signal }) {
   function drawBody() {
     if (!data) return;
     areaPick.classList.toggle("is-set", Boolean(state.area));
+    if (state.tab === "pedidos") {
+      const byId = new Map([...data.employees, ...data.former].map((person) => [person.id, person]));
+      return replace(body, requestsView({ requests: data.requests, reload, toneOf: (id) => (byId.has(id) ? toneOf(byId.get(id)) : "tone-0"), shiftsOn: (request) => data.affected.filter((shift) => shift.employee_id === request.employee.id && shift.date >= request.first_date && shift.date <= request.last_date) }));
+    }
     if (data.employees.length === 0) return replace(body, emptyState({ title: "Todavía no hay nadie en el equipo", text: "Cuando sumes personas vas a poder cargar sus vacaciones, licencias y francos.", actions: [linkButton("Ir a Equipo", "#/equipo", "primary")] }));
     const people = shownPeople();
     if (people.length === 0) return replace(body, emptyState({ title: "Nadie coincide con los filtros", actions: [button("Quitar los filtros", { onClick: () => { search.value = state.query = ""; state.area = null; draw(); search.focus(); } })] }));

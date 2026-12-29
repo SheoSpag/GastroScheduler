@@ -3,8 +3,8 @@ import { del, listAll, patch, post } from "../api.js";
 import { addDays, diffDays, isIsoDate, shortDate, numericDate, today } from "../dates.js";
 import { confirmDialog, openDialog } from "../dialogs.js";
 import { h, replace } from "../dom.js";
-import { changesOf, choiceField, createForm, integerError, nameError, selectField, textField } from "../forms.js";
-import { decimalForInput, hours, list, parseDecimal, plural } from "../format.js";
+import { changesOf, checkField, choiceField, createForm, integerError, nameError, selectField, textField } from "../forms.js";
+import { currencySign, decimalForInput, hours, list, parseDecimal, plural } from "../format.js";
 import { weeklyHours } from "../hours.js";
 import { icon } from "../icons.js";
 import { isOwner, store } from "../store.js";
@@ -19,7 +19,7 @@ export function openEmployeeDialog({ data, branchId, reload, person }) {
 
   const name = textField({ name: "name", label: "Nombre y apellido", value: person?.name ?? "", maxlength: 120, "data-autofocus": true });
   const monthly = textField({ name: "monthly_hours", label: "Horas por mes", value: person?.monthly_hours ?? "", inputmode: "numeric", maxlength: 3, class: "short" });
-  const wage = textField({ name: "hourly_wage", label: "Valor hora en $", optional: true, value: decimalForInput(person?.hourly_wage), inputmode: "decimal", maxlength: 14, class: "short" });
+  const wage = textField({ name: "hourly_wage", label: `Valor hora en ${currencySign}`, optional: true, value: decimalForInput(person?.hourly_wage), inputmode: "decimal", maxlength: 14, class: "short" });
   const weekly = h("p", { class: "field-hint", "aria-live": "polite" });
   const drawWeekly = () => { weekly.textContent = /^\d{1,3}$/.test(monthly.value.trim()) ? `Son ${hours(weeklyHours(Number(monthly.value)))} por semana. Al generar, nunca se pasa de esa cantidad.` : "Las del contrato. Se reparten en partes iguales entre las semanas del año."; };
   monthly.input.addEventListener("input", drawWeekly);
@@ -32,7 +32,9 @@ export function openEmployeeDialog({ data, branchId, reload, person }) {
     options: rolesByArea.flatMap(({ area, roles: items }) => items.map((role) => ({ value: role.id, label: [role.name, h("span", { class: "muted" }, ` ${area.name}`)], extra: areaCode(data.styles.get(area.id)) }))),
   });
 
-  const fields = [name, monthly, wage, roles];
+  const minor = checkField({ name: "is_minor", label: "Es menor de 18 años", value: person?.is_minor ?? false, hint: "Trabaja solo entre las 6 y las 22, con más descanso. El planificador no le asigna turnos: se cargan a mano." });
+
+  const fields = [name, monthly, wage, roles, minor];
   let branch = null;
   const moveNotice = h("div");
   if (editing && isOwner() && store.branches.length > 1) {
@@ -48,13 +50,13 @@ export function openEmployeeDialog({ data, branchId, reload, person }) {
   const form = createForm({
     draftKey: editing ? `employee-${person.id}` : `employee-new-${branchId}`,
     onStale: reload, fields, submitLabel: editing ? "Guardar" : "Agregar al equipo", foot: "dialog-foot",
-    layout: [name.el, h("div", { class: "field-row field-row-wide" }, monthly.el, wage.el), weekly, roles.el, branch?.el, moveNotice],
+    layout: [name.el, h("div", { class: "field-row field-row-wide" }, monthly.el, wage.el), weekly, roles.el, minor.el, branch?.el, moveNotice],
     validate: (values) => ({
       name: nameError(values.name), monthly_hours: integerError(values.monthly_hours, 0, 744),
-      hourly_wage: values.hourly_wage.trim() && Number.isNaN(parseDecimal(values.hourly_wage)) ? "Escribí un monto, por ejemplo 3.500,50." : null,
+      hourly_wage: values.hourly_wage.trim() && Number.isNaN(parseDecimal(values.hourly_wage)) ? "Escribí un monto, por ejemplo 14,50." : null,
     }),
     async onSubmit(values) {
-      const body = { name: values.name.trim(), monthly_hours: Number(values.monthly_hours), hourly_wage: values.hourly_wage.trim() ? parseDecimal(values.hourly_wage) : null };
+      const body = { name: values.name.trim(), monthly_hours: Number(values.monthly_hours), hourly_wage: values.hourly_wage.trim() ? parseDecimal(values.hourly_wage) : null, is_minor: values.is_minor };
       const moving = branch && Number(values.branch_id) !== branchId;
       if (saved) {
         const changes = changesOf(saved, { ...body, branch_id: moving ? Number(values.branch_id) : branchId });
@@ -259,7 +261,7 @@ export function openAbsenceDialog({ people, person, branchId, reload, from, reas
 
 export async function removePerson(person) {
   const done = await confirmDialog({
-    title: `¿Eliminar a ${person.name}?`, points: ["Se borran todos sus turnos, los pasados y los futuros.", "Se borran sus días bloqueados.", "No se puede deshacer."],
+    title: `¿Eliminar a ${person.name}?`, points: ["Se borran todos sus turnos, los pasados y los futuros.", "Se borran sus días bloqueados, sus pedidos y su acceso.", "No se puede deshacer. Si dejó de trabajar, desactivala: así conservás el historial."],
     confirmLabel: "Eliminar", busyLabel: "Eliminando…", danger: true,
     action: () => del(`/employee/${person.id}`).catch((error) => { if (error.status !== 404) throw error; }),
   });

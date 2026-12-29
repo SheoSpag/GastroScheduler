@@ -2,14 +2,15 @@
 import { post } from "./api.js";
 import { confirmDialog, openDialog } from "./dialogs.js";
 import { h, replace } from "./dom.js";
+import { t } from "./i18n.js";
 import { icon } from "./icons.js";
 import { closeMenu, openMenu, openPopover } from "./menu.js";
 import { markSeen, onPulse, unseenCount, visibleAlerts } from "./pulse.js";
 import { link, navigate, parseHash } from "./router.js";
 import { openSearch } from "./search.js";
-import { currentBranch, isOwner, store } from "./store.js";
+import { currentBranch, isOwner, isReadOnly, store } from "./store.js";
 import { avatar, button, iconButton } from "./ui.js";
-import { weekLabel } from "./dates.js";
+import { diffDays, numericDate, today, weekLabel } from "./dates.js";
 
 export const brandMark = () => h("span", { class: "brand-mark", "aria-hidden": "true" }, h("i"), h("i"), h("i"));
 const roleName = () => (isOwner() ? "Dueño" : "Encargado");
@@ -52,7 +53,7 @@ export function buildShell(sections, { onLeave }) {
       h("div", { class: "side-foot" }, branchSlot, sideMe)),
     h("div", { class: "stage" },
       h("header", { class: "topbar" }, h("a", { class: "top-brand", href: "#/panel", "aria-label": "Ir al panel" }, brandMark(), topBranch), search, h("div", { class: "top-right" }, help, bell, me)),
-      main),
+      planNote(), main),
     h("nav", { class: "bottom-nav", "aria-label": "Secciones" }, h("ul", null, sections.filter((section) => section.main).map((section) => h("li", null, item(section, true))), h("li", null, more))));
 
   function drawRail(rail) {
@@ -71,7 +72,11 @@ export function buildShell(sections, { onLeave }) {
     count.textContent = unseen > 9 ? "9+" : unseen;
     bell.setAttribute("aria-label", unseen === 0 ? "Avisos" : unseen === 1 ? "Avisos: 1 nuevo" : `Avisos: ${unseen} nuevos`);
   }
-  onPulse(drawCount);
+  onPulse(() => {
+    drawCount();
+    // Whoever opened the bell before the alerts were there was told to wait: now they are.
+    if (document.querySelector(".popover .is-waiting") && store.pulse) { closeMenu(); openAlerts(bell); }
+  });
   drawCount();
 
   return {
@@ -92,6 +97,17 @@ export function buildShell(sections, { onLeave }) {
       drawCount();
     },
   };
+}
+
+/** The end of the subscription, or that it is close. */
+function planNote() {
+  const { subscription, paid_until: until } = store.me.settings;
+  const left = until ? diffDays(today(), until) : Infinity;
+  if (subscription === "none" || (left > 7 && subscription !== "past_due")) return null;
+  const mail = store.config.support_email;
+  const text = isReadOnly() ? `La suscripción terminó el ${numericDate(until)}. Podés ver y descargar todo, pero no cambiar nada.`
+    : subscription === "past_due" ? `Hay un pago pendiente.${until ? ` La cuenta funciona completa hasta el ${numericDate(until)}.` : ""}` : `${subscription === "trial" ? "La prueba" : "La suscripción"} termina el ${numericDate(until)}.`;
+  return h("div", { class: ["plan-note", isReadOnly() && "is-bad"], role: "status" }, icon("info", 18), h("p", null, text, mail && isOwner() && [" ", h("a", { href: `mailto:${mail}` }, "Escribinos"), "."]));
 }
 
 export function chooseBranch(id) {
@@ -127,8 +143,8 @@ const accountItems = (onLeave) => [
 
 export function askLogout(onLeave) {
   confirmDialog({
-    title: "¿Salir de todos los dispositivos?", message: "Salir cierra todas las sesiones de esta cuenta, también en otros teléfonos y computadoras.",
-    confirmLabel: "Salir", busyLabel: "Saliendo…", action: () => post("/auth/logout").catch((error) => { if (error.status !== 401) throw error; }),
+    title: t("¿Salir de todos los dispositivos?"), message: t("Salir cierra todas las sesiones de esta cuenta, también en otros teléfonos y computadoras."),
+    confirmLabel: t("Salir"), busyLabel: t("Saliendo…"), action: () => post("/auth/logout").catch((error) => { if (error.status !== 401) throw error; }),
   }).then((done) => { if (done) onLeave(); });
 }
 
@@ -136,18 +152,19 @@ const helpItems = () => [
   { label: "Cómo se arma una semana", icon: "wand", run: () => helpDialog("Cómo se arma una semana", [
     "Cargá los horarios de la sucursal, las áreas con su mínimo de gente y los puestos.",
     "Sumá a cada persona con sus puestos y las horas de su contrato, y marcá sus ausencias en Disponibilidad.",
-    "En Planificador elegí la semana, mirá la revisión y generala. Los turnos quedan guardados en el momento.",
-    "En Turnos corregí lo que haga falta. Las reglas se vuelven a revisar en cada cambio.",
-    "Imprimí la hoja o descargá la planilla para compartirla: la app no le manda avisos al equipo.",
+    "En Planificador elegí la semana, mirá la revisión y generala. Queda como borrador.",
+    "En Turnos corregí lo que haga falta y fijá lo que no querés que se mueva si generás de nuevo.",
+    "Publicá la semana: quien tiene acceso a la app recibe un aviso y ve sus turnos. Para el resto, copiá el mensaje para el grupo o imprimí la hoja.",
   ], true) },
   { label: "Teclado y atajos", icon: "info", run: () => helpDialog("Teclado y atajos", [
     "Ctrl + K abre la búsqueda desde cualquier pantalla.",
     "En la grilla de Turnos, las flechas pasan de celda en celda e Inicio y Fin van a los extremos.",
-    "Enter abre el turno o agrega uno en un día libre. Mayús + F10 abre sus acciones: editar, copiar, duplicar o borrar.",
+    "Enter abre el turno o agrega uno en un día libre. Mayús + F10 abre sus acciones: editar, fijar, copiar, duplicar o borrar.",
     "Con el mouse, arrastrá un turno a otro día u otra persona. Con Ctrl apretado, lo copia.",
     "En los gráficos, las flechas recorren los valores.",
   ]) },
   { label: "Reglas de los turnos", icon: "rules", href: link("/ajustes", { seccion: "reglas" }) },
+  store.config.support_email && { label: "Escribir a soporte", hint: store.config.support_email, icon: "help", href: `mailto:${store.config.support_email}` },
 ];
 
 function helpDialog(title, points, ordered = false) {
@@ -161,20 +178,20 @@ function openAlerts(anchor) {
   const weeks = store.pulse?.weeks ?? [];
   openPopover(anchor, { label: "Avisos", content: [
     h("div", { class: "pop-head" }, h("h2", null, "Avisos"), iconButton("Elegir qué avisos ver", "settings", () => { closeMenu(); navigate("/ajustes", { seccion: "avisos" }); })),
-    h("div", { class: "pop-body" }, !store.pulse ? h("p", { class: "pop-empty" }, currentBranch() ? "Todavía estamos revisando la semana." : "Los avisos aparecen cuando la sucursal tiene equipo y turnos.")
+    h("div", { class: "pop-body" }, !store.pulse ? h("p", { class: ["pop-empty", currentBranch() && "is-waiting"] }, currentBranch() ? "Todavía estamos revisando la semana." : "Los avisos aparecen cuando la sucursal tiene equipo y turnos.")
       : alerts.length === 0 ? h("p", { class: "pop-empty" }, "Nada pendiente en esta semana ni en la próxima.")
-      : weeks.map(({ week, alerts: own }, i) => {
+      : [alerts.some((alert) => alert.kind === "request") && [h("p", { class: "pop-group" }, "Pedidos del equipo"), h("ul", { class: "alert-list" }, alerts.filter((alert) => alert.kind === "request").map(alertRow))], weeks.map(({ week, alerts: own }, i) => {
         const shown = own.filter((alert) => alerts.includes(alert));
         return shown.length > 0 && [h("p", { class: "pop-group" }, `${i === 0 ? "Esta semana" : "La próxima"}, ${weekLabel(week)}`), h("ul", { class: "alert-list" }, shown.map(alertRow))];
-      })),
+      })]),
   ] });
   markSeen();
 }
 
 const searchable = (sections) => [
   ...sections.map((section) => ({ ...section, href: link(section.path) })),
-  ...[["Horarios de la sucursal", "horarios", "clock", "abre cierra feriado"], ["Sucursales", "sucursales", "store", "locales"], ["Encargados y permisos", "permisos", "key", "usuarios accesos"], ["Reglas de los turnos", "reglas", "rules", "descanso limite"], ["Mi cuenta", "cuenta", "user", "contraseña salir tema"]]
-    .filter(([, id]) => isOwner() || !["sucursales", "permisos"].includes(id)).map(([title, seccion, name, words]) => ({ title, words, icon: name, href: link("/ajustes", { seccion }) })),
+  ...[["Horarios de la sucursal", "horarios", "clock", "abre cierra feriado"], ["Sucursales", "sucursales", "store", "locales"], ["Encargados y permisos", "permisos", "key", "usuarios accesos"], ["Reglas de los turnos", "reglas", "rules", "descanso limite pausas"], ["Mensajes al equipo", "mensajes", "team", "avisos comunicar"], ["Registro de actividad", "actividad", "history", "auditoria quien cambio"], ["Empresa", "empresa", "store", "moneda zona horaria suscripcion exportar"], ["Mi cuenta", "cuenta", "user", "contraseña salir tema"]]
+    .filter(([, id]) => isOwner() || !["sucursales", "permisos", "actividad", "empresa"].includes(id)).map(([title, seccion, name, words]) => ({ title, words, icon: name, href: link("/ajustes", { seccion }) })),
 ];
 
 /** On a phone: every section, the branch and the account. */

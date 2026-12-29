@@ -3,6 +3,7 @@ import { stageOf } from "../data.js";
 import { shortDate } from "../dates.js";
 import { h } from "../dom.js";
 import { hours, moneyWhole, sentence } from "../format.js";
+import { paidHours } from "../hours.js";
 import { dataTable } from "../table.js";
 import { areaCode, avatar, iconButton, status } from "../ui.js";
 import { openShiftDialog } from "./shift-dialog.js";
@@ -14,7 +15,7 @@ export function renderList(context, state) {
   const shown = new Set(model.people.map((person) => person.id));
   const person = (item) => model.employees.get(item.shift.employee_id);
   const length = (item) => (item.end - item.start) / 60;
-  const cost = (item) => (typeof person(item).hourly_wage === "number" ? length(item) * person(item).hourly_wage : null);
+  const cost = (item) => (typeof person(item).hourly_wage === "number" ? paidHours(item.end - item.start) * person(item).hourly_wage : null);
   const columns = [
     { key: "who", label: "Persona", header: true, sort: (item) => person(item).name, cell: (item) => h("span", { class: "person" }, avatar(person(item).name, model.toneOf(person(item)), "s"), h("button", { type: "button", class: "row-link", data: { focusKey: `c-${person(item).id}-${item.day}` }, "aria-label": `Editar el turno de ${person(item).name}, ${shortDate(item.shift.date)}`, on: { click: () => openShiftDialog(context, { shift: item.shift }) } }, person(item).name)) },
     { key: "when", label: "Día", sort: (item) => item.start, cell: (item) => h("span", { class: "nowrap" }, sentence(shortDate(item.shift.date))) },

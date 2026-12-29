@@ -1,5 +1,6 @@
 // The bell: alerts of this week and the next one, worked out again after every change made in this tab.
-import { alertsOf, mutedKinds } from "./alerts.js";
+import { get } from "./api.js";
+import { alertsOf, mutedKinds, requestAlerts, unpublishedAlert } from "./alerts.js";
 import { buildModel, fetchWeeks } from "./data.js";
 import { addDays, mondayOf, today } from "./dates.js";
 import { currentBranch, store } from "./store.js";
@@ -35,12 +36,20 @@ export async function refreshPulse() {
   const { branchId, me } = store;
   const monday = mondayOf(today());
   try {
-    const data = await fetchWeeks(branchId, monday, 2, controller.signal);
+    const { signal } = controller;
+    const mondays = [monday, addDays(monday, 7)];
+    const [data, requests, ...versions] = await Promise.all([
+      fetchWeeks(branchId, monday, 2, signal), get(`/branch/${branchId}/requests?status=pending`, { signal }), ...mondays.map((week) => get(`/branch/${branchId}/schedule/${week}/versions`, { signal })),
+    ]);
     if (store.me !== me || store.branchId !== branchId) return;
     // A branch that is still being set up has its own guide: it does not need alerts too.
     const ready = data.areas.length > 0 && data.employees.length > 0;
-    const weeks = [monday, addDays(monday, 7)].map((week) => ({ week, alerts: ready ? alertsOf(buildModel(week, data)) : [] }));
-    store.pulse = { branchId, data, weeks, alerts: weeks.flatMap((item) => item.alerts) };
+    const weeks = mondays.map((week, i) => {
+      const model = buildModel(week, data);
+      return { week, alerts: ready ? [...(!model.isEmpty && versions[i].length === 0 ? [unpublishedAlert(week)] : []), ...alertsOf(model)] : [] };
+    });
+    const asked = requestAlerts(requests);
+    store.pulse = { branchId, data, weeks, asked, alerts: [...asked, ...weeks.flatMap((item) => item.alerts)] };
     onChange();
   } catch (error) {
     if (error.name !== "ApiError" && error.name !== "AbortError") throw error; // The bell keeps what it had.

@@ -1,11 +1,14 @@
 // Files made in the browser with what is on screen. Excel in Spanish expects ";" and the byte order mark.
 import { h } from "./dom.js";
 
-/** Text that starts like a formula is written as text, so that a spreadsheet never runs it. */
-const safe = (value) => (typeof value === "string" && /^[=+\-@\t\r]/.test(value) ? `'${value}` : value);
+/**
+ * Text that a spreadsheet could take for a formula is written as text. It also looks after every separator: a
+ * program that splits by another one, or ignores the quotes, would start a cell there.
+ */
+const safe = (value) => (typeof value === "string" ? value.replace(/(^|[;,\t\r\n])(\s*)(?=[=+\-@＝＋－＠])/g, "$1$2'") : value);
 const field = (value) => {
   const text = typeof value === "number" ? String(Math.round(value * 100) / 100).replace(".", ",") : String(safe(value) ?? "");
-  return /[";\r\n]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
+  return /[";,\t\r\n]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
 };
 
 export const toCsv = (rows) => `\uFEFF${rows.map((row) => row.map(field).join(";")).join("\r\n")}\r\n`;

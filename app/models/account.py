@@ -44,6 +44,10 @@ class Account(Base):
         return None if self.role == EMPLOYEE else self.company
 
     @property
+    def time_zone(self) -> str:
+        return self.company.time_zone
+
+    @property
     def employee_name(self):
         return self.employee.name if self.employee else None
 

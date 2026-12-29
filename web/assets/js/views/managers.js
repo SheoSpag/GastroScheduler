@@ -125,13 +125,14 @@ export function managersSection(content, { signal, actions }) {
 
 /** What the server allows to each kind of account. */
 const PERMISSIONS = [
-  ["Turnos, equipo, ausencias, áreas y horarios de su sucursal", true], ["Generar la semana", true], ["Ver costos y análisis de su sucursal", true],
-  ["Ver y manejar todas las sucursales", false], ["Crear y eliminar sucursales", false], ["Dar y quitar accesos", false], ["Cambiar el nombre de la empresa", false],
+  ["Turnos, equipo, ausencias, áreas y horarios de su sucursal", true], ["Generar y publicar la semana", true], ["Responder pedidos y escribirle al equipo", true], ["Dar acceso a la app a su equipo", true], ["Ver costos y análisis de su sucursal", true],
+  ["Ver y manejar todas las sucursales", false], ["Crear y eliminar sucursales", false], ["Crear y quitar encargados", false], ["Cambiar las reglas y los datos de la empresa", false], ["Descargar todos los datos y ver la actividad", false],
 ];
 
 function permissions() {
   const mark = (allowed) => h("td", null, h("span", { class: allowed ? "yes" : "no" }, icon(allowed ? "check" : "close", 18), h("span", { class: "sr-only" }, allowed ? "Sí" : "No")));
   return h("section", { class: "panel" }, h("h2", null, "Qué puede hacer cada uno"), h("table", { class: "mini-table perm-table" },
     h("thead", null, h("tr", null, h("th", { scope: "col" }, "Permiso"), h("th", { scope: "col" }, "Dueño"), h("th", { scope: "col" }, "Encargado"))),
-    h("tbody", null, PERMISSIONS.map(([text, manager]) => h("tr", null, h("th", { scope: "row" }, text), mark(true), mark(manager))))));
+    h("tbody", null, PERMISSIONS.map(([text, manager]) => h("tr", null, h("th", { scope: "row" }, text), mark(true), mark(manager))))),
+    h("p", { class: "muted" }, "El equipo tiene su propio acceso, desde la ficha de cada persona: ve solo sus turnos publicados, sus ausencias y sus pedidos."));
 }

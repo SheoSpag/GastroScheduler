@@ -77,8 +77,9 @@ def generate_weekly_schedule(db: Session, account: Account, branch_id: int, week
     record(db, account, "schedule.generated", branch_id, week_start=week_start.isoformat(), shifts=len(shifts), replaced=len(old_shift_ids))
     db.commit()
 
+    # With the pinned ones, which are also hours of their contract.
     assigned = defaultdict(float)
-    for shift in shifts:
+    for shift in db.query(Shift).filter(Shift.employee_id.in_([employee.id for employee in employees]), Shift.date >= week_start, Shift.date < week_start + timedelta(days=7)):
         assigned[shift.employee_id] += (shift.end_date_time - shift.start_date_time).total_seconds() / 3600
 
     return {

@@ -5,12 +5,14 @@ import { buildModel, fetchWeeks, stageOf } from "../data.js";
 import { DAYS_SHORT, addDays, dayNumber, mondayOf, monthShort, numericDate, shortDate, today, weekLabel, weekLabelLong } from "../dates.js";
 import { h, replace } from "../dom.js";
 import { hours, money, moneyWhole, num, plural, sentence } from "../format.js";
-import { weeklyHours } from "../hours.js";
+import { paidHours, weeklyHours } from "../hours.js";
 import { icon } from "../icons.js";
+import { openMenu } from "../menu.js";
 import { setLeaveGuard, link, navigate } from "../router.js";
 import { currentBranch, store } from "../store.js";
-import { areaCode, avatar, button, cardHead, createLoader, emptyState, iconButton, linkButton, pageHead, status, tabs } from "../ui.js";
+import { areaCode, avatar, button, cardHead, createLoader, emptyState, iconButton, linkButton, notice, pageHead, status, tabs } from "../ui.js";
 import { roleTags, withoutBranch } from "./common.js";
+import { ACCESS, downloadPerson, openAccessDialog, setActive } from "./access.js";
 import { openShiftDialog } from "./shift-dialog.js";
 import { todayOf } from "./team.js";
 import { locksPanel, openAbsenceDialog, openEmployeeDialog, removePerson } from "./team-dialogs.js";
@@ -34,7 +36,7 @@ export function mount(main, { params, signal }) {
   const reload = (quiet = true) => load((abort) => fetchWeeks(branchId, first(), WEEKS, abort), (next) => { data = next; draw(); }, { quiet });
 
   function draw() {
-    const person = data.employees.find((item) => item.id === id);
+    const person = [...data.employees, ...data.former].find((item) => item.id === id);
     setLeaveGuard(null);
     if (!person) return replace(main, pageHead("Ficha", { back }), emptyState({ title: "Esa persona no está en esta sucursal", text: "Puede que la hayan eliminado o que ahora trabaje en otra.", actions: [linkButton("Ver el equipo", "#/equipo", "primary")] }));
     document.title = `${person.name} | GastroScheduler`;
@@ -51,15 +53,27 @@ export function mount(main, { params, signal }) {
       h("a", { class: "crumb", href: back.href }, icon("left", 16), "Equipo"),
       h("header", { class: "profile-head" }, avatar(person.name, (styles.get(roles.get(Math.min(...person.role_ids))?.area_id) ?? NO_AREA).tone, "l"),
         h("div", null, h("h1", { tabIndex: -1 }, person.name), person.role_ids.length > 0 ? roleTags(person, roles, styles, NO_AREA) : h("p", { class: "text-warn" }, "Sin puesto: no recibe turnos"), h("div", null, status(state.kind, state.text, state.icon))),
-        h("div", { class: "actions" }, button("Cargar ausencia", { iconName: "vacation", onClick: () => openAbsenceDialog({ people: data.employees, person, branchId, reload }) }), button("Editar", { iconName: "edit", "data-focus-key": "edit", onClick: edit }),
-          iconButton(`Eliminar a ${person.name}`, "trash", async () => { if (await removePerson(person)) navigate("/equipo"); }))),
+        h("div", { class: "actions" }, person.is_active && button("Cargar ausencia", { iconName: "vacation", onClick: () => openAbsenceDialog({ people: data.employees, person, branchId, reload }) }), button("Editar", { iconName: "edit", "data-focus-key": "edit", onClick: edit }),
+          more(person))),
+      !person.is_active && h("div", { class: "page-note" }, notice("info", h("div", { class: "stack" }, h("p", null, "No recibe turnos ni puede entrar a la app. Sus datos y su historial se conservan."), h("div", null, button("Reactivar", { onClick: async () => { if (await setActive(person, true)) reload(); } }))), { title: "Persona inactiva" })),
       tabs("Ficha", [["resumen", "Resumen"], ["turnos", "Turnos", upcoming], ["ausencias", "Ausencias", locksAhead]].map(([key, label, count]) => ({ id: key, label, count, href: link("/equipo/persona", { id, ver: key === "resumen" ? null : key }) })), tab),
       ({ turnos: shiftsTab, ausencias: locksTab }[tab] ?? summaryTab)({ person, models, own, edit }));
   }
 
+  function more(person) {
+    const anchor = iconButton(`Más acciones de ${person.name}`, "more", () => openMenu(anchor, [
+      person.is_active && { label: person.access === "none" ? "Dar acceso a la app" : "Acceso a la app", icon: "key", run: () => openAccessDialog(person, { reload }) },
+      { label: "Descargar sus datos", hint: "Todo lo que se guarda sobre esta persona", icon: "download", run: () => downloadPerson(person) },
+      "-",
+      person.is_active && { label: "Desactivar", hint: "Conserva su historial", icon: "close", run: async () => { if (await setActive(person, false)) reload(); } },
+      { label: "Eliminar", icon: "trash", danger: true, run: async () => { if (await removePerson(person)) navigate("/equipo"); } },
+    ], { label: `Acciones de ${person.name}` }), { "data-focus-key": "more", "aria-haspopup": "menu", "aria-expanded": "false" });
+    return anchor;
+  }
+
   function summaryTab({ person, models, own, edit }) {
     const contract = weeklyHours(person.monthly_hours);
-    const total = (model) => own(model).reduce((sum, item) => sum + (item.end - item.start) / 60, 0);
+    const total = (model) => own(model).reduce((sum, item) => sum + paidHours(item.end - item.start), 0);
     const current = models[BACK];
     const worked = total(current);
     const priced = typeof person.hourly_wage === "number";
@@ -81,8 +95,17 @@ export function mount(main, { params, signal }) {
             h("div", null, h("dt", null, "Sucursal"), h("dd", null, currentBranch()?.address)),
             h("div", null, h("dt", null, "Horas de contrato"), h("dd", null, `${person.monthly_hours} por mes, ${hours(contract)} por semana`)),
             h("div", null, h("dt", null, "Valor hora"), h("dd", null, priced ? money(person.hourly_wage) : "Sin cargar")),
-            h("div", null, h("dt", null, "Costo de esta semana"), h("dd", null, priced ? moneyWhole(worked * person.hourly_wage) : "Hace falta el valor hora")))),
+            h("div", null, h("dt", null, "Costo de esta semana"), h("dd", null, priced ? moneyWhole(worked * person.hourly_wage) : "Hace falta el valor hora")),
+            person.is_minor && h("div", null, h("dt", null, "Edad"), h("dd", null, "Menor de 18")))),
+        accessCard(person),
         nextAbsence()));
+  }
+
+  function accessCard(person) {
+    if (!person.is_active) return null;
+    const { text, kind } = ACCESS[person.access];
+    return h("section", { class: "card" }, cardHead("Acceso a la app", button(person.access === "none" ? "Dar acceso" : "Cambiar", { kind: "quiet", "aria-label": "Cambiar el acceso a la app", "data-focus-key": "access", onClick: () => openAccessDialog(person, { reload }) })),
+      h("div", null, status(kind, text)), h("p", { class: "muted" }, person.login ? `Entra con ${person.login}.` : "Con su acceso ve sus turnos en el teléfono, pide días y recibe los avisos."));
   }
 
   function nextAbsence() {
@@ -102,7 +125,7 @@ export function mount(main, { params, signal }) {
     };
     return h("div", { class: "stack-l" },
       rows.map(({ model, items }) => h("section", { class: "card" },
-        cardHead(`Semana del ${weekLabelLong(model.monday)}`, person.role_ids.length > 0 && button("Agregar turno", { iconName: "plus", kind: "quiet", "aria-label": `Agregar turno en la semana del ${weekLabelLong(model.monday)}`, onClick: () => openShiftDialog(context(model), { employeeId: id, day: [0, 1, 2, 3, 4, 5, 6].find((day) => dateOf(model, day) >= today() && !model.byCell.has(`${id}/${day}`) && !model.locks.has(`${id}/${dateOf(model, day)}`) && !model.isClosed(day)) ?? 0 }) })),
+        cardHead(`Semana del ${weekLabelLong(model.monday)}`, person.is_active && person.role_ids.length > 0 && button("Agregar turno", { iconName: "plus", kind: "quiet", "aria-label": `Agregar turno en la semana del ${weekLabelLong(model.monday)}`, onClick: () => openShiftDialog(context(model), { employeeId: id, day: [0, 1, 2, 3, 4, 5, 6].find((day) => dateOf(model, day) >= today() && !model.byCell.has(`${id}/${day}`) && !model.locks.has(`${id}/${dateOf(model, day)}`) && !model.isClosed(day)) ?? 0 }) })),
         items.length > 0 ? h("ul", { class: "plain-list" }, items.map(line(model))) : h("p", { class: "muted" }, "Sin turnos."))),
       past.length > 0 && h("details", { class: "fold" }, h("summary", null, `Turnos de las últimas semanas (${plural(past.reduce((sum, { items }) => sum + items.length, 0), "turno", "turnos")})`), h("ul", { class: "plain-list" }, past.flatMap(({ model, items }) => [...items].reverse().map(line(model))))));
   }

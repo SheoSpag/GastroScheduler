@@ -1,9 +1,9 @@
 // What the screens read from the API, and the week worked out from it. Every figure of the app comes from here.
 import { get, listAll } from "./api.js";
 import { NO_AREA, styleAreas } from "./area-style.js";
-import { DAY_MINUTES, addDays, clock, diffDays, mondayOf, today } from "./dates.js";
-import { byName, fold } from "./format.js";
-import { MIN_REST_MINUTES, analyseWeek, merge, openIntervals, weeklyHours } from "./hours.js";
+import { DAY_MINUTES, addDays, clock, diffDays, mondayOf, now, today } from "./dates.js";
+import { byName, fold, num } from "./format.js";
+import { analyseWeek, merge, openIntervals, paidHours, rulesFor, weeklyHours } from "./hours.js";
 import { lockText } from "./views/week-parts.js";
 
 /** The API gives up to 62 days of shifts at a time. */
@@ -14,7 +14,9 @@ export async function fetchBranch(branchId, signal) {
   const [areas, roles, employees, locks, settings] = await Promise.all([
     ...["areas", "roles", "employees", "locks"].map((name) => listAll(`${base}/${name}`, { signal })), get(`${base}/settings/`, { signal }),
   ]);
-  return { areas, roles, employees: employees.sort(byName), locks, settings: settings ?? [] };
+  employees.sort(byName);
+  // `former` are not active: they only appear in the weeks they worked and in the list of the team.
+  return { areas, roles, employees: employees.filter((person) => person.is_active), former: employees.filter((person) => !person.is_active), locks, settings: settings ?? [] };
 }
 
 export async function fetchShifts(branchId, from, to, signal) {
@@ -48,13 +50,13 @@ export function buildModel(monday, data, { areaId = null, roleId = null, query =
   const analysis = analyseWeek(monday, { ...data, shifts });
   const styles = styleAreas(data.areas);
   const roles = new Map(data.roles.map((role) => [role.id, role]));
-  const employees = new Map(data.employees.map((person) => [person.id, person]));
+  const employees = new Map([...data.employees, ...data.former].map((person) => [person.id, person]));
   const locks = new Map(data.locks.filter((lock) => lock.locked_date >= monday && lock.locked_date <= sunday).map((lock) => [`${lock.employee_id}/${lock.locked_date}`, lock]));
 
-  // Somebody who moved to another branch keeps their old shifts here.
-  const people = [...data.employees];
+  // Somebody who moved to another branch keeps their old shifts here. Who is not active only appears if they have one.
+  const people = [...data.employees, ...data.former.filter((person) => analysis.placed.some((item) => item.shift.employee_id === person.id))];
   for (const { shift } of analysis.around) if (!employees.has(shift.employee_id)) {
-    const gone = { id: shift.employee_id, name: "Ya no está en la sucursal", role_ids: [], monthly_hours: 0, gone: true };
+    const gone = { id: shift.employee_id, name: "Ya no está en la sucursal", role_ids: [], monthly_hours: 0, is_active: false, gone: true };
     employees.set(gone.id, gone);
     if (analysis.placed.some((item) => item.shift.employee_id === gone.id)) people.push(gone);
   }
@@ -62,7 +64,7 @@ export function buildModel(monday, data, { areaId = null, roleId = null, query =
   const assigned = new Map();
   const byCell = new Map();
   for (const item of analysis.placed) {
-    assigned.set(item.shift.employee_id, (assigned.get(item.shift.employee_id) ?? 0) + hoursOf(item));
+    assigned.set(item.shift.employee_id, (assigned.get(item.shift.employee_id) ?? 0) + paidHours(item.end - item.start));
     const key = `${item.shift.employee_id}/${item.day}`;
     byCell.set(key, [...(byCell.get(key) ?? []), item]);
   }
@@ -108,12 +110,14 @@ function problemsOf(model) {
     if (lock) add(item, `tiene el día bloqueado: ${lockText(lock.lock_reason).toLowerCase()}`);
     if (model.isClosed(item.day)) add(item, "la sucursal está cerrada ese día");
     else if (item.areaId && !openings.get(item.areaId)?.some(([start, end]) => start <= item.start && end >= item.end)) add(item, "queda fuera del horario del área");
-    if (!person.gone && !person.role_ids.includes(item.shift.role_id)) add(item, `ya no tiene el puesto ${model.roleName(item.shift.role_id)}`);
+    if (!person.gone && !person.is_active) add(item, "la persona ya no está activa");
+    else if (!person.gone && !person.role_ids.includes(item.shift.role_id)) add(item, `ya no tiene el puesto ${model.roleName(item.shift.role_id)}`);
   }
   const byPerson = new Map();
   for (const item of [...model.around].sort((a, b) => a.start - b.start)) {
     const previous = byPerson.get(item.shift.employee_id);
-    if (previous && item.start - previous.end < MIN_REST_MINUTES && item.day >= 0 && item.day < 7) add(item, `no llega a descansar 11 horas desde el turno anterior, que termina a las ${clock(previous.end)}`);
+    const rest = rulesFor(model.employees.get(item.shift.employee_id)).min_rest_minutes;
+    if (previous && item.start - previous.end < rest && item.day >= 0 && item.day < 7) add(item, `no llega a descansar ${num(rest / 60)} horas desde el turno anterior, que termina a las ${clock(previous.end)}`);
     byPerson.set(item.shift.employee_id, item);
   }
   return problems;
@@ -128,10 +132,10 @@ export function metricsOf(model) {
   const wage = (item) => model.employees.get(item.shift.employee_id)?.hourly_wage;
   const priced = items.filter((item) => typeof wage(item) === "number");
   const hours = items.reduce((sum, item) => sum + hoursOf(item), 0);
-  const pricedHours = priced.reduce((sum, item) => sum + hoursOf(item), 0);
-  const cost = priced.reduce((sum, item) => sum + hoursOf(item) * wage(item), 0);
+  const pricedHours = priced.reduce((sum, item) => sum + paidHours(item.end - item.start), 0);
+  const cost = priced.reduce((sum, item) => sum + paidHours(item.end - item.start) * wage(item), 0);
   const people = new Set(items.map((item) => item.shift.employee_id));
-  const contracted = model.people.reduce((sum, person) => sum + weeklyHours(person.monthly_hours), 0);
+  const contracted = model.people.filter((person) => person.is_active).reduce((sum, person) => sum + weeklyHours(person.monthly_hours), 0);
   const gone = items.filter((item) => model.employees.get(item.shift.employee_id).gone);
   return {
     hours, cost, required, missing, people: people.size, shifts: items.length,
@@ -142,7 +146,7 @@ export function metricsOf(model) {
     costPerHour: pricedHours > 0 ? cost / pricedHours : null,
     average: people.size > 0 ? hours / people.size : null,
     contracted,
-    use: contracted > 0 ? (hours - gone.reduce((sum, item) => sum + hoursOf(item), 0)) / contracted : null,
+    use: contracted > 0 ? items.filter((item) => !gone.includes(item)).reduce((sum, item) => sum + paidHours(item.end - item.start), 0) / contracted : null,
     over: model.people.reduce((sum, person) => sum + overContract(model, person), 0),
   };
 }
@@ -152,8 +156,8 @@ export const overContract = (model, person) => (person.gone ? 0 : Math.max(0, (m
 /** Where a shift is in time: {id, text, kind, icon}. */
 export function stageOf(model, item) {
   if (model.problems.has(item.shift.id)) return { id: "problem", text: "Con conflicto", kind: "bad", icon: "alert" };
-  const now = new Date();
-  const minutes = diffDays(model.monday, today()) * DAY_MINUTES + now.getHours() * 60 + now.getMinutes();
+  const moment = now();
+  const minutes = diffDays(model.monday, moment.date) * DAY_MINUTES + moment.minutes;
   if (item.end <= minutes) return { id: "done", text: "Terminado", kind: "plain", icon: "check" };
   if (item.start <= minutes) return { id: "now", text: "En curso", kind: "good", icon: "clock" };
   return { id: "next", text: "Programado", kind: "info", icon: "calendar" };

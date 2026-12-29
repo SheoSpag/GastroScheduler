@@ -1,4 +1,5 @@
 // Every message the API can send, in Spanish. Exact strings first, then patterns, then a fallback by status.
+import { language, t, translated } from "./i18n.js";
 import { minutesOfRetry } from "./retry.js";
 
 export const EXACT = {
@@ -21,6 +22,12 @@ export const EXACT = {
   "There is no owner with that email": "No hay ningún dueño con ese correo.",
   "The passwords are not the same": "Las contraseñas no coinciden.",
   "Invalid token": "El enlace no sirve o ya venció.",
+  "The password is too easy to guess": "Es demasiado fácil de adivinar. Probá con una frase corta.",
+  "That is already the email of the account": "Ese ya es el correo de la cuenta.",
+  "There is no mail provider to verify the new address": "El servidor no tiene correo configurado, así que no puede verificar la dirección nueva.",
+  "This company is suspended. Contact support": "La cuenta de la empresa está suspendida. Escribinos para reactivarla.",
+  "The subscription has ended: nothing can be changed until it is renewed": "La suscripción terminó: podés ver y descargar todo, pero no cambiar nada hasta renovarla.",
+  "It must be a time zone such as Europe/Berlin": "Elegí una zona horaria de la lista.",
 
   "Someone else has just changed this. Reload and try again": "Otra persona acaba de cambiar esto. Actualizá la página y probá de nuevo.",
   "The service is not available right now. Try again in a minute": "El servicio no está disponible en este momento. Probá de nuevo en un minuto.",
@@ -37,6 +44,9 @@ export const EXACT = {
   "Lock not found": "Ese bloqueo ya no existe.",
   "Role not found": "Ese puesto ya no existe.",
   "Shift not found": "Ese turno ya no existe.",
+  "Request not found": "Ese pedido ya no existe.",
+  "Version not found": "Esa versión ya no existe.",
+  "Announcement not found": "Ese aviso ya no existe.",
   "Not Found": "No encontramos lo que pediste.",
   "Method Not Allowed": "El servidor no acepta esta acción.",
 
@@ -49,6 +59,17 @@ export const EXACT = {
   "The employee still has upcoming shifts with that role": "Todavía tiene turnos desde hoy en adelante con ese puesto. Cambialos o borralos en la semana y después sacale el puesto.",
   "The employee still has upcoming shifts in the current branch": "Todavía tiene turnos desde hoy en adelante en esta sucursal. Borralos en la semana antes de cambiarle la sucursal.",
   "There is already a block for that employee on that date": "Ese día ya estaba bloqueado.",
+  "The employee is not active": "Esa persona no está activa. Reactivala en su ficha.",
+  "The employee still has published shifts. Remove them and publish the week first": "Todavía tiene turnos publicados de hoy en adelante. Sacalos de la semana, publicá el cambio y probá de nuevo.",
+  "The employee still has upcoming shifts": "Todavía tiene turnos desde hoy en adelante. Pasáselos a otra persona o borralos antes de desactivarla.",
+  "A peak must end at another time than it starts": "Una franja tiene que terminar a otra hora de la que empieza.",
+  "Peaks start and end at the hour or half past": "Las franjas empiezan y terminan en punto o y media.",
+
+  // Requests of the team
+  "The request was already answered": "Ese pedido ya tiene respuesta. Actualizá la pantalla.",
+  "There is already a request for some of those days": "Ya hay un pedido para alguno de esos días.",
+  "There are too many requests without an answer": "Hay demasiados pedidos sin responder. Esperá la respuesta de alguno.",
+  "The request must be for days that have not passed": "Los días del pedido no pueden haber pasado.",
 
   // Shifts
   "The employee already has a shift for that day": "Ya tiene un turno ese día. Editá ese turno en lugar de crear otro.",
@@ -59,6 +80,23 @@ export const EXACT = {
   "The shift is outside the working hours of the area": "El turno queda fuera del horario del área ese día.",
   "The end of the range must not be before its start": "La fecha final no puede ser anterior a la inicial.",
   "A value is out of range": "Hay un valor fuera de lo permitido.",
+
+  "Someone else has just changed this shift. Reload and try again": "Otra persona acaba de cambiar este turno. Lo actualizamos: miralo y probá de nuevo.",
+  "Someone under 18 can only work between 6:00 and 22:00": "Una persona menor de 18 solo puede trabajar entre las 6 y las 22.",
+  "The shortest shift cannot be longer than the longest one": "El turno más corto no puede durar más que el más largo.",
+
+  // Publishing
+  "The employee works more than their contract": "Pasa las horas de su contrato",
+  "The employee exceeds the weekly limit of hours": "Pasa el límite de horas por semana",
+  "The employee works too many days in the week": "Trabaja demasiados días en la semana",
+  "The clocks change that night: the shift or the rest is one hour longer or shorter": "Esa noche cambia la hora: el turno o el descanso dura una hora más o una menos",
+  "There is less staff than the minimum": "Hay menos gente que el mínimo",
+  "Some shifts change with less notice than you set": "Hay turnos que cambian con menos aviso que el que definiste",
+  "The week changed after you reviewed it. Review it again": "La semana cambió después de que la revisaste. Mirala de nuevo antes de publicar.",
+  "There is nothing new to publish": "No hay nada nuevo para publicar.",
+  "Some shifts break a rule. Fix them or confirm that you want to publish them": "Hay turnos que no cumplen una regla. Corregilos o confirmá que los querés publicar igual.",
+  "The week has never been published": "Esa semana todavía no se publicó nunca.",
+  "The schedule of this branch is being generated or published. Try again in a moment": "Se está generando o publicando una semana de esta sucursal. Probá de nuevo en un momento.",
 
   // Generator
   "The branch already has shifts for that week. Send replace_existing=true to replace them": "Esa semana ya tiene turnos cargados.",
@@ -71,12 +109,13 @@ export const EXACT = {
 };
 
 export const PATTERNS = [
-  [/^The employee must rest (\d+) hours between shifts$/, (m) => `Tiene que descansar ${m[1]} horas entre un turno y otro.`],
-  [/^A shift cannot be longer than (\d+) hours$/, (m) => `Un turno no puede durar más de ${m[1]} horas.`],
+  [/^The employee must rest ([\d.]+) hours between shifts$/, (m) => `Tiene que descansar ${limit(m[1])} horas entre un turno y otro.`],
+  [/^A shift cannot be longer than ([\d.]+) hours$/, (m) => `Un turno no puede durar más de ${limit(m[1])} horas.`],
   [/^Area '([\s\S]*)' has a minimum staff greater than its maximum$/, (m) => `En ${m[1]} el mínimo de personas supera al máximo. Corregilo en Áreas y puestos.`],
   [/^Area '([\s\S]*)' never opens: its hours and the branch's hours do not overlap$/, (m) => `${m[1]} no abre nunca: su horario no coincide con el de la sucursal. Revisá los dos.`],
   [/^Area '([\s\S]*)' never opens: the branch is closed every day$/, (m) => `${m[1]} no abre nunca: la sucursal figura cerrada todos los días. Cargá el horario en Sucursal.`],
   [/^Area '([\s\S]*)' opens on Sunday until too late on Monday/, (m) => `${m[1]} sigue abierta desde el domingo hasta muy entrado el lunes, y los turnos tienen que empezar antes de la medianoche del domingo. Hacé que cierre antes de las 8 del lunes.`],
+  [/^There cannot be more than (\d+)/, (m) => `Se llegó al máximo de ${m[1]}. Si necesitás más, escribinos.`],
   [/^The range cannot be longer than (\d+) days$/, (m) => `Se pueden pedir hasta ${m[1]} días por vez.`],
   [/^(?:Internal|Interal) (?:server )?error/, () => "El servidor tuvo un problema y no completó la acción. Probá de nuevo en un momento."],
 ];
@@ -85,7 +124,7 @@ const FIELD_NAMES = {
   name: "Nombre", company_name: "Nombre de la empresa", address: "Dirección", email: "Correo", password: "Contraseña", new_password: "Contraseña nueva",
   current_password: "Contraseña actual", hourly_wage: "Valor hora", monthly_hours: "Horas por mes", minimum_staff: "Mínimo", maximum_staff: "Máximo",
   opening: "Apertura", closing: "Cierre", opening_time: "Apertura", closing_time: "Cierre", start_date_time: "Entrada", end_date_time: "Salida", date: "Fecha",
-  locked_date: "Fecha", lock_reason: "Motivo", note: "Nota", role_id: "Puesto", employee_id: "Persona", branch_id: "Sucursal", area_id: "Área", week_start: "Semana", token: "Enlace",
+  locked_date: "Fecha", lock_reason: "Motivo", note: "Nota", role_id: "Puesto", employee_id: "Persona", branch_id: "Sucursal", area_id: "Área", week_start: "Semana", token: "Enlace", title: "Título", body: "Mensaje", first_date: "Desde", last_date: "Hasta", answer: "Respuesta", new_email: "Correo nuevo", time_zone: "Zona horaria", currency: "Moneda",
 };
 
 /** FastAPI validation errors by type. `ctx` carries the limits. */
@@ -123,6 +162,9 @@ const VALIDATION = {
   extra_forbidden: () => "El servidor no acepta este dato.",
   control_characters: () => "Tiene caracteres que no se pueden usar, como saltos de línea.",
   local_minutes: () => "Escribí una hora en horas y minutos, por ejemplo 18:30.",
+  multiple_of: () => "Tiene que ir de media en media hora.",
+  time_zone: () => "Elegí una zona horaria de la lista.",
+  password_obvious: () => "Es demasiado fácil de adivinar. Probá con una frase corta.",
   password_too_long: () => "Es demasiado larga: puede ocupar hasta 72 bytes (las letras con acento cuentan doble).",
   json_invalid: () => "El servidor no entendió los datos enviados.",
 };
@@ -175,6 +217,15 @@ const BY_STATUS = {
 
 /** -> { message, fields: {name: text}, details: object|null, code: original English text } */
 export function describe(status, body, retryAfter) {
+  const result = describeInSpanish(status, body, retryAfter);
+  if (language() === "es") return result;
+  const general = status === 0 ? BY_STATUS[0] : status === 429 ? "Demasiados intentos. Probá de nuevo en unos minutos." : status < 500 ? BY_STATUS[422] : "El servidor tuvo un problema. Probá de nuevo en un momento.";
+  for (const [name, text] of Object.entries(result.fields)) result.fields[name] = translated(text) ?? t("Este dato no es válido.");
+  result.message = translated(result.message) ?? t(general);
+  return result;
+}
+
+function describeInSpanish(status, body, retryAfter) {
   const result = { message: "", fields: {}, details: null, code: "" };
 
   if (Array.isArray(body?.detail)) {

@@ -1,5 +1,6 @@
 // Fields with visible label, hint and error, and a form that cannot be sent twice nor loses what was typed.
 import { h, replace, uid } from "./dom.js";
+import { t } from "./i18n.js";
 import { icon } from "./icons.js";
 import { isStale } from "./api.js";
 import { rescueWith, store } from "./store.js";
@@ -8,7 +9,7 @@ import { button, notice } from "./ui.js";
 function wrap({ label, hint, control, id, optional, class: cls }) {
   const error = h("p", { class: "field-error", id: `${id}-error`, hidden: true });
   const hintEl = hint && h("p", { class: "field-hint", id: `${id}-hint` }, hint);
-  const el = h("div", { class: ["field", cls] }, h("label", { for: id }, label, optional && h("span", { class: "optional" }, " (opcional)")), hintEl, control, error);
+  const el = h("div", { class: ["field", cls] }, h("label", { for: id }, label, optional && h("span", { class: "optional" }, ` ${t("(opcional)")}`)), hintEl, control, error);
   return { el, error, describe: hintEl ? `${id}-hint` : null };
 }
 
@@ -41,10 +42,26 @@ export function textField({ name, label, value = "", type = "text", hint, option
       const show = input.type === "password";
       input.type = show ? "text" : "password";
       toggle.setAttribute("aria-pressed", String(show));
-    } } }, icon("eye", 18), h("span", { class: "sr-only" }, "Mostrar contraseña"));
+    } } }, icon("eye", 18), h("span", { class: "sr-only" }, t("Mostrar contraseña")));
     control = h("div", { class: "with-reveal" }, input, toggle);
   }
   return finish(name, input, wrap({ label, hint, control, id, optional, class: cls }));
+}
+
+/** Several lines of text. */
+export function areaField({ name, label, value = "", hint, optional, rows = 3, ...attributes }) {
+  const id = uid("f");
+  const input = h("textarea", { id, name, rows, "aria-required": optional ? undefined : "true", ...attributes });
+  input.value = value;
+  return finish(name, input, wrap({ label, hint, control: input, id, optional }));
+}
+
+/** One box to tick. Its value is a boolean. */
+export function checkField({ name, label, hint, value = false }) {
+  const id = uid("f");
+  const input = h("input", { type: "checkbox", id, checked: value, "aria-describedby": hint ? `${id}-hint` : undefined });
+  const el = h("div", { class: "field" }, h("label", { class: "toggle-row", for: id }, input, h("span", null, label, hint && h("span", { class: "cell-sub", id: `${id}-hint` }, hint))));
+  return { name, el, input, get value() { return input.checked; }, set value(next) { input.checked = Boolean(next); }, setError() {} };
 }
 
 export function selectField({ name, label, options, value, hint, optional, class: cls }) {
@@ -94,7 +111,7 @@ const snapshot = (fields) => JSON.stringify(fields.map((field) => field.value));
  * to the matching fields and everything typed stays. `draftKey` rescues the text if the session ends;
  * `onStale` refreshes the screen behind when the item was deleted or changed by somebody else.
  */
-export function createForm({ fields, layout, submitLabel, busyLabel = "Guardando…", validate, onSubmit, draftKey, secondary = [], kind = "primary", foot = "form-foot", onStale }) {
+export function createForm({ fields, layout, submitLabel, busyLabel = t("Guardando…"), validate, onSubmit, draftKey, secondary = [], kind = "primary", foot = "form-foot", onStale }) {
   let busy = false;
   const errors = h("div", { class: "form-errors", role: "alert" });
   const submit = button(submitLabel, { type: "submit", kind });
@@ -163,7 +180,7 @@ export function createForm({ fields, layout, submitLabel, busyLabel = "Guardando
   if (savedDraft) {
     store.drafts.delete(draftKey); // From here it lives in the form: discarding it must be final.
     for (const field of fields) if (field.name in savedDraft) { field.value = savedDraft[field.name]; field.input.dispatchEvent(new Event("change", { bubbles: true })); }
-    form.el.prepend(notice("info", "Recuperamos lo que habías escrito antes de que terminara la sesión."));
+    form.el.prepend(notice("info", t("Recuperamos lo que habías escrito antes de que terminara la sesión.")));
   }
   return form;
 }
@@ -171,13 +188,13 @@ export function createForm({ fields, layout, submitLabel, busyLabel = "Guardando
 /** Only what differs, so that an old tab does not put back what somebody else changed. */
 export const changesOf = (before, after) => Object.fromEntries(Object.entries(after).filter(([key, value]) => (before[key] ?? null) !== (value ?? null)));
 
-export const required = (value, message = "Falta completar este dato.") => (value.trim() ? null : message);
+export const required = (value, message = t("Falta completar este dato.")) => (value.trim() ? null : message);
 export const nameError = (value, max = 120) => required(value) ?? (value.trim().length > max ? `Puede tener hasta ${max} caracteres.` : null);
-export const emailError = (value) => (/^\S+@\S+\.\S+$/.test(value.trim()) ? null : "Escribí un correo válido, por ejemplo nombre@restaurante.com.");
+export const emailError = (value) => (/^\S+@\S+\.\S+$/.test(value.trim()) ? null : t("Escribí un correo válido, por ejemplo nombre@restaurante.com."));
 
 export function passwordError(value) {
-  if ([...value].length < 12) return "Usá al menos 12 caracteres.";
-  if (new TextEncoder().encode(value).length > 72) return "Es demasiado larga: puede ocupar hasta 72 bytes (las letras con acento cuentan doble).";
+  if ([...value].length < 12) return t("Usá al menos 12 caracteres.");
+  if (new TextEncoder().encode(value).length > 72) return t("Es demasiado larga: puede ocupar hasta 72 bytes (las letras con acento cuentan doble).");
   return null;
 }
 

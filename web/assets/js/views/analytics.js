@@ -5,7 +5,7 @@ import { buildModel, fetchWeeks, metricsOf } from "../data.js";
 import { DAYS, DAYS_SHORT, addDays, dayNumber, isIsoDate, mondayOf, monthShort, numericDate, today, weekLabel } from "../dates.js";
 import { h, replace } from "../dom.js";
 import { hours, moneyCents, moneyShort, moneyWhole, num, percent, plural, sentence } from "../format.js";
-import { weeklyHours } from "../hours.js";
+import { paidHours, weeklyHours } from "../hours.js";
 import { link, rewrite } from "../router.js";
 import { isOwner, store } from "../store.js";
 import { boardSkeleton, button, createLoader, emptyState, linkButton, metric, notice, pageHead, tabs, toast, weekPicker } from "../ui.js";
@@ -93,7 +93,7 @@ export function mount(main, { params, signal }) {
   const box = (title, content, wide = false) => h("section", { class: ["card", wide && "is-wide"] }, h("h2", null, title), content);
   const last = () => models.findLast((model) => !model.isEmpty);
   const lengthOf = (item) => (item.end - item.start) / 60;
-  const costOf = (model, item) => lengthOf(item) * (model.employees.get(item.shift.employee_id).hourly_wage ?? 0);
+  const costOf = (model, item) => paidHours(item.end - item.start) * (model.employees.get(item.shift.employee_id).hourly_wage ?? 0);
 
   const costTrend = ({ metrics }) => chart({ caption: "Costo laboral por semana", kind: "line", series: [{ name: "Costo", tone: "tone-1" }], format: moneyWhole, axis: moneyShort, points: models.map((model, i) => weekPoint(model, [model.isEmpty ? null : metrics[i].cost])) });
   const areaSeries = () => [...data.areas.map((area) => ({ id: area.id, name: area.name, tone: last().styleOf(area.id).tone })), ...(models.some((model) => model.placed.some((item) => !item.areaId)) ? [{ id: null, name: "Sin área", tone: "tone-0" }] : [])];

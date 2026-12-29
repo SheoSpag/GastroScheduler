@@ -293,3 +293,15 @@ def test_only_a_few_schedules_at_the_same_time(branch):
         branch.post("/lock/", json={"locked_date": "2027-01-06", "employee_id": employee_id})
     for _ in range(schedule.MAX_SIMULTANEOUS + 1):
         assert branch.post(URL, json={"week_start": MONDAY, "replace_existing": True}).status_code == 422
+
+
+def test_the_hours_of_each_person_include_the_shifts_that_were_kept(branch):
+    branch.post("/shift/", json=shift(is_pinned=True))
+
+    body = branch.post(URL, json={"week_start": MONDAY, "replace_existing": True}).json()
+
+    hours = dict.fromkeys((1, 2, 3), 0)
+    for item in branch.get("/shift/").json():
+        hours[item["employee_id"]] += (datetime.fromisoformat(item["end_date_time"]) - datetime.fromisoformat(item["start_date_time"])).total_seconds() / 3600
+    assert {person["employee_id"]: person["assigned_hours"] for person in body["employees"]} == hours
+    assert hours[1] >= 6

@@ -36,6 +36,8 @@ class Settings:
     smtp_password: str = ""
     smtp_security: str = "starttls"
     ops_email: str = ""
+    support_email: str = ""
+    legal_links: tuple = ()  # (name, address): privacy, imprint and terms
     employee_session_days: int = 30
     trial_days: int = 0
     run_worker: bool = True
@@ -132,6 +134,17 @@ def load_settings(env) -> Settings:
         except ValueError:
             problems.append("TRUSTED_PROXIES must be a comma-separated list of IP addresses or networks")
 
+    support = value("SUPPORT_EMAIL")
+    if support and ("@" not in support or any(char.isspace() for char in support)):
+        problems.append("SUPPORT_EMAIL must be an email address")
+    links = []
+    for name in ("privacy", "imprint", "terms"):
+        address = value(f"{name.upper()}_URL")
+        if address and not address.lower().startswith("https://"):
+            problems.append(f"{name.upper()}_URL must start with https://")
+        elif address:
+            links.append((name, address))
+
     settings = Settings(
         production=production,
         public_base_url=origin_of(base_url),
@@ -150,6 +163,8 @@ def load_settings(env) -> Settings:
         smtp_password=env.get("SMTP_PASSWORD") or "",
         smtp_security=security,
         ops_email=value("OPS_EMAIL"),
+        support_email=support,
+        legal_links=tuple(links),
         employee_session_days=number("EMPLOYEE_SESSION_DAYS", 30, 1, 365, "a number of days"),
         trial_days=number("TRIAL_DAYS", 0, 0, 365, "a number of days, or 0 without a trial"),
         run_worker=flag("RUN_WORKER", "true"),

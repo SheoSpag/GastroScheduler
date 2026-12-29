@@ -1,12 +1,13 @@
 // Dialogs and texts of the areas and their roles, for the list and for the page of one area.
-import { del, patch, post } from "../api.js";
-import { DAYS, clock } from "../dates.js";
+import { del, patch, post, put } from "../api.js";
+import { DAYS, DAYS_SHORT, clock, timeToMinutes } from "../dates.js";
 import { confirmDialog, openDialog } from "../dialogs.js";
-import { h } from "../dom.js";
+import { h, replace, uid } from "../dom.js";
 import { changesOf, choiceField, createForm, integerError, nameError, selectField, textField } from "../forms.js";
-import { byName, list, plural } from "../format.js";
+import { byName, list, plural, sentence } from "../format.js";
 import { openIntervals, span } from "../hours.js";
-import { toast } from "../ui.js";
+import { icon } from "../icons.js";
+import { button, iconButton, toast } from "../ui.js";
 
 const short = (time) => time.slice(0, 5);
 
@@ -66,7 +67,7 @@ export function openAreaDialog(area, { branchId, reload }) {
   const form = createForm({
     draftKey: `area-${area?.id ?? `new-${branchId}`}`, foot: "dialog-foot", onStale: reload,
     fields: [name, min, max, mode, opening, closing], submitLabel: area ? "Guardar" : "Agregar área",
-    layout: [name.el, h("fieldset", { class: "field choices" }, h("legend", null, "Personas a la vez"), h("p", { class: "field-hint" }, "A toda hora en que el área esté abierta."), h("div", { class: "field-row" }, min.el, max.el)), mode.el, times, info],
+    layout: [name.el, h("fieldset", { class: "field choices" }, h("legend", null, "Personas a la vez"), h("p", { class: "field-hint" }, "A toda hora en que el área esté abierta. Para pedir más gente en ciertos horarios, usá las horas pico del área."), h("div", { class: "field-row" }, min.el, max.el)), mode.el, times, info],
     validate(values) {
       const minimum = integerError(values.minimum_staff, 0, 1000);
       const maximum = integerError(values.maximum_staff, 1, 1000);
@@ -130,7 +131,87 @@ export async function removeRole(role, people) {
   return done;
 }
 
-export const staffText = (area) => (area.minimum_staff === area.maximum_staff ? plural(area.minimum_staff, "persona", "personas") : `De ${area.minimum_staff} a ${area.maximum_staff} personas`);
+/** "3 personas", "de 1 a 3 personas" */
+export const staffRange = (area) => (area.minimum_staff === area.maximum_staff ? plural(area.minimum_staff, "persona", "personas") : `de ${area.minimum_staff} a ${area.maximum_staff} personas`);
+export const staffText = (area) => `${sentence(staffRange(area))}${area.peaks.length > 0 ? ", más las horas pico" : ""}`;
+
+/** The same hours and people on several days read as one: [{days, start, end, staff}] */
+function peakGroups(area) {
+  const groups = new Map();
+  for (const peak of [...area.peaks].sort((a, b) => a.week_day - b.week_day)) {
+    const key = [peak.start_time, peak.end_time, peak.minimum_staff].join();
+    const group = groups.get(key) ?? { days: [], start: short(peak.start_time), end: short(peak.end_time), staff: peak.minimum_staff };
+    group.days.push(peak.week_day);
+    groups.set(key, group);
+  }
+  return [...groups.values()];
+}
+
+const peakText = ({ days, start, end, staff }) => `${list(days.map((day) => DAYS_SHORT[day]))} de ${start} a ${end}, ${plural(staff, "persona", "personas")}`;
+/** "vie y sáb de 20:00 a 23:00, 4 personas" */
+export const peaksText = (area) => peakGroups(area).map(peakText).join("; ");
+export const peakList = (area) => h("ul", { class: "plain-list" }, peakGroups(area).map((group) => h("li", { class: "line" }, h("span", { class: "grow" }, h("strong", null, sentence(list(group.days.map((day) => DAYS[day])))), h("span", { class: "cell-sub" }, `${group.start} a ${group.end}${timeToMinutes(group.end) <= timeToMinutes(group.start) ? " del día siguiente" : ""}`)), h("span", { class: "nowrap" }, `Mínimo ${group.staff}`))));
+
+const MAX_PEAKS = 50;
+
+/** The hours in which the area needs more people, or fewer, than its minimum. */
+export function openPeaksDialog(area, { reload }) {
+  const rows = [];
+  const listing = h("ul", { class: "peak-rows" });
+  const empty = h("p", { class: "muted" }, "Todavía no hay franjas. El área pide el mismo mínimo a toda hora.");
+
+  function addRow(group = { days: [], start: "", end: "", staff: Math.min(area.maximum_staff, area.minimum_staff + 1) }, focus = false) {
+    const name = `Franja ${rows.length + 1}`;
+    const days = DAYS.map((day, i) => ({ i, input: h("input", { type: "checkbox", id: uid("pd"), checked: group.days.includes(i), "aria-label": day }) }));
+    const start = h("input", { type: "time", step: 1800, value: group.start, "aria-label": "Desde" });
+    const end = h("input", { type: "time", step: 1800, value: group.end, "aria-label": "Hasta" });
+    const staff = h("input", { type: "text", inputmode: "numeric", maxlength: 4, value: group.staff, "aria-label": "Mínimo de personas" });
+    const error = h("p", { class: "field-error", hidden: true, role: "alert" });
+    const row = {
+      value: () => ({ days: days.filter((day) => day.input.checked).map((day) => day.i), start: start.value, end: end.value, staff: staff.value.trim() }),
+      check() {
+        const { days: chosen, start: a, end: b, staff: n } = row.value();
+        const text = chosen.length === 0 ? "Marcá al menos un día." : !a || !b ? "Escribí desde y hasta qué hora." : a === b ? "Tiene que terminar a otra hora de la que empieza."
+          : [a, b].some((time) => timeToMinutes(time) % 30 !== 0) ? "Las franjas empiezan y terminan en punto o y media." : integerError(n, 0, area.maximum_staff) && `Escribí un número entre 0 y ${area.maximum_staff}, el máximo del área.`;
+        error.hidden = !text;
+        replace(error, text && [icon("alert", 16), h("span", null, text)]);
+        return text ? (chosen.length === 0 ? days[0].input : !a || !b || a === b ? start : staff) : null;
+      },
+      el: null,
+    };
+    row.el = h("li", { class: "peak-row", role: "group", "aria-label": name },
+      h("div", { class: "day-chips" }, days.map((day) => h("label", { for: day.input.id }, day.input, h("span", { "aria-hidden": "true" }, DAYS_SHORT[day.i])))),
+      h("div", { class: "peak-times" }, start, h("span", { "aria-hidden": "true" }, "a"), end, h("label", { class: "peak-staff" }, "Mínimo", staff), iconButton("Quitar la franja", "trash", () => { rows.splice(rows.indexOf(row), 1); row.el.remove(); draw(); add.focus(); })),
+      error);
+    rows.push(row);
+    listing.append(row.el);
+    draw();
+    if (focus) days[0].input.focus();
+  }
+  const draw = () => { empty.hidden = rows.length > 0; };
+  const add = button("Agregar franja", { iconName: "plus", onClick: () => addRow(undefined, true) });
+
+  const field = { name: "peaks", input: add, el: h("div", { class: "stack" }, empty, listing, h("div", null, add)), get value() { return rows.map((row) => row.value()); }, set value(next) { rows.length = 0; listing.replaceChildren(); for (const group of next) addRow(group); draw(); }, setError() {} };
+  field.value = peakGroups(area);
+
+  const form = createForm({
+    fields: [field], draftKey: `peaks-${area.id}`, onStale: reload, foot: "dialog-foot", submitLabel: "Guardar",
+    validate() {
+      const wrong = rows.map((row) => row.check()).filter(Boolean);
+      wrong[0]?.focus();
+      if (wrong.length > 0) return { rows: "Revisá las franjas marcadas." };
+      return rows.reduce((sum, row) => sum + row.value().days.length, 0) > MAX_PEAKS ? { rows: `Son demasiadas franjas: puede haber hasta ${MAX_PEAKS}, contando cada día.` } : {};
+    },
+    async onSubmit(values) {
+      await put(`/area/${area.id}/peaks`, { peaks: values.peaks.flatMap(({ days, start, end, staff }) => days.map((day) => ({ week_day: day, start_time: `${start}:00`, end_time: `${end}:00`, minimum_staff: Number(staff) }))) });
+      dialog.close({ force: true });
+      toast(values.peaks.length > 0 ? `Horas pico de ${area.name} guardadas.` : `${area.name} vuelve a pedir el mismo mínimo a toda hora.`);
+      reload();
+    },
+  });
+  const dialog = openDialog({ title: `Horas pico de ${area.name}`, isDirty: form.isDirty, isBusy: () => form.busy,
+    body: [h("p", { class: "muted" }, `En estas franjas el mínimo del área (${area.minimum_staff}) se reemplaza por el que pongas acá, siempre que el área esté abierta. Si dos se pisan, vale la que pide más gente.`), form.el] });
+}
 
 /** Gives somebody who already works in the branch a role of this area. */
 export function openAssignDialog(area, { roles, employees, reload, roleId }) {

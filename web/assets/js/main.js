@@ -2,11 +2,12 @@
 import { ApiError, get, listAll, onSessionProblem } from "./api.js";
 import { closeAllDialogs, dialogGuard } from "./dialogs.js";
 import { h, replace } from "./dom.js";
+import { setLanguage, t } from "./i18n.js";
 import { closeMenu } from "./menu.js";
 import { pulseSoon, refreshPulse, stopPulse } from "./pulse.js";
 import { hasUnsavedWork, link, navigate, parseHash, rewrite, setDialogGuard, setLeaveGuard, startRouter } from "./router.js";
 import { buildShell } from "./shell.js";
-import { clearSession, currentBranch, isOwner, rescueDrafts, selectBranch, setBranches, startSession, store } from "./store.js";
+import { clearSession, currentBranch, isEmployee, isOwner, rescueDrafts, selectBranch, setBranches, startSession, store } from "./store.js";
 import { emptyState, errorState, linkButton, skeleton, toast } from "./ui.js";
 import * as analytics from "./views/analytics.js";
 import * as area from "./views/area.js";
@@ -16,15 +17,24 @@ import * as availability from "./views/availability.js";
 import * as panel from "./views/panel.js";
 import * as person from "./views/person.js";
 import * as planner from "./views/planner.js";
+import { buildPortal } from "./views/portal.js";
+import * as myAccount from "./views/portal-account.js";
+import * as myNews from "./views/portal-news.js";
+import * as myRequests from "./views/portal-requests.js";
+import * as myShifts from "./views/portal-shifts.js";
 import * as settings from "./views/settings.js";
 import * as team from "./views/team.js";
 import * as week from "./views/week.js";
 
-/** Screens with `icon` are the sections of the menu; `main` ones are also in the bar of the phone. */
+/** Screens with `icon` are the sections of the menu; `main` ones are also in the bar of the phone. Those of employees are `portal`. */
 const ROUTES = {
   "/entrar": { title: "Entrar", mount: auth.login, public: true },
   "/crear-cuenta": { title: "Crear cuenta", mount: auth.signup, public: true },
   "/verificar": { title: "Verificar correo", mount: auth.verify, public: true, always: true },
+  "/recuperar": { title: "Recuperar el acceso", mount: auth.forgot, public: true },
+  "/nueva-clave": { title: "Elegí una contraseña nueva", mount: auth.newPassword, public: true, always: true },
+  "/invitacion": { title: "Invitación", mount: auth.invitation, public: true, always: true },
+  "/confirmar-email": { title: "Confirmar la dirección", mount: auth.confirmEmail, public: true, always: true },
   "/cambiar-clave": { title: "Cambiar contraseña", mount: auth.forcedPassword, bare: true },
   "/panel": { title: "Panel", mount: panel.mount, icon: "home", branch: true, main: true },
   "/semana": { title: "Turnos", mount: week.mount, icon: "week", branch: true, wide: true, main: true },
@@ -36,6 +46,10 @@ const ROUTES = {
   "/analisis": { title: "Análisis", mount: analytics.mount, icon: "chart", branch: true, gap: true },
   "/planificador": { title: "Planificador", mount: planner.mount, icon: "wand", branch: true },
   "/ajustes": { title: "Ajustes", mount: settings.mount, icon: "settings", branch: true, gap: true },
+  "/mis-turnos": { title: "Mis turnos", mount: myShifts.mount, portal: true },
+  "/mis-pedidos": { title: "Mis pedidos", mount: myRequests.mount, portal: true },
+  "/mis-avisos": { title: "Avisos", mount: myNews.mount, portal: true },
+  "/mi-cuenta": { title: "Mi cuenta", mount: myAccount.mount, portal: true },
 };
 /** Addresses of the previous version, which may be saved as favourites. */
 const MOVED = { "/sucursal": "horarios", "/encargados": "permisos", "/cuenta": "cuenta" };
@@ -45,14 +59,20 @@ const app = document.getElementById("app");
 let current = null; // {path, controller, view}
 let frame = null;
 
+const home = () => (isEmployee() ? "/mis-turnos" : "/panel");
+/** An address that was saved, or arrived by email, may belong to the other kind of account. */
+const isForThisAccount = (route) => Boolean(route.portal) === isEmployee();
+/** After changing the language. */
+export const redrawFrame = () => { frame = null; };
+
 function drawFrame() {
-  const shell = buildShell(sections, { onLeave: leaveSession });
-  const skip = h("a", { class: "skip", href: "#main", on: { click: (event) => { event.preventDefault(); (shell.main.querySelector("h1") ?? shell.main).focus(); } } }, "Saltar al contenido");
+  const shell = isEmployee() ? buildPortal() : buildShell(sections, { onLeave: leaveSession });
+  const skip = h("a", { class: "skip", href: "#main", on: { click: (event) => { event.preventDefault(); (shell.main.querySelector("h1") ?? shell.main).focus(); } } }, t("Saltar al contenido"));
   replace(app, skip, shell.root);
   frame = { ...shell, owner: store.me.id };
 }
 
-const fetchBranches = async (me) => (me.role === "owner" ? listAll("/branch/") : [await get(`/branch/${me.branch_id}`)]);
+const fetchBranches = async (me) => (me.role === "employee" ? [] : me.role === "owner" ? listAll("/branch/") : [await get(`/branch/${me.branch_id}`)]);
 
 /** The list after creating, editing or deleting a branch here: no new request that could fail. */
 export function updateBranches(branches) {
@@ -66,6 +86,7 @@ export function updateBranches(branches) {
 
 export async function enter(me) {
   startSession(me);
+  setLanguage(me.role === "employee" ? me.language : "es");
   if (!me.must_change_password) updateBranches(await fetchBranches(me));
 }
 
@@ -102,6 +123,7 @@ async function compareSession() {
     closeAllDialogs();
     if (me.id !== before.id) clearSession();
     startSession(me);
+    setLanguage(me.role === "employee" ? me.language : "es");
     setBranches(branches);
     frame = null;
     refreshScreen();
@@ -114,9 +136,10 @@ async function compareSession() {
 /** After entering, back to the screen the user wanted. */
 export function goToIntended() {
   const { params } = parseHash();
-  const back = params.volver?.startsWith("/") && !/^\/(entrar|crear-cuenta|cambiar-clave|verificar)/.test(params.volver) ? params.volver : "/panel";
-  const target = parseHash(`#${back}`);
-  navigate(target.path, target.params);
+  const target = parseHash(`#${params.volver?.startsWith("/") ? params.volver : home()}`);
+  const route = ROUTES[target.path] ?? (MOVED[target.path] && ROUTES["/ajustes"]);
+  if (!route || route.public || route.bare || !isForThisAccount(route)) navigate(home());
+  else navigate(target.path, target.params);
 }
 
 function toLogin() {
@@ -156,14 +179,15 @@ setDialogGuard(dialogGuard);
 async function onRoute({ path, params }) {
   const route = ROUTES[path];
   closeMenu();
-  if (path === "/") return void location.replace(store.me ? "#/panel" : "#/entrar");
-  if (MOVED[path]) return void location.replace(link("/ajustes", { ...params, seccion: MOVED[path] }));
+  if (path === "/") return void location.replace(store.me ? `#${home()}` : "#/entrar");
+  if (MOVED[path] && !isEmployee()) return void location.replace(link("/ajustes", { ...params, seccion: MOVED[path] }));
 
   if (!store.me && !route?.public) return void navigate("/entrar", { volver: route ? location.hash.slice(1) : null });
   if (store.me) {
     if (store.me.must_change_password && path !== "/cambiar-clave" && !route?.always) return void navigate("/cambiar-clave");
-    if (!store.me.must_change_password && path === "/cambiar-clave") return void navigate("/panel");
+    if (!store.me.must_change_password && path === "/cambiar-clave") return void navigate(home());
     if (route?.public && !route.always) return void goToIntended();
+    if (route && !route.public && !route.bare && !isForThisAccount(route)) return void navigate(home());
   }
 
   // Same screen, other week or filter: the view updates itself. A change of branch mounts it again.
@@ -186,7 +210,7 @@ async function onRoute({ path, params }) {
   const controller = new AbortController();
   const first = current === null;
   current = { path, controller, view: null, branchId: store.branchId };
-  document.title = `${route?.title ?? "No existe"} | GastroScheduler`;
+  document.title = `${t(route?.title ?? "Esta pantalla no existe")} | GastroScheduler`;
 
   let main;
   if (!store.me || route?.bare || (route?.public && route.always)) {
@@ -203,7 +227,7 @@ async function onRoute({ path, params }) {
   window.scrollTo(0, 0);
 
   if (!route) {
-    replace(main, emptyState({ level: "h1", title: "Esta pantalla no existe", text: "Puede que el enlace esté incompleto.", actions: [linkButton("Ir al panel", "#/panel", "primary")] }));
+    replace(main, emptyState({ level: "h1", title: t("Esta pantalla no existe"), text: t("Puede que el enlace esté incompleto."), actions: [linkButton(t("Ir al inicio"), `#${home()}`, "primary")] }));
   } else {
     current.view = route.mount(main, { params, signal: controller.signal }) ?? null;
   }

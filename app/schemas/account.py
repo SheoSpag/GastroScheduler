@@ -61,6 +61,8 @@ class ResendVerification(BaseModel):
 class AuthConfig(BaseModel):
     signup_enabled: bool
     email_verification: bool
+    support_email: Optional[str] = None
+    links: dict[str, str] = {}  # what the law asks to publish: privacy, imprint and terms
 
 class Token(BaseModel):
     access_token: str
@@ -72,6 +74,7 @@ class Me(BaseModel):
     role: Literal["owner", "manager", "employee"]
     company: CompanyOut
     settings: Optional[CompanySettings]  # only for whoever plans
+    time_zone: str  # of the company
     branch_id: Optional[int]
     employee_id: Optional[int]
     employee_name: Optional[str]

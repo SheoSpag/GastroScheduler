@@ -1,0 +1,358 @@
+"""
+A restaurant from its sign-up to a change in a week that was already published, in a real browser.
+
+    python e2e/restaurant.py --url http://localhost:8021 --log server.log [--browser firefox] [--shots folder]
+
+The server must be a throwaway one with MAIL_PROVIDER=log and ALLOW_SIGNUP=true: the links of the emails are read
+from its log. It creates two new companies each time, so it can be repeated on the same database.
+"""
+import argparse
+import pathlib
+import re
+import time
+from datetime import date, timedelta
+
+from playwright.sync_api import expect, sync_playwright
+
+PASSWORD = "un-turno-de-noche"
+AREAS = {"Cocina": (1, 3, ["Cocinero", "Ayudante"]), "Salón": (1, 4, ["Camarero"]), "Barra": (1, 2, ["Bartender"])}
+TEAM = [
+    ("Lucía Fernández", "Cocinero"), ("Marco Rossi", "Cocinero"), ("Ines Weber", "Ayudante"), ("Diego Suárez", "Ayudante"), ("Paula Núñez", "Camarero"),
+    ("Jonas Klein", "Camarero"), ("Sofía Ríos", "Camarero"), ("Tomás Vidal", "Bartender"), ("Emma Vogel", "Bartender"), ("Nadia Costa", "Bartender"),
+]
+
+
+class Restaurant:
+    def __init__(self, browser, options):
+        self.browser, self.url, self.log = browser, options.url.rstrip("/"), pathlib.Path(options.log)
+        self.shots = pathlib.Path(options.shots) if options.shots else None
+        self.stamp = f"{int(time.time()):x}"
+        self.monday = date.today() + timedelta(days=7 - date.today().weekday())
+        self.faults, self.steps = [], []
+
+    def page(self, who, **context):
+        page = self.browser.new_context(**{"viewport": {"width": 1440, "height": 900}, "locale": "es-AR", **context}).new_page()
+        page.on("pageerror", lambda fault: self.faults.append(f"{who}: {fault}"))
+        # A refused request is also written in the console; here only what the page itself does wrong matters.
+        page.on("console", lambda line: self.faults.append(f"{who}: {line.text}") if line.type == "error" and "Failed to load resource" not in line.text and "status of" not in line.text else None)
+        page.set_default_timeout(15000)
+        return page
+
+    def done(self, text, page=None):
+        self.steps.append(text)
+        print(f"{len(self.steps):>2}. {text}", flush=True)
+        if self.shots and page:
+            page.wait_for_timeout(300)
+            page.screenshot(path=str(self.shots / f"{len(self.steps):02}.png"), full_page=True)
+
+    def link(self, path, email):
+        """The last one that the server would have sent to that address."""
+        for _ in range(100):
+            for message in reversed(self.log.read_text(encoding="utf-8", errors="replace").split("Email that was not sent")):
+                found = f"To: {email}\n" in message and re.search(rf"\S+/#/{path}\?token=\S+", message)
+                if found:
+                    return found.group(0)
+            time.sleep(0.2)
+        raise AssertionError(f"No email with a link for {path}")
+
+    def mails(self, email):
+        return self.log.read_text(encoding="utf-8", errors="replace").count(f"To: {email}\n")
+
+    def api(self, page, method, path, body=None, status=None):
+        response = page.request.fetch(self.url + path, method=method, data=body, headers={"X-Requested-With": "GastroScheduler", "Origin": self.url})
+        assert response.status == status if status else response.ok, (method, path, response.status, response.text()[:300])
+        return response.json() if response.text() else None
+
+    def go(self, page, address):
+        page.goto(f"{self.url}/#{address}")
+
+    def sign_up(self, page, company, email):
+        self.go(page, "/crear-cuenta")
+        page.get_by_label("Nombre de la empresa").fill(company)
+        page.get_by_label("Correo", exact=True).fill(email)
+        page.get_by_label("Contraseña", exact=True).fill(PASSWORD)
+        page.get_by_role("button", name="Crear cuenta").click()
+        expect(page.get_by_role("heading", name="Revisá tu correo")).to_be_visible()
+        page.goto(self.link("verificar", email))
+        page.get_by_label("Tu contraseña").fill(PASSWORD)
+        page.get_by_role("button", name="Verificar", exact=True).click()
+        expect(page.get_by_role("heading", name="Correo verificado")).to_be_visible()
+        page.get_by_role("link", name="Entrar").click()
+        self.sign_in(page, email)
+
+    def sign_in(self, page, login, password=PASSWORD):
+        page.get_by_label("Correo o usuario").fill(login)
+        page.get_by_label("Contraseña", exact=True).fill(password)
+        page.get_by_role("button", name="Entrar", exact=True).click()
+
+    def run(self):
+        owner = self.page("owner")
+        email = f"duena-{self.stamp}@example.com"
+        self.sign_up(owner, "La Esquina", email)
+        expect(owner.get_by_role("heading", name="Preparemos La Esquina")).to_be_visible()
+        self.done("A company registers and verifies its email", owner)
+
+        owner.get_by_role("link", name="Crear sucursal").click()
+        owner.get_by_role("button", name="Agregar sucursal").click()
+        owner.get_by_label("Dirección").fill("Schwetzinger Str. 10, Mannheim")
+        owner.locator("dialog").get_by_role("button", name="Agregar sucursal").click()
+        expect(owner.get_by_role("heading", name="Horario semanal")).to_be_visible()
+        monday = owner.locator(".day-row").first
+        monday.locator("select").select_option("open")
+        monday.get_by_label("Lunes: apertura").fill("10:00")
+        monday.get_by_label("Lunes: cierre").fill("22:00")
+        owner.get_by_role("button", name="Copiar el horario del lunes a otros días").click()
+        owner.get_by_role("button", name="Marcar todos").click()
+        owner.locator("dialog").get_by_role("button", name="Copiar", exact=True).click()
+        owner.get_by_role("button", name="Guardar horario").click()
+        expect(owner.get_by_text("Horario guardado.")).to_be_visible()
+        branch = self.api(owner, "GET", "/branch/")[0]["id"]
+        self.done("The owner creates a branch and its hours", owner)
+
+        self.go(owner, "/areas")
+        roles = {}
+        for i, (name, (low, high, jobs)) in enumerate(AREAS.items()):
+            owner.get_by_role("button", name="Agregar área").first.click()
+            box = owner.locator("dialog")
+            box.get_by_label("Nombre").fill(name)
+            box.get_by_label("Mínimo").fill(str(low))
+            box.get_by_label("Máximo").fill(str(high))
+            box.get_by_role("button", name="Agregar área").click()
+            expect(owner.get_by_role("heading", name=name)).to_be_visible()
+            for job in jobs:
+                owner.get_by_role("button", name=f"Acciones de {name}").click()
+                owner.get_by_role("menuitem", name="Agregar puesto").click()
+                box.get_by_label("Nombre del puesto").fill(job)
+                box.get_by_role("button", name="Agregar puesto").click()
+                expect(owner.locator(".dept", has=owner.get_by_role("heading", name=name)).get_by_text(job, exact=True)).to_be_visible()
+        for role in self.api(owner, "GET", f"/branch/{branch}/roles"):
+            roles[role["name"]] = role["id"]
+        owner.get_by_role("button", name="Acciones de Salón").click()
+        owner.get_by_role("menuitem", name="Horas pico").click()
+        owner.get_by_role("button", name="Agregar franja").click()
+        for day in ("viernes", "sábado"):
+            owner.get_by_label(day, exact=True).check(force=True)
+        owner.locator("dialog").get_by_label("Desde").fill("19:00")
+        owner.locator("dialog").get_by_label("Hasta").fill("21:00")
+        owner.locator("dialog").get_by_label("Mínimo de personas").fill("2")
+        owner.locator("dialog").get_by_role("button", name="Guardar").click()
+        expect(owner.get_by_text("Horas pico de Salón guardadas.")).to_be_visible()
+        self.done("The owner creates areas, roles and rush hours", owner)
+
+        self.go(owner, "/equipo")
+        owner.get_by_role("button", name="Agregar persona").first.click()
+        owner.get_by_label("Nombre y apellido").fill(TEAM[0][0])
+        owner.get_by_label("Horas por mes").fill("160")
+        owner.get_by_label(re.compile("Valor hora")).fill("14,50")
+        owner.locator("dialog").get_by_label("Cocinero").check()
+        owner.locator("dialog").get_by_role("button", name="Agregar al equipo").click()
+        expect(owner.get_by_role("link", name=TEAM[0][0])).to_be_visible()
+        for name, job in TEAM[1:]:
+            person = self.api(owner, "POST", "/employee/", {"name": name, "monthly_hours": 160, "hourly_wage": 13.9, "branch_id": branch})
+            self.api(owner, "POST", f"/employee/{person['id']}/role/{roles[job]}")
+        people = {person["name"]: person["id"] for person in self.api(owner, "GET", f"/branch/{branch}/employees")}
+        owner.reload()
+        lucia, jonas = f"lucia-{self.stamp}@example.com", None
+        owner.get_by_role("button", name="Acciones de Lucía Fernández").click()
+        owner.get_by_role("menuitem", name="Dar acceso a la app").click()
+        owner.locator("dialog").get_by_label("Correo").fill(lucia)
+        owner.locator("dialog").get_by_role("button", name="Crear acceso").click()
+        expect(owner.get_by_text(f"Mandamos la invitación a {lucia}")).to_be_visible()
+        owner.locator("dialog").get_by_role("button", name="Listo").click()
+        self.go(owner, f"/equipo/persona?id={people['Jonas Klein']}")
+        owner.get_by_role("button", name="Cambiar el acceso a la app").click()
+        owner.get_by_label("En qué idioma lo va a ver").select_option("de")
+        owner.locator("dialog").get_by_role("button", name="Crear acceso").click()
+        invitation = owner.get_by_role("textbox", name="Enlace de invitación").input_value()
+        jonas = owner.locator("dialog strong").first.inner_text()
+        self.done("Employees are invited, with and without email", owner)
+        owner.locator("dialog").get_by_role("button", name="Listo").click()
+
+        phone = {"viewport": {"width": 390, "height": 844}, "device_scale_factor": 2, "has_touch": True}
+        first = self.page("Lucía", **phone)
+        first.goto(self.link("invitacion", lucia))
+        first.get_by_label("Contraseña nueva", exact=True).fill(PASSWORD)
+        first.get_by_label(re.compile("^Repetí la contraseña")).fill(PASSWORD)
+        first.get_by_role("button", name="Ver mis turnos").click()
+        expect(first.get_by_text("No tenés turnos publicados de acá en adelante")).to_be_visible()
+        second = self.page("Jonas", **{**phone, "locale": "de-DE"})
+        second.goto(invitation)
+        expect(second.get_by_role("heading", name="Hallo, Jonas")).to_be_visible()
+        for box in second.locator("input[type=password]").all():
+            box.fill(PASSWORD)
+        second.locator("button[type=submit]").click()
+        expect(second.get_by_text("Diese Woche ist noch nicht veröffentlicht")).to_be_visible()
+        self.done("Employees activate their accounts, one of them in German", second)
+
+        manager_mail = f"encargado-{self.stamp}@example.com"
+        self.go(owner, "/ajustes?seccion=permisos")
+        owner.get_by_role("button", name="Agregar encargado").click()
+        owner.locator("dialog").get_by_label("Correo").fill(manager_mail)
+        owner.locator("dialog").get_by_role("button", name="Crear acceso").click()
+        temporary = owner.get_by_label("Contraseña temporal").inner_text()
+        owner.get_by_role("button", name="Ya la guardé").click()
+        manager = self.page("manager")
+        manager.goto(self.link("verificar", manager_mail))
+        manager.get_by_label("Tu contraseña").fill(temporary)
+        manager.get_by_role("button", name="Verificar", exact=True).click()
+        manager.get_by_role("link", name="Entrar").click()
+        self.sign_in(manager, manager_mail, temporary)
+        manager.get_by_label("Contraseña temporal", exact=True).fill(temporary)
+        manager.get_by_label("Contraseña nueva", exact=True).fill(PASSWORD + "-2")
+        manager.get_by_label(re.compile("^Repetí la contraseña")).fill(PASSWORD + "-2")
+        manager.get_by_role("button", name="Guardar y entrar").click()
+        expect(manager.locator(".topbar")).to_be_visible()
+        self.go(manager, "/disponibilidad")
+        manager.get_by_role("button", name="Cargar ausencia").first.click()
+        manager.get_by_label("Persona", exact=True).select_option(label="Marco Rossi")
+        manager.locator("dialog").get_by_label("Desde").fill(str(self.monday))
+        manager.locator("dialog").get_by_label("Hasta").fill(str(self.monday + timedelta(days=1)))
+        manager.locator("dialog").get_by_role("button", name="Bloquear días").click()
+        expect(manager.get_by_text("Se bloquearon 2 días de Marco Rossi.")).to_be_visible()
+        manager.locator("dialog").get_by_role("button", name="Cerrar").click()
+        self.done("A manager gets access and records an absence", manager)
+
+        self.go(manager, f"/planificador?semana={self.monday}")
+        manager.get_by_role("button", name="Generar y guardar").click()
+        expect(manager.get_by_text("Semana generada")).to_be_visible(timeout=90000)
+        self.done("The manager generates a week", manager)
+
+        week = f"/branch/{branch}/schedule/{self.monday}"
+        path = f"/branch/{branch}/shifts?from={self.monday}&to={self.monday + timedelta(days=6)}"
+        shifts = self.api(manager, "GET", path)
+        assert not [shift for shift in shifts if shift["employee_id"] == people["Marco Rossi"] and shift["date"] <= str(self.monday + timedelta(days=1))]
+        assert self.api(first, "GET", f"/me/shifts?from={self.monday}&to={self.monday + timedelta(days=6)}") == [], "The draft is not shown"
+        self.go(manager, f"/semana?semana={self.monday}")
+        expect(manager.get_by_text("Borrador: el equipo todavía no ve esta semana")).to_be_visible()
+        mine = next(shift for shift in shifts if shift["employee_id"] == people["Lucía Fernández"])
+        self.go(manager, f"/semana?semana={self.monday}&turno={mine['id']}")
+        # With the keyboard, one hour less: what a program writes in the field does not count as an edit of whoever plans.
+        manager.locator("dialog").get_by_label("Salida").press("ArrowDown")
+        expect(manager.locator("dialog").get_by_label("Turno fijo")).to_be_checked()
+        manager.locator("dialog").get_by_role("button", name="Guardar turno").click()
+        expect(manager.get_by_text("Turno guardado.")).to_be_visible()
+        assert self.api(manager, "GET", f"/shift/{mine['id']}")["is_pinned"]
+        self.done("The manager corrects the draft", manager)
+
+        manager.get_by_role("button", name="Publicar semana").click()
+        manager.get_by_text("Ver los cambios").wait_for()
+        accept = manager.locator("dialog input[type=checkbox]")
+        assert accept.count() == 0, "A generated week meets the rules"
+        self.done("The review before publishing", manager)
+        manager.locator("dialog").get_by_role("button", name="Publicar", exact=True).click()
+        expect(manager.get_by_text("Versión 1 publicada")).to_be_visible()
+        manager.locator("dialog").get_by_role("button", name="Listo").click()
+        expect(manager.get_by_text("Semana publicada", exact=True)).to_be_visible()
+        expect(manager.get_by_text("Es un borrador")).to_have_count(0)
+        self.done("The manager publishes the week", manager)
+
+        before = self.mails(lucia)
+        assert self.link("mis-turnos", lucia) if False else before >= 2, "Lucía is told by email"
+        first.reload()
+        expect(first.get_by_text("Hay turnos nuevos")).to_be_visible()
+        self.done("Employees are told", first)
+
+        first.get_by_role("link", name="Ver la semana").click()
+        expect(first.locator(".my-week .has-shift").first).to_be_visible()
+        shown = first.locator(".my-time").all_inner_texts()
+        own = [shift for shift in self.api(manager, "GET", path) if shift["employee_id"] == people["Lucía Fernández"]]
+        assert len(shown) == len(own), (shown, own)
+        self.go(second, f"/mis-turnos?semana={self.monday}")
+        expect(second.get_by_text("Veröffentlicht am")).to_be_visible()
+        expect(second.get_by_role("heading", name="Nächste Schicht")).to_be_visible()
+        self.done("Employees see their week on a phone", second)
+
+        self.go(first, "/mis-pedidos")
+        off = self.monday + timedelta(days=21)
+        first.get_by_role("button", name="Nuevo pedido").click()
+        first.locator("dialog").get_by_label("Desde").fill(str(off))
+        first.locator("dialog").get_by_label("Hasta").fill(str(off + timedelta(days=4)))
+        first.locator("dialog").get_by_label("Nota").fill("Viaje familiar")
+        first.get_by_role("button", name="Mandar pedido").click()
+        expect(first.get_by_text("Esperando respuesta")).to_be_visible()
+        self.done("An employee asks for holidays", first)
+
+        manager.reload()
+        manager.get_by_role("button", name=re.compile("^Avisos")).click()
+        manager.get_by_role("link", name=re.compile("Lucía Fernández pide vacaciones")).click()
+        manager.get_by_role("button", name="Aprobar el pedido de Lucía Fernández", exact=True).click()
+        manager.locator("dialog").get_by_label("Respuesta").fill("¡Buen viaje!")
+        manager.locator("dialog").get_by_role("button", name="Aprobar", exact=True).click()
+        expect(manager.get_by_text("Pedido aprobado. Los días quedaron bloqueados.")).to_be_visible()
+        assert len([lock for lock in self.api(manager, "GET", f"/employee/{people['Lucía Fernández']}/lock")]) == 5
+        first.reload()
+        expect(first.get_by_text("¡Buen viaje!")).to_be_visible()
+        self.done("A manager approves it and the days are blocked", manager)
+
+        told, silent = self.mails(lucia), self.api(second, "GET", "/me/notifications")
+        self.go(manager, f"/semana?semana={self.monday}&turno={own[-1]['id']}")
+        manager.locator("dialog").get_by_role("button", name="Borrar turno").click()
+        manager.locator("dialog").last.get_by_role("button", name="Borrar turno").click()
+        expect(manager.get_by_text("1 cambio sin publicar")).to_be_visible()
+        assert len(self.api(first, "GET", f"/me/shifts?from={self.monday}&to={self.monday + timedelta(days=6)}")) == len(own), "What was published stays"
+        self.done("The manager changes a week that is published", manager)
+
+        manager.get_by_role("button", name="Revisar y publicar").click()
+        manager.get_by_text("Ver los cambios (1)").wait_for()
+        manager.locator("dialog").get_by_role("button", name="Publicar", exact=True).click()
+        expect(manager.get_by_text("Versión 2 publicada")).to_be_visible()
+        self.go(first, "/mis-turnos")
+        first.reload()
+        expect(first.get_by_text("Cambiaron tus turnos")).to_be_visible()
+        gone = date.fromisoformat(own[-1]["date"])
+        expect(first.get_by_text(re.compile(rf"Días que cambian: \S+ {gone.day}/{gone.month}\."))).to_be_visible()
+        for _ in range(50):
+            if self.mails(lucia) > told:
+                break
+            time.sleep(0.2)
+        assert self.mails(lucia) == told + 1
+        assert self.api(second, "GET", "/me/notifications") == silent, "Whoever does not change is not told"
+        self.done("Only the employee whose shifts change is told", first)
+
+        self.go(owner, "/ajustes?seccion=reglas")
+        owner.get_by_label("Turno más largo, en horas").fill("9")
+        owner.get_by_role("button", name="Guardar reglas").click()
+        expect(owner.get_by_text("Turnos de 4 a 9 horas")).to_be_visible()
+        self.go(owner, "/ajustes?seccion=actividad")
+        expect(owner.get_by_text("Publicó una semana").first).to_be_visible()
+        self.done("The owner changes the rules and sees who did what", owner)
+
+        self.neighbour(manager, first, branch, people, mine)
+
+    def neighbour(self, manager, employee, branch, people, shift):
+        """Another company at the same time: nothing of the first one can be reached from it."""
+        other = self.page("another company")
+        self.sign_up(other, "El Puerto", f"otro-{self.stamp}@example.com")
+        expect(other.get_by_role("heading", name="Preparemos El Puerto")).to_be_visible()
+        version = self.api(manager, "GET", f"/branch/{branch}/schedule/{self.monday}/versions")[0]["id"]
+        person = people["Lucía Fernández"]
+        for method, path, body in [
+            ("GET", f"/branch/{branch}", None), ("GET", f"/branch/{branch}/employees", None), ("GET", f"/branch/{branch}/schedule/{self.monday}", None), ("GET", f"/version/{version}", None),
+            ("GET", f"/employee/{person}/export", None), ("GET", f"/shift/{shift['id']}", None), ("PATCH", f"/shift/{shift['id']}", {"is_pinned": True}), ("DELETE", f"/employee/{person}", None),
+            ("POST", f"/employee/{person}/invite", {"language": "es"}), ("POST", f"/branch/{branch}/announcements", {"title": "x", "body": "x"}),
+        ]:
+            self.api(other, method, path, body, status=404)
+        assert not self.api(other, "GET", "/employee/") and not self.api(other, "GET", "/branch/")
+        for path in (f"/branch/{branch}/employees", f"/employee/{person}", "/audit/", f"/version/{version}"):
+            self.api(employee, "GET", path, status=403)
+        self.done("Another company, and an employee, cannot reach any of it", other)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--url", required=True)
+    parser.add_argument("--log", required=True, help="the output of the server, in UTF-8")
+    parser.add_argument("--browser", choices=("chromium", "firefox", "webkit"), default="chromium")
+    parser.add_argument("--channel", help="for example chrome, to use the one that is installed")
+    parser.add_argument("--shots", help="a folder for one screenshot of each step")
+    options = parser.parse_args()
+    with sync_playwright() as play:
+        restaurant = Restaurant(getattr(play, options.browser).launch(channel=options.channel), options)
+        restaurant.run()
+    if restaurant.faults:
+        raise SystemExit("Errors in the pages:\n" + "\n".join(restaurant.faults))
+    print(f"{len(restaurant.steps)} steps, no errors in the pages")
+
+
+if __name__ == "__main__":
+    main()

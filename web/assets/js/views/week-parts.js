@@ -2,6 +2,7 @@
 import { DAY_MINUTES, addDays, clock, DAYS } from "../dates.js";
 import { h } from "../dom.js";
 import { hours, plural } from "../format.js";
+import { peaksOf } from "../hours.js";
 
 export const LOCK_TEXT = { wish: "Franco pedido", vacation: "Vacaciones", sick: "Enfermedad" };
 /** The API allows a block without a reason. */
@@ -41,12 +42,12 @@ export function ticks(axis, step = 6) {
 
 /** Staff along the day against the minimum: solid = present, hatched red = missing. */
 export function coverageStrip(axis, area, cell, day) {
-  const top = Math.max(area.minimum_staff, 1, ...cell.segments.map((segment) => segment.count));
+  const top = Math.max(1, ...cell.segments.map((segment) => Math.max(segment.needed, segment.count)));
   const base = day * DAY_MINUTES;
   return h("span", { class: "strip", "aria-hidden": "true" }, cell.segments.map((segment) => {
     const start = position(axis, segment.start - base);
     const end = position(axis, segment.end - base);
-    const missing = Math.max(0, area.minimum_staff - segment.count);
+    const missing = Math.max(0, segment.needed - segment.count);
     return h("span", { class: "strip-part", vars: { start: `${start}%`, width: `${end - start}%` } },
       missing > 0 && h("span", { class: "strip-missing", vars: { height: `${(missing / top) * 100}%` } }),
       segment.count > 0 && h("span", { class: "strip-staff", vars: { height: `${(segment.count / top) * 100}%` } }));
@@ -55,8 +56,8 @@ export function coverageStrip(axis, area, cell, day) {
 
 export function coverageText(area, cell) {
   if (!cell.open) return "no abre";
-  if (cell.missing > 0) return `faltan ${hours(cell.missing)} para llegar al mínimo de ${plural(area.minimum_staff, "persona", "personas")}`;
-  if (area.minimum_staff === 0 && !cell.over) return "sin mínimo de personas";
+  if (cell.missing > 0) return `faltan ${hours(cell.missing)} para llegar al mínimo${peaksOf(area).length > 0 ? "" : ` de ${plural(area.minimum_staff, "persona", "personas")}`}`;
+  if (cell.required === 0 && !cell.over) return "sin mínimo de personas";
   return cell.over ? `mínimo cubierto, por momentos supera el máximo de ${area.maximum_staff}` : "mínimo cubierto";
 }
 

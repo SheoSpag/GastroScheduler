@@ -75,7 +75,7 @@ def get_session_account(request: Request, db: DB, _: Annotated[str | None, Depen
     return account
 
 def suspended():
-    return CustomError(status.HTTP_403_FORBIDDEN, "This company is suspended")
+    return CustomError(status.HTTP_403_FORBIDDEN, "This company is suspended. Contact support")
 
 def _ready(account: Account) -> Account:
     if account.must_change_password:

@@ -14,7 +14,7 @@ function answerFor(model, item, person, day, copy) {
   const lock = model.locks.get(`${person.id}/${dateOf(model, day)}`);
   const same = person.id === item.shift.employee_id && day === item.day;
   if (same) return { ok: false, text: copy ? "Ya está acá" : null, same };
-  if (person.gone) return { ok: false, text: "Ya no está en la sucursal" };
+  if (!person.is_active) return { ok: false, text: person.gone ? "Ya no está en la sucursal" : `${name} ya no está activa` };
   if (model.isClosed(day)) return { ok: false, text: `La sucursal cierra el ${DAYS[day]}` };
   if (lock) return { ok: false, text: `${name} tiene el día bloqueado: ${lockText(lock.lock_reason).toLowerCase()}` };
   if ((model.byCell.get(`${person.id}/${day}`) ?? []).some((other) => copy || other.shift.id !== item.shift.id)) return { ok: false, text: `${name} ya tiene un turno ese día` };
@@ -42,15 +42,27 @@ async function place(context, item, person, day, copy) {
   } });
   try {
     if (copy) {
-      const made = await post("/shift/", { ...timesOn(model, item, day), date: dateOf(model, day), role_id: shift.role_id, employee_id: person.id });
+      const made = await post("/shift/", { ...timesOn(model, item, day), date: dateOf(model, day), role_id: shift.role_id, employee_id: person.id, is_pinned: true });
       toast(`Turno copiado a ${where}.`, "good", made?.id ? undo(() => del(`/shift/${made.id}`)) : undefined);
     } else {
-      await patch(`/shift/${shift.id}`, { ...(day !== item.day ? timesOn(model, item, day) : {}), ...(person.id !== shift.employee_id ? { employee_id: person.id } : {}) });
-      toast(`Turno movido a ${where}.`, "good", undo(() => patch(`/shift/${shift.id}`, { start_date_time: shift.start_date_time, end_date_time: shift.end_date_time, employee_id: shift.employee_id })));
+      const moved = await patch(`/shift/${shift.id}`, { version: shift.version, is_pinned: true, ...(day !== item.day ? timesOn(model, item, day) : {}), ...(person.id !== shift.employee_id ? { employee_id: person.id } : {}) });
+      toast(`Turno movido a ${where}.`, "good", undo(() => patch(`/shift/${shift.id}`, { start_date_time: shift.start_date_time, end_date_time: shift.end_date_time, employee_id: shift.employee_id, is_pinned: shift.is_pinned, version: moved.version })));
     }
   } catch (error) {
     if (error.name !== "ApiError") throw error;
     toast(`${copy ? "No se copió" : "No se movió"} el turno. ${error.message}`, "bad");
+  }
+  return context.reload();
+}
+
+/** A pinned shift stays where it is when the week is generated. */
+async function togglePin(context, shift) {
+  try {
+    await patch(`/shift/${shift.id}`, { is_pinned: !shift.is_pinned, version: shift.version });
+    toast(shift.is_pinned ? "Turno suelto: al generar se puede reemplazar." : "Turno fijo: al generar queda donde está.");
+  } catch (error) {
+    if (error.name !== "ApiError") throw error;
+    toast(error.message, "bad");
   }
   return context.reload();
 }
@@ -79,11 +91,12 @@ export function enableDrag(table, context) {
 export function shiftMenu(context, item, anchor, at) {
   const { model } = context;
   const person = model.employees.get(item.shift.employee_id);
-  const next = item.day < 6 && !person.gone ? answerFor(model, item, person, item.day + 1, true) : null;
+  const next = item.day < 6 && person.is_active ? answerFor(model, item, person, item.day + 1, true) : null;
   openMenu(anchor, [
     { label: "Editar", hint: "Persona, día, puesto y horario", icon: "edit", run: () => openShiftDialog(context, { shift: item.shift }) },
     next && { label: `Copiar al ${DAYS[item.day + 1]}`, hint: next.ok ? undefined : next.text, disabled: !next.ok || next.choose, icon: "right", run: () => place(context, item, person, item.day + 1, true) },
-    !person.gone && { label: "Duplicar…", hint: "Elegís la persona y el día", icon: "copy", run: () => duplicateShift(context, item.shift) },
+    { label: item.shift.is_pinned ? "Soltar" : "Fijar", hint: item.shift.is_pinned ? "Al generar se puede reemplazar" : "Queda donde está al generar la semana", icon: "pin", run: () => togglePin(context, item.shift) },
+    person.is_active && { label: "Duplicar…", hint: "Elegís la persona y el día", icon: "copy", run: () => duplicateShift(context, item.shift) },
     !person.gone && { label: `Ver la ficha de ${person.name.split(" ")[0]}`, icon: "user", href: link("/equipo/persona", { id: person.id }) },
     "-",
     { label: "Borrar", icon: "trash", danger: true, run: () => removeShift(context, item.shift) },

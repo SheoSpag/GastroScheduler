@@ -252,3 +252,20 @@
 .area-name { display: inline-flex; align-items: center; gap: 0.5rem; }
 .metrics.is-flat { margin: 0; }
 .metrics.is-flat .metric { background: var(--bg); border-color: transparent; }
+
+/* Something to hand over: a link, a user name */
+.copy-box { display: flex; gap: 0.5rem; }
+.copy-box input { flex: 1; min-width: 0; }
+.page-note { margin-bottom: 1.25rem; }
+
+.request-list > li + li { border-top: 1px solid var(--line); padding-top: 1rem; }
+.request-row { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 0.75rem; }
+.request-row > .grow { flex: 1 1 14rem; min-width: 0; }
+.request-note { overflow-wrap: anywhere; white-space: pre-wrap; color: var(--ink-2); }
+
+.field-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(15rem, 100%), 1fr)); gap: 1rem 1.5rem; }
+.audit-table th[scope="row"] { font-weight: 560; }
+
+.plan-note { display: flex; align-items: center; gap: 0.6rem; padding: 0.6rem clamp(1rem, 2.5vw, 2rem); background: var(--info-soft); }
+.plan-note.is-bad { background: var(--bad-soft); }
+.plan-note .icon { flex: none; }

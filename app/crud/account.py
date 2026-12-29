@@ -25,6 +25,8 @@ BAD_LINK = "Invalid or expired token"
 
 
 def get_account_by_email(db: Session, email: str):
+    if "\x00" in email:  # PostgreSQL does not accept it, and it cannot be in an address
+        return None
     return db.query(Account).filter(Account.email == email).first()
 
 def _check_email_is_free(db: Session, email: str):

@@ -10,20 +10,23 @@ import { refreshPulse } from "../pulse.js";
 import { currentBranch, isOwner, store } from "../store.js";
 import { areaCode, createLoader, emptyState, linkButton, notice, status } from "../ui.js";
 import { accountSection } from "./account.js";
+import { announcementsSection } from "./announcements.js";
 import { describeHours, staffText } from "./area-dialogs.js";
-import { branchesSection, companySection, hoursSection } from "./branch.js";
+import { branchesSection, hoursSection } from "./branch.js";
+import { auditSection, companySection, rulesSection } from "./company.js";
 import { managersSection } from "./managers.js";
-import { ruleList } from "./rules.js";
 
 /** `owner`: only the owner sees it. `branch`: it is about the chosen branch. */
 const SECTIONS = [
-  { id: "empresa", label: "Empresa", icon: "store", owner: true, title: "Empresa", lead: "Los datos generales de la cuenta.", draw: companySection },
+  { id: "empresa", label: "Empresa", icon: "store", owner: true, title: "Empresa", lead: "Los datos generales y la copia de tu información.", draw: companySection },
   { id: "sucursales", label: "Sucursales", icon: "home", owner: true, title: "Sucursales", lead: "Cada una tiene su equipo, sus áreas, sus horarios y su semana.", draw: branchesSection },
   { id: "horarios", label: "Horarios", icon: "clock", branch: true, title: "Horario semanal", lead: "Si cierra más temprano de lo que abre, cierra al día siguiente: 18:00 a 02:00. Sin restricción quiere decir que ese día la sucursal no limita a las áreas.", draw: hoursSection },
   { id: "areas", label: "Áreas y puestos", icon: "areas", branch: true, title: "Áreas y puestos", lead: "Cuánta gente necesita cada área y qué puestos tiene.", draw: areasSection },
-  { id: "reglas", label: "Reglas de turnos", icon: "rules", title: "Reglas de turnos", lead: "Se cumplen siempre, en todas las sucursales. No se pueden cambiar.", draw: rulesSection },
+  { id: "reglas", label: "Reglas de turnos", icon: "rules", title: "Reglas de turnos", lead: "Valen para todas las sucursales y se revisan en cada cambio.", draw: rulesSection },
+  { id: "mensajes", label: "Mensajes al equipo", icon: "team", branch: true, title: "Mensajes al equipo", lead: "Los leen en su teléfono quienes tienen acceso a la app.", draw: announcementsSection },
   { id: "avisos", label: "Avisos", icon: "bell", title: "Avisos", lead: "Qué querés ver en la campana y en el panel. Se guarda en este dispositivo.", draw: alertsSection },
   { id: "permisos", label: "Accesos y permisos", icon: "key", owner: true, title: "Accesos y permisos", lead: "Cada encargado maneja una sola sucursal con su propio correo y contraseña.", draw: managersSection },
+  { id: "actividad", label: "Actividad", icon: "history", owner: true, title: "Registro de actividad", lead: "Quién cambió qué, en toda la empresa. Lo más nuevo va primero.", draw: auditSection },
   { id: "integraciones", label: "Integraciones", icon: "plug", title: "Integraciones", lead: "Con qué otros sistemas se conecta GastroScheduler.", draw: integrationsSection },
   { id: "cuenta", label: "Tu cuenta", icon: "user", title: "Tu cuenta", lead: "Tus datos, el tema y la contraseña.", draw: accountSection },
 ];
@@ -73,22 +76,18 @@ function areasSection(content, { signal }) {
   });
 }
 
-function rulesSection(content) {
-  replace(content, h("section", { class: "panel" }, ruleList()), h("p", { class: "muted" }, "Lo que sí podés cambiar: ", h("a", { href: link("/ajustes", { seccion: "horarios" }) }, "los horarios"), ", ", h("a", { href: "#/areas" }, "el mínimo y el máximo de cada área"), " y ", h("a", { href: "#/equipo" }, "las horas de contrato de cada persona"), "."));
-}
-
 function alertsSection(content) {
   const muted = mutedKinds();
   replace(content, h("section", { class: "panel" }, h("ul", { class: "plain-list" }, Object.entries(ALERT_KINDS).map(([kind, { label, hint }]) => h("li", null, h("label", { class: "toggle-row" },
     h("input", { type: "checkbox", checked: !muted.has(kind), on: { change: (event) => { muteKind(kind, !event.target.checked); refreshPulse(); } } }), h("span", null, h("strong", null, label), h("span", { class: "cell-sub" }, hint))))))),
-  h("p", { class: "muted" }, "Los avisos se calculan con los datos guardados cuando abrís la app. No se mandan por correo ni al teléfono."));
+  h("p", { class: "muted" }, "Son para vos: se calculan con los datos guardados cuando abrís la app. Al equipo le llegan aparte, cuando publicás."));
 }
 
 function integrationsSection(content) {
   const mail = store.config.email_verification;
   const row = (title, text, state) => h("li", { class: "integration" }, h("div", null, h("strong", null, title), h("p", { class: "muted" }, text)), state);
   replace(content, h("section", { class: "panel" }, h("ul", { class: "plain-list" },
-    row("Correo de verificación", mail ? "El servidor manda el enlace para verificar cada cuenta nueva." : "El servidor no tiene un proveedor de correo: las cuentas entran sin verificar su dirección.", status(mail ? "good" : "plain", mail ? "Activo" : "Sin configurar", mail ? "check" : undefined)),
-    row("Planillas (CSV)", "Podés descargar la semana desde Turnos y los totales desde Análisis, y abrirlos en Excel o Google Sheets.", h("a", { href: "#/analisis" }, "Ir a Análisis")))),
+    row("Correo", mail ? "Manda las invitaciones, los avisos de turnos nuevos y los enlaces para recuperar la contraseña." : "El servidor no tiene un proveedor de correo: los enlaces se pasan a mano y los avisos se ven solo en la app.", status(mail ? "good" : "plain", mail ? "Activo" : "Sin configurar", mail ? "check" : undefined)),
+    row("Planillas (CSV)", "Podés descargar la semana desde Turnos y los totales desde Análisis, y abrirlos en Excel o Google Sheets. La planilla es el plan, no un registro de las horas trabajadas.", h("a", { href: "#/analisis" }, "Ir a Análisis")))),
   notice("info", "Por ahora no hay conexión con sistemas de sueldos, reloj de fichadas, calendarios ni punto de venta. Cuando exista alguna, va a aparecer acá."));
 }

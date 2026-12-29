@@ -3,6 +3,7 @@
 import { DAY_MINUTES, DAYS_SHORT, dayNumber, fullDate, monthShort } from "../dates.js";
 import { h } from "../dom.js";
 import { hours, num, plural } from "../format.js";
+import { staffRange } from "./area-dialogs.js";
 import { weeklyHours } from "../hours.js";
 import { icon } from "../icons.js";
 import { link } from "../router.js";
@@ -44,7 +45,7 @@ function coverageRow(context, area, laneClass) {
   const { model } = context;
   const style = model.styleOf(area.id);
   return h("tr", { class: style.tone },
-    h("th", { scope: "row" }, h("span", { class: "row-name" }, areaCode(style), h("span", { class: "clip" }, area.name)), h("span", { class: "row-sub" }, `${area.minimum_staff} a ${area.maximum_staff} personas`)),
+    h("th", { scope: "row" }, h("span", { class: "row-name" }, areaCode(style), h("span", { class: "clip" }, area.name)), h("span", { class: "row-sub" }, staffRange(area))),
     WEEK.map((day) => {
       const cell = model.coverage.get(area.id)[day];
       if (!cell.open) return h("td", { class: laneClass(day) }, h("span", { class: "sr-only" }, "No abre"));
@@ -73,16 +74,16 @@ function personRow(context, person, laneClass) {
       let content;
       if (items.length > 0) content = items.map((item, i) => shiftButton(context, item, spoken, i === 0 ? key : { focusKey: `c-${person.id}-${day}-${i}` }));
       else if (lock) content = h("button", { type: "button", class: `cell lock-cell off-${lock.lock_reason ?? "none"}`, data: key, title: lock.note ?? undefined, "aria-label": `${spoken}: bloqueado, ${lockText(lock.lock_reason)}. Ver`, on: { click: () => openLockDialog(context, lock, person) } }, icon(lock.lock_reason ?? "lock", 16), h("span", { class: "clip" }, lockText(lock.lock_reason)));
-      else if (model.isClosed(day) || person.gone) content = h("span", { class: "sr-only" }, model.isClosed(day) ? "Cerrado" : "Sin turno");
+      else if (model.isClosed(day) || !person.is_active) content = h("span", { class: "sr-only" }, model.isClosed(day) ? "Cerrado" : "Sin turno");
       else content = h("button", { type: "button", class: "cell free-cell", data: key, "aria-label": `${spoken}: sin turno. Agregar`, on: { click: () => openShiftDialog(context, { employeeId: person.id, day }) } }, icon("plus", 18));
       return h("td", { class: laneClass(day), data: { person: person.id, day } }, content);
     }));
 }
 
-const rolesOf = (model, person) => person.role_ids.map((id) => model.roles.get(id)?.name).filter(Boolean).join(", ") || (person.gone ? "" : "Sin puesto");
+const rolesOf = (model, person) => person.role_ids.map((id) => model.roles.get(id)?.name).filter(Boolean).join(", ") || (person.gone ? "" : person.is_active ? "Sin puesto" : "Inactiva");
 
 export function hoursLine(worked, contracted, person) {
-  if (person.gone) return h("span", { class: "row-sub" }, hours(worked));
+  if (!person.is_active) return h("span", { class: "row-sub" }, hours(worked));
   const over = worked > contracted + 0.05;
   return h("span", { class: ["row-sub", "hours-line", over && "is-over"] },
     h("span", null, h("strong", null, num(worked)), ` de ${hours(contracted)}`, over && h("span", { class: "over-note" }, ` (+${num(worked - contracted)})`)),
@@ -97,13 +98,13 @@ function shiftButton(context, item, spoken, data) {
   const person = model.employees.get(item.shift.employee_id);
   const card = h("button", {
     type: "button", data: person.gone ? data : { ...data, drag: item.shift.id }, class: ["cell", "shift", style.tone, !model.matches(item) && "is-faded", problems && "has-problem"], title: problems ? `Atención: ${problems.join("; ")}` : undefined,
-    "aria-label": `${spoken}: ${spokenRange(item)}, ${model.roleName(item.shift.role_id)}${style.area ? `, ${style.area.name}` : ""}${problems ? `. Atención: ${problems.join("; ")}` : ""}. Editar`,
+    "aria-label": `${spoken}: ${spokenRange(item)}, ${model.roleName(item.shift.role_id)}${style.area ? `, ${style.area.name}` : ""}${item.shift.is_pinned ? ", fijo" : ""}${problems ? `. Atención: ${problems.join("; ")}` : ""}. Editar`,
     on: {
       click: () => openShiftDialog(context, { shift: item.shift }),
       contextmenu: (event) => { event.preventDefault(); shiftMenu(context, item, card, event.clientX || event.clientY ? { x: event.clientX, y: event.clientY } : undefined); },
     },
   }, h("span", { class: "shift-text" },
-    h("span", { class: "shift-time" }, timeRange(item), problems && icon("alert", 14)),
+    h("span", { class: "shift-time" }, timeRange(item), problems ? icon("alert", 14) : item.shift.is_pinned && icon("pin", 13)),
     h("span", { class: "shift-role" }, areaCode(style), h("span", { class: "clip" }, model.roleName(item.shift.role_id)))), drawn.el);
   const more = h("button", { type: "button", class: "more-btn", tabIndex: -1, "aria-label": `Acciones del turno de ${spoken}`, "aria-haspopup": "menu", "aria-expanded": "false", on: { click: () => shiftMenu(context, item, more) } }, icon("more", 16));
   return h("div", { class: "slot" }, card, !person.gone && more);

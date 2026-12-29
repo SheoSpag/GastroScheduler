@@ -1,8 +1,17 @@
 // Mirror of app/utils/shift_rules.py: when each area is open, plus the staff it has at every moment.
 import { DAY_MINUTES, minutesFrom, timeToMinutes } from "./dates.js";
+import { store } from "./store.js";
 
-export const MAX_SHIFT_MINUTES = 480;
-export const MIN_REST_MINUTES = 660;
+const DEFAULT_RULES = { min_shift_minutes: 240, max_shift_minutes: 480, min_rest_minutes: 660, max_days_per_week: 6, max_week_minutes: 2880, notice_days: 4, breaks_paid: true };
+/** The rules of the company, which the owner can change in Ajustes. */
+export const rules = () => store.me?.settings ?? DEFAULT_RULES;
+/** Those of one person: under 18 the law is stricter. */
+export const rulesFor = (person) => (person?.is_minor ? { ...rules(), max_shift_minutes: Math.min(480, rules().max_shift_minutes), min_rest_minutes: Math.max(720, rules().min_rest_minutes) } : rules());
+
+/** The breaks that a shift must include, as the server works them out. They are part of its length. */
+export const breakMinutes = (minutes) => (minutes > 540 ? 45 : minutes > 360 ? 30 : 0);
+/** What counts against the contract, in hours. */
+export const paidHours = (minutes) => (minutes - (rules().breaks_paid ? 0 : breakMinutes(minutes))) / 60;
 
 /** Minutes from midnight, or null when equal times mean "no restriction". Closing earlier is the next day. */
 export function span(opening, closing) {
@@ -53,17 +62,32 @@ export function openIntervals(area, settings, days, firstWeekday = 0) {
   return result;
 }
 
-/** Staff of an area along one opening: consecutive {start, end, count} segments. */
-export function staffing(interval, shifts) {
+/** The rush hours of an area as {start, end, staff} from Monday 00:00. Those of a Sunday night also count at the start of the week. */
+export function peaksOf(area) {
+  return (area.peaks ?? []).flatMap((peak) => {
+    const start = peak.week_day * DAY_MINUTES + timeToMinutes(peak.start_time);
+    const length = timeToMinutes(peak.end_time) - timeToMinutes(peak.start_time);
+    const end = start + (length > 0 ? length : length + DAY_MINUTES);
+    const one = { start, end, staff: peak.minimum_staff };
+    return end > 7 * DAY_MINUTES ? [one, { ...one, start: start - 7 * DAY_MINUTES, end: end - 7 * DAY_MINUTES }] : [one];
+  });
+}
+
+/** Staff of an area along one opening: consecutive {start, end, count, needed} segments. During a peak, its number replaces the minimum. */
+export function staffing(interval, shifts, area) {
+  const peaks = peaksOf(area);
   const cuts = new Set([interval.start, interval.end]);
-  for (const shift of shifts) for (const at of [shift.start, shift.end]) if (at > interval.start && at < interval.end) cuts.add(at);
+  for (const item of [...shifts, ...peaks]) for (const at of [item.start, item.end]) if (at > interval.start && at < interval.end) cuts.add(at);
   const points = [...cuts].sort((a, b) => a - b);
   const segments = [];
   for (let i = 0; i < points.length - 1; i++) {
     const [start, end] = [points[i], points[i + 1]];
     const count = shifts.filter((shift) => shift.start <= start && shift.end >= end).length;
-    if (segments.at(-1)?.count === count) segments.at(-1).end = end;
-    else segments.push({ start, end, count });
+    const busy = peaks.filter((peak) => peak.start < end && start < peak.end).map((peak) => peak.staff);
+    const needed = Math.min(area.maximum_staff, busy.length > 0 ? Math.max(...busy) : area.minimum_staff);
+    const last = segments.at(-1);
+    if (last?.count === count && last.needed === needed) last.end = end;
+    else segments.push({ start, end, count, needed });
   }
   return segments;
 }
@@ -93,10 +117,10 @@ export function analyseWeek(monday, { areas, roles, settings, shifts }) {
     for (const interval of openIntervals(area, settings, [0, 1, 2, 3, 4, 5, 6])) {
       const cell = days[interval.day];
       cell.open = true;
-      for (const segment of staffing(interval, own)) {
+      for (const segment of staffing(interval, own, area)) {
         cell.segments.push(segment);
-        cell.required += (area.minimum_staff * (segment.end - segment.start)) / 60;
-        cell.missing += (Math.max(0, area.minimum_staff - segment.count) * (segment.end - segment.start)) / 60;
+        cell.required += (segment.needed * (segment.end - segment.start)) / 60;
+        cell.missing += (Math.max(0, segment.needed - segment.count) * (segment.end - segment.start)) / 60;
         if (segment.count > area.maximum_staff) cell.over = true;
       }
       first = Math.min(first, interval.start - interval.day * DAY_MINUTES);

@@ -4,6 +4,7 @@ import { buildModel, fetchWeeks, metricsOf } from "../data.js";
 import { DAYS, addDays, clock, diffDays, firstWeekOf, isIsoDate, lastOfMonth, mondayOf, monthLabel, monthOfWeek, today, weekLabelLong, weekday } from "../dates.js";
 import { h, replace } from "../dom.js";
 import { hours, moneyWhole, num, plural, sentence } from "../format.js";
+import { paidHours } from "../hours.js";
 import { icon } from "../icons.js";
 import { openMenu } from "../menu.js";
 import { rewrite } from "../router.js";
@@ -12,11 +13,12 @@ import { areaCode, button, createLoader, emptyState, monthPicker, notice, segmen
 import { needsSetup, onboarding } from "./onboarding.js";
 import { openShiftDialog } from "./shift-dialog.js";
 import { renderDay } from "./week-day.js";
-import { askGenerate, generationPanel, isGenerating, onGenerationChange } from "./week-generate.js";
+import { askGenerate, countsOf, generationPanel, isGenerating, onGenerationChange } from "./week-generate.js";
 import { renderGrid } from "./week-grid.js";
 import { renderList } from "./week-list.js";
 import { renderMonth } from "./week-month.js";
 import { buildPrintSheet } from "./week-print.js";
+import { createPublisher } from "./week-publish.js";
 
 const wideEnough = window.matchMedia("(min-width: 900px)");
 const VIEWS = [{ id: "semana", label: "Semana" }, { id: "mes", label: "Mes" }, { id: "lista", label: "Lista" }];
@@ -35,18 +37,19 @@ export function mount(main, { params, signal }) {
   const picker = h("div");
   const share = button("Compartir", { iconName: "download", "aria-haspopup": "menu", "aria-expanded": "false", onClick: () => openShare() });
   const add = button("Agregar turno", { iconName: "plus", "data-focus-key": "add-shift", onClick: () => state.model && openShiftDialog(context(), { day: state.day }) });
-  const generateButton = button("Generar semana", { kind: "primary", iconName: "wand", "data-focus-key": "generate", onClick: () => state.data && askGenerate({ branchId, monday: state.monday, count: state.model.placed.length }) });
+  const generateButton = button("Generar semana", { kind: "primary", iconName: "wand", "data-focus-key": "generate", onClick: () => state.data && askGenerate({ branchId, monday: state.monday, ...countsOf(state.model) }) });
   const search = h("input", { type: "search", id: "week-search", placeholder: "Buscar persona", "aria-label": "Buscar persona", autocomplete: "off", on: { input: () => { state.query = search.value; draw(); } } });
   const viewSlot = h("div");
   const areaSlot = h("div");
   const roleSlot = h("div");
   const toolbar = h("div", { class: "toolbar" }, viewSlot, h("div", { class: "search-box is-short" }, icon("search", 18), search), areaSlot, roleSlot);
+  const publisher = createPublisher({ branchId, reload: () => reload({ quiet: true }), namesOf: () => state.model.employees, onPublished: () => drawPanel() });
   const summary = h("div", { class: "week-summary", role: "status" });
   const panel = h("div", { class: "week-panel" });
   const body = h("div", { class: "week-body" });
   const load = createLoader(body, { signal, rows: 10 });
 
-  replace(main, h("header", { class: "week-head" }, h("div", { class: "week-when" }, title, picker), h("div", { class: "actions" }, share, add, generateButton)), toolbar, panel, body, summary);
+  replace(main, h("header", { class: "week-head" }, h("div", { class: "week-when" }, title, picker), h("div", { class: "actions" }, share, add, generateButton)), publisher.el, toolbar, panel, body, summary);
 
   const isMonth = () => state.view === "mes";
   /** A month is read whole, from the Monday of its first day to the Sunday of its last one. */
@@ -85,7 +88,7 @@ export function mount(main, { params, signal }) {
         : weekPicker(monday, (next) => go({ monday: next, day: next === mondayOf(today()) ? weekday(today()) : state.day })));
     });
     const { from, weeks } = rangeOf();
-    if (state.data && state.loaded === `${from}/${weeks}`) draw();
+    if (state.data && state.loaded === `${from}/${weeks}`) { draw(); if (isMonth()) publisher.hide(); else publisher.show(monday, signal); }
     else reload();
   }
 
@@ -105,7 +108,11 @@ export function mount(main, { params, signal }) {
       drawButtons();
       drawPanel();
     }
-    return load((abort) => fetchWeeks(branchId, from, weeks, abort), (data) => { state.data = data; state.loaded = `${from}/${weeks}`; draw(); }, { quiet });
+    return load((abort) => fetchWeeks(branchId, from, weeks, abort), (data) => { state.data = data; state.loaded = `${from}/${weeks}`; draw(); refreshPublication(); }, { quiet });
+  }
+
+  function refreshPublication() {
+    if (isMonth()) publisher.hide(); else publisher.refresh(state.monday, signal);
   }
 
   const context = () => ({
@@ -186,12 +193,12 @@ export function mount(main, { params, signal }) {
       h("div", null, h("strong", null, num(totals.shifts)), totals.shifts === 1 ? "turno" : "turnos"),
       h("div", null, h("strong", null, num(totals.people)), `de ${plural(model.people.filter((person) => !person.gone).length, "persona", "personas")} con turnos`),
       totals.cost > 0 && h("div", null, h("strong", null, moneyWhole(totals.cost)), "en sueldos", totals.unpriced > 0 && ` (falta el valor hora de ${plural(totals.unpriced, "persona", "personas")})`, totals.gone > 0 && ` (sin ${plural(totals.gone, "persona", "personas")} que ya no ${totals.gone === 1 ? "está" : "están"} en la sucursal)`),
-      h("div", { class: "saved" }, icon("check", 16), "Los cambios se guardan solos"));
+      h("div", { class: "saved" }, icon("check", 16), "Se guarda solo. El equipo lo ve cuando publicás"));
   }
 
   function drawPanel() {
     generateButton.setAttribute("aria-disabled", String(isGenerating(branchId, state.monday)));
-    replace(panel, !isMonth() && generationPanel({ branchId, monday: state.monday, count: state.model?.placed.length ?? 0, reload: () => reload() }));
+    replace(panel, !isMonth() && generationPanel({ branchId, monday: state.monday, model: state.model, reload: () => reload() }));
   }
 
   function openShare() {
@@ -199,14 +206,15 @@ export function mount(main, { params, signal }) {
     openMenu(share, [
       { label: "Imprimir la semana", hint: isMonth() ? "Elegí antes la vista Semana" : "Una hoja A4 para la cocina", icon: "print", disabled: nothing || isMonth() || state.model.isEmpty, run: () => window.print() },
       { label: isMonth() ? "Descargar el mes" : "Descargar la semana", hint: "Planilla para Excel o Google Sheets (CSV)", icon: "download", disabled: nothing, run: exportCsv },
-      "-", { note: "El equipo no recibe avisos de la app: compartí la hoja o la planilla." },
+      { label: "Copiar mensaje para el grupo", hint: isMonth() ? "Elegí antes la vista Semana" : publisher.published ? "Con lo último que publicaste" : "Primero publicá la semana", icon: "copy", disabled: isMonth() || !publisher.published, run: publisher.openMessage },
+      "-", { note: "La hoja y la planilla salen de los turnos en pantalla, estén publicados o no." },
     ], { label: "Compartir" });
   }
 
   function exportCsv() {
     const { from, weeks } = rangeOf();
     const month = monthOfWeek(state.monday);
-    const rows = [["Fecha", "Día", "Persona", "Puesto", "Área", "Entrada", "Salida", "Horas", "Valor hora", "Costo"]];
+    const rows = [["Fecha", "Día", "Persona", "Puesto", "Área", "Entrada", "Salida", "Horas", "Horas pagas", "Valor hora", "Costo"]];
     for (let i = 0; i < weeks; i++) {
       const model = buildModel(addDays(from, 7 * i), state.data, state);
       const shown = new Set(model.people.map((person) => person.id));
@@ -214,8 +222,9 @@ export function mount(main, { params, signal }) {
         if (!model.matches(item) || !shown.has(item.shift.employee_id) || (isMonth() && !item.shift.date.startsWith(month))) continue;
         const person = model.employees.get(item.shift.employee_id);
         const length = (item.end - item.start) / 60;
+        const paid = paidHours(item.end - item.start);
         const wage = typeof person.hourly_wage === "number" ? person.hourly_wage : "";
-        rows.push([item.shift.date, sentence(DAYS[item.day]), person.name, model.roleName(item.shift.role_id), model.styleOf(item.areaId).area?.name ?? "", clock(item.start), clock(item.end), length, wage, wage === "" ? "" : length * wage]);
+        rows.push([item.shift.date, sentence(DAYS[item.day]), person.name, model.roleName(item.shift.role_id), model.styleOf(item.areaId).area?.name ?? "", clock(item.start), clock(item.end), length, paid, wage, wage === "" ? "" : paid * wage]);
       }
     }
     if (rows.length === 1) return toast("No hay turnos para descargar con estos filtros.", "bad");

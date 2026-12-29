@@ -1,5 +1,6 @@
 // Native <dialog>: focus trap, Esc and inert background come from the browser; focus goes back to the opener.
 import { h, uid } from "./dom.js";
+import { t } from "./i18n.js";
 import { isStale } from "./api.js";
 import { button, iconButton, notice } from "./ui.js";
 
@@ -12,7 +13,7 @@ export function closeAllDialogs() {
   for (const dialog of [...open].reverse()) dialog.close({ force: true });
 }
 
-const askDiscard = () => confirmDialog({ title: "¿Descartar los cambios?", message: "Lo que escribiste todavía no se guardó.", confirmLabel: "Descartar", cancelLabel: "Seguir editando", danger: true });
+const askDiscard = () => confirmDialog({ title: t("¿Descartar los cambios?"), message: t("Lo que escribiste todavía no se guardó."), confirmLabel: t("Descartar"), cancelLabel: t("Seguir editando"), danger: true });
 
 /** For the router: what to ask before leaving with dialogs open. */
 export function dialogGuard() {
@@ -75,7 +76,7 @@ export function openDialog({ title, body, size = "m", isDirty = () => false, isB
 
   api.el = h("dialog", { class: `dialog dialog-${size}`, "aria-labelledby": titleId },
     h("div", { class: "dialog-frame" },
-      h("header", { class: "dialog-head" }, h("h2", { id: titleId, tabIndex: -1 }, title), iconButton("Cerrar", "close", () => api.tryClose())),
+      h("header", { class: "dialog-head" }, h("h2", { id: titleId, tabIndex: -1 }, title), iconButton(t("Cerrar"), "close", () => api.tryClose())),
       h("div", { class: "dialog-body" }, body)));
 
   api.el.addEventListener("cancel", (event) => { event.preventDefault(); api.tryClose(); });
@@ -101,7 +102,7 @@ export function openDialog({ title, body, size = "m", isDirty = () => false, isB
  * Resolves to true once confirmed (and once `action` has succeeded, if given); errors of `action`
  * are shown inside, so that nothing is lost. `acknowledge` adds a checkbox for the heaviest deletions.
  */
-export function confirmDialog({ title, message, points = [], confirmLabel, busyLabel = "Un momento…", cancelLabel = "Cancelar", danger = false, acknowledge, action, onStale }) {
+export function confirmDialog({ title, message, points = [], confirmLabel, busyLabel = t("Un momento…"), cancelLabel = t("Cancelar"), danger = false, acknowledge, action, onStale }) {
   return new Promise((resolve) => {
     let busy = false;
     let done = false;

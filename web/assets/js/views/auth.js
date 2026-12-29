@@ -1,34 +1,65 @@
-// Entrar, crear cuenta, verificar el correo y el cambio obligatorio de contraseña.
+// Las pantallas de antes de entrar: entrar, crear cuenta, verificar, recuperar el acceso e invitaciones.
 import { post, request } from "../api.js";
 import { h, replace } from "../dom.js";
-import { createForm, emailError, nameError, passwordError, required, textField } from "../forms.js";
+import { createForm, emailError, nameError, passwordError, required, selectField, textField } from "../forms.js";
+import { LANGUAGES, language, savedLanguage, setLanguage, t } from "../i18n.js";
 import { enter, goToIntended, leaveSession } from "../main.js";
 import { parseHash, rewrite } from "../router.js";
+import { CURRENCIES, usualCurrency } from "../regions.js";
 import { brandMark } from "../shell.js";
-import { store } from "../store.js";
+import { clearSession, store } from "../store.js";
 import { button, linkButton, notice, skeleton } from "../ui.js";
 
 /** A picture of the product itself: one evening of a restaurant drawn as shifts. */
 const EVENING = [["tone-1", 2, 34, "Cocina"], ["tone-1", 40, 44, "Cocina"], ["tone-2", 12, 30, "Salón"], ["tone-2", 46, 42, "Salón"], ["tone-3", 52, 46, "Barra"], ["tone-4", 30, 38, "Caja"]];
 
-function layout(main, title, lead, ...content) {
+/** `again` draws the same screen in another language; without it there is no choice of language. */
+function layout(main, title, lead, again, ...content) {
   replace(main, h("div", { class: "auth" },
     h("section", { class: "auth-side", "aria-hidden": "true" },
       h("p", { class: "auth-brand" }, brandMark(), "GastroScheduler"),
-      h("p", { class: "auth-claim" }, "La semana del restaurante, turno por turno."),
+      h("p", { class: "auth-claim" }, t("La semana del restaurante, turno por turno.")),
       h("div", { class: "auth-rails" }, EVENING.map(([tone, start, width, name]) => h("div", { class: `auth-rail ${tone}`, vars: { start: `${start}%`, width: `${width}%` } }, h("span", null, name))))),
-    h("section", { class: "auth-main" }, h("div", { class: "auth-box" }, h("h1", { tabIndex: -1 }, title), lead && h("p", { class: "lead" }, lead), content))));
+    h("section", { class: "auth-main" }, h("div", { class: "auth-box" }, h("h1", { tabIndex: -1 }, title), lead && h("p", { class: "lead" }, lead), content, again && languages(again)), legalLinks())));
 }
 
-const emailField = (value = "") => textField({ name: "email", label: "Correo", type: "email", value, autocomplete: "username", inputmode: "email", autocapitalize: "none", spellcheck: "false" });
+const languages = (again) => h("div", { class: "auth-langs", role: "group", "aria-label": t("Idioma") }, LANGUAGES.map(([code, name]) => h("button", {
+  type: "button", lang: code, "aria-pressed": code === language(), data: { focusKey: `lang-${code}` },
+  on: { click: () => { setLanguage(code, { remember: true }); again(); document.querySelector(`[data-focus-key="lang-${code}"]`)?.focus(); } },
+}, name)));
+
+/** Privacy, imprint and terms, if whoever runs the server has published them. */
+export function legalLinks() {
+  const { links = {}, support_email: support } = store.config;
+  const items = [["privacy", "Privacidad"], ["imprint", "Aviso legal"], ["terms", "Condiciones"]].filter(([key]) => links[key]).map(([key, text]) => h("a", { href: links[key], target: "_blank", rel: "noopener noreferrer" }, t(text)));
+  if (support) items.push(h("a", { href: `mailto:${support}` }, t("Ayuda")));
+  return items.length > 0 && h("p", { class: "auth-legal" }, items);
+}
+
+const focusTitle = (main) => main.querySelector("h1").focus();
+const emailField = (value = "") => textField({ name: "email", label: t("Correo"), type: "email", value, autocomplete: "username", inputmode: "email", autocapitalize: "none", spellcheck: "false" });
+/** Employees without an email have a user name. */
+const loginField = (value = "") => textField({ name: "email", label: t("Correo o usuario"), value, autocomplete: "username", inputmode: "email", autocapitalize: "none", spellcheck: "false", maxlength: 320 });
+const newPasswordFields = () => [
+  textField({ name: "password", label: t("Contraseña nueva"), type: "password", autocomplete: "new-password", hint: t("12 caracteres o más. Una frase corta funciona bien.") }),
+  textField({ name: "repeat", label: t("Repetí la contraseña nueva"), type: "password", autocomplete: "new-password" }),
+];
+const newPasswordProblems = (values) => ({ password: passwordError(values.password), repeat: values.repeat === values.password ? null : t("No coincide con la contraseña nueva.") });
+const isBadLink = (error) => error.code === "Invalid or expired token" || (error.status === 422 && !error.fields.password);
+/** The token leaves the address bar so that it is not kept in the history. */
+function takeToken(path, params) {
+  if (params.token) rewrite(path, {});
+  return params.token;
+}
 
 export function login(main) {
+  setLanguage(savedLanguage());
   const { params } = parseHash();
   const extra = h("div", { "aria-live": "polite" });
   const form = createForm({
-    fields: [emailField(), textField({ name: "password", label: "Contraseña", type: "password", autocomplete: "current-password" })],
-    submitLabel: "Entrar", busyLabel: "Entrando…",
-    validate: (values) => ({ email: emailError(values.email), password: required(values.password) }),
+    fields: [loginField(), textField({ name: "password", label: t("Contraseña"), type: "password", autocomplete: "current-password" })],
+    submitLabel: t("Entrar"), busyLabel: t("Entrando…"),
+    validate: (values) => ({ email: required(values.email, t("Escribí tu correo o tu usuario.")), password: required(values.password) }),
     async onSubmit(values) {
       replace(extra);
       try {
@@ -40,56 +71,62 @@ export function login(main) {
       goToIntended();
     },
   });
-  layout(main, "Entrar", null,
-    params.volver && notice("info", "Entrá para seguir donde estabas."),
+  layout(main, t("Entrar"), null, () => login(main),
+    params.volver && notice("info", t("Entrá para seguir donde estabas.")),
     form.el, extra,
-    store.config.signup_enabled && h("p", { class: "auth-alt" }, "¿Es la primera vez? ", h("a", { href: "#/crear-cuenta" }, "Creá la cuenta de tu empresa")),
-    h("p", { class: "auth-alt" }, "¿Olvidaste la contraseña? Si sos encargado, el dueño te da una nueva desde Ajustes. Si sos el dueño, la restablece quien administra el servidor."));
+    h("p", { class: "auth-alt" }, store.config.email_verification ? h("a", { href: "#/recuperar" }, t("¿Olvidaste la contraseña?"))
+      : "¿Olvidaste la contraseña? Si sos encargado, el dueño te da una nueva desde Ajustes. Si sos el dueño, la restablece quien administra el servidor."),
+    store.config.signup_enabled && h("p", { class: "auth-alt" }, t("¿Es la primera vez?"), " ", h("a", { href: "#/crear-cuenta" }, t("Creá la cuenta de tu empresa"))));
 }
 
 export function signup(main) {
+  setLanguage("es");
   if (!store.config.signup_enabled) {
-    layout(main, "El registro está cerrado", "Por ahora no se crean cuentas nuevas desde acá. Si trabajás en un restaurante que ya usa GastroScheduler, pedile el acceso al dueño.", linkButton("Entrar", "#/entrar", "primary"));
+    layout(main, "El registro está cerrado", "Por ahora no se crean cuentas nuevas desde acá. Si trabajás en un restaurante que ya usa GastroScheduler, pedile el acceso al dueño.", null, linkButton("Entrar", "#/entrar", "primary"));
     return;
   }
+  const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
   const form = createForm({
     draftKey: "signup",
     fields: [
       textField({ name: "company_name", label: "Nombre de la empresa", autocomplete: "organization", maxlength: 120 }),
       emailField(),
       textField({ name: "password", label: "Contraseña", type: "password", autocomplete: "new-password", hint: "12 caracteres o más. Una frase corta funciona bien." }),
+      selectField({ name: "currency", label: "Moneda de los sueldos", options: CURRENCIES, value: usualCurrency(zone) }),
     ],
     submitLabel: "Crear cuenta", busyLabel: "Creando la cuenta…",
     validate: (values) => ({ company_name: nameError(values.company_name), email: emailError(values.email), password: passwordError(values.password) }),
     async onSubmit(values) {
       const email = values.email.trim();
-      const result = await post("/auth/signup", { company_name: values.company_name.trim(), email, password: values.password });
+      const body = { company_name: values.company_name.trim(), email, password: values.password, currency: values.currency };
+      // The browser may know its time zone by a name that the server does not: then the one of the server stays.
+      const result = await post("/auth/signup", { ...body, time_zone: zone }).catch((error) => { if (error.fields.time_zone) return post("/auth/signup", body); throw error; });
       if (result.verification_required) checkInbox(main, email);
       else { await enter(result.account); goToIntended(); }
     },
   });
-  layout(main, "Crear cuenta", "Una cuenta por empresa. Después sumás las sucursales y sus encargados.", form.el, h("p", { class: "auth-alt" }, "¿Ya tenés cuenta? ", h("a", { href: "#/entrar" }, "Entrar")));
+  layout(main, "Crear cuenta", "Una cuenta por empresa. Después sumás las sucursales y sus encargados.", null, form.el, h("p", { class: "auth-alt" }, "¿Ya tenés cuenta? ", h("a", { href: "#/entrar" }, "Entrar")));
 }
 
 function checkInbox(main, email) {
-  layout(main, "Revisá tu correo", null,
-    h("p", null, "Mandamos un enlace a ", h("strong", null, email), ". Abrilo para activar la cuenta y después entrá."),
+  layout(main, "Revisá tu correo", null, null,
+    h("p", null, "Mandamos un enlace a ", h("strong", null, email), ". Abrilo y escribí tu contraseña para activar la cuenta."),
     h("p", { class: "muted" }, "Si no aparece en unos minutos, mirá en correo no deseado."),
     resend(email), linkButton("Ir a Entrar", "#/entrar"));
-  main.querySelector("h1").focus();
+  focusTitle(main);
 }
 
 /** The answer is the same whether or not the address exists, so the text does not confirm it either. */
 function resend(email) {
   const status = h("p", { class: "muted", role: "status" });
   let busy = false;
-  const send = button("Reenviar el correo de verificación", { onClick: async () => {
+  const send = button(t("Mandar el enlace de verificación"), { onClick: async () => {
     if (busy) return;
     busy = true;
-    status.textContent = "Enviando…";
+    status.textContent = t("Enviando…");
     try {
       await post("/auth/resend-verification", { email });
-      status.textContent = `Listo. Si ${email} tiene una cuenta sin verificar, el correo está en camino.`;
+      status.textContent = t("Si esa cuenta existe, el enlace está en camino. Sirve durante una hora.").split(". ")[0] + ".";
     } catch (error) {
       status.textContent = error.message;
     } finally {
@@ -99,10 +136,10 @@ function resend(email) {
   return h("div", { class: "stack" }, send, status);
 }
 
+/** The link proves that the address is theirs; the password, that they are who created the account. */
 export function verify(main, { params }) {
-  const token = params.token;
-  // The token leaves the address bar so that it is not kept in the history.
-  if (token) rewrite("/verificar", {});
+  const token = takeToken("/verificar", params);
+  setLanguage(savedLanguage());
 
   const askAgain = (title, text) => {
     const form = createForm({
@@ -113,39 +150,149 @@ export function verify(main, { params }) {
         checkInbox(main, values.email.trim());
       },
     });
-    layout(main, title, text, form.el, h("p", { class: "auth-alt" }, h("a", { href: "#/entrar" }, "Volver a Entrar")));
-    main.querySelector("h1").focus();
+    layout(main, title, text, null, form.el, h("p", { class: "auth-alt" }, h("a", { href: "#/entrar" }, "Volver a Entrar")));
+    focusTitle(main);
   };
-
   if (!token) return askAgain("Verificar el correo", "Escribí tu correo y te mandamos un enlace nuevo.");
 
-  const attempt = async () => {
-    layout(main, "Verificando tu correo", null, skeleton(2, "Verificando…"));
+  const draw = () => {
+    const form = createForm({
+      fields: [textField({ name: "password", label: t("Tu contraseña"), type: "password", autocomplete: "current-password", "data-autofocus": true })],
+      submitLabel: t("Verificar"), busyLabel: t("Verificando…"), validate: (values) => ({ password: required(values.password) }),
+      async onSubmit(values) {
+        try {
+          const { email } = await post("/auth/verify", { token, password: values.password }, { quiet401: true });
+          layout(main, t("Correo verificado"), t("La cuenta de {email} ya está activa.", { email }), null, linkButton(store.me ? t("Seguir") : t("Entrar"), store.me ? "#/" : "#/entrar", "primary"));
+          focusTitle(main);
+        } catch (error) {
+          if (error.code === "Invalid or expired token") return void askAgain("El enlace no sirve o ya venció", "Escribí tu correo y te mandamos uno nuevo. Si ya lo habías usado, entrá directamente.");
+          throw error;
+        }
+      },
+    });
+    layout(main, t("Verificar el correo"), t("Escribí la contraseña de tu cuenta para terminar."), draw, form.el);
+  };
+  draw();
+}
+
+export function forgot(main) {
+  setLanguage(savedLanguage());
+  const form = createForm({
+    fields: [loginField()], submitLabel: t("Mandar el enlace"), busyLabel: t("Enviando…"),
+    validate: (values) => ({ email: required(values.email, t("Escribí tu correo o tu usuario.")) }),
+    async onSubmit(values) {
+      await post("/auth/forgot-password", { email: values.email.trim() });
+      layout(main, t("Revisá tu correo"), null, null, h("p", null, t("Si esa cuenta existe, el enlace está en camino. Sirve durante una hora.")), h("p", { class: "muted" }, t("Si no aparece en unos minutos, mirá en correo no deseado.")), linkButton(t("Volver a Entrar"), "#/entrar"));
+      focusTitle(main);
+    },
+  });
+  layout(main, t("Recuperar el acceso"), t("Escribí el correo de tu cuenta y te mandamos un enlace para elegir otra contraseña."), () => forgot(main), form.el,
+    h("p", { class: "auth-alt" }, t("Si entrás con un usuario y no con un correo, pedile a tu encargado que te invite de nuevo: el enlace te deja elegir otra contraseña.")),
+    h("p", { class: "auth-alt" }, h("a", { href: "#/entrar" }, t("Volver a Entrar"))));
+}
+
+export function newPassword(main, { params }) {
+  const token = takeToken("/nueva-clave", params);
+  setLanguage(savedLanguage());
+  const badLink = () => {
+    layout(main, t("El enlace no sirve o ya venció"), t("Pedí uno nuevo. Cada enlace sirve una sola vez."), badLink, linkButton(t("Pedir otro enlace"), "#/recuperar", "primary"));
+    focusTitle(main);
+  };
+  if (!token) return badLink();
+  const draw = () => {
+    const form = createForm({
+      fields: newPasswordFields(), submitLabel: t("Guardar contraseña"), validate: newPasswordProblems,
+      async onSubmit(values) {
+        try {
+          await post("/auth/reset-password", { token, password: values.password }, { quiet401: true });
+        } catch (error) {
+          if (isBadLink(error)) return void badLink();
+          throw error;
+        }
+        layout(main, t("Contraseña cambiada. Ya podés entrar."), t("Por seguridad se cerraron todas las sesiones de tu cuenta."), null, linkButton(t("Entrar"), "#/entrar", "primary"));
+        focusTitle(main);
+      },
+    });
+    layout(main, t("Elegí una contraseña nueva"), null, draw, form.el);
+  };
+  draw();
+}
+
+/** Where an employee gets in for the first time, from an email or from a link that the manager hands over. */
+export function invitation(main, { params }) {
+  const token = takeToken("/invitacion", params);
+  setLanguage(savedLanguage());
+  const badLink = () => {
+    layout(main, t("El enlace no sirve o ya venció"), t("Pedile a tu encargado una invitación nueva. Si ya la habías aceptado, entrá con tu contraseña."), badLink, linkButton(t("Entrar"), "#/entrar", "primary"));
+    focusTitle(main);
+  };
+  if (!token) return badLink();
+
+  const open = async () => {
+    layout(main, t("Abriendo la invitación"), null, null, skeleton(3));
     try {
-      const { email } = await post("/auth/verify", { token }, { quiet401: true });
-      layout(main, "Correo verificado", `La cuenta de ${email} ya está activa.`, linkButton(store.me ? "Seguir" : "Entrar", store.me ? "#/panel" : "#/entrar", "primary"));
-      main.querySelector("h1").focus();
+      const invited = await post("/auth/invitation", { token }, { quiet401: true });
+      setLanguage(invited.language, { remember: true });
+      draw(invited);
+      focusTitle(main);
     } catch (error) {
       if (error.name !== "ApiError") throw error;
-      if (error.status === 400 || error.status === 422) return askAgain("El enlace no sirve o ya venció", "Escribí tu correo y te mandamos uno nuevo. Si ya lo habías usado, entrá directamente.");
-      layout(main, "No pudimos verificar el correo", error.message, button("Reintentar", { kind: "primary", onClick: attempt }));
+      if (isBadLink(error)) return badLink();
+      layout(main, t("No pudimos cargar esta pantalla"), error.message, null, button(t("Reintentar"), { kind: "primary", onClick: open }));
+    }
+  };
+  function draw(invited) {
+    const user = textField({ name: "username", label: t("Vas a entrar con"), value: invited.login, readOnly: true, autocomplete: "username", hint: invited.login.includes("@") ? null : t("Anotalo: lo necesitás para volver a entrar.") });
+    const form = createForm({
+      fields: [user, ...newPasswordFields()], submitLabel: t("Ver mis turnos"), validate: newPasswordProblems,
+      async onSubmit(values) {
+        try {
+          await enter(await post("/auth/accept-invitation", { token, password: values.password, language: language() }, { quiet401: true }));
+        } catch (error) {
+          if (isBadLink(error)) return void badLink();
+          throw error;
+        }
+        goToIntended();
+      },
+    });
+    layout(main, t("Hola, {name}", { name: invited.name.split(" ")[0] }), t("{company} te invita a ver tus turnos. Elegí una contraseña y listo.", { company: invited.company }), () => draw(invited), form.el);
+  }
+  open();
+}
+
+export function confirmEmail(main, { params }) {
+  const token = takeToken("/confirmar-email", params);
+  setLanguage(savedLanguage());
+  const badLink = () => { layout(main, t("El enlace no sirve o ya venció"), t("Pedí uno nuevo. Cada enlace sirve una sola vez."), badLink, linkButton(t("Ir al inicio"), "#/", "primary")); focusTitle(main); };
+  if (!token) return badLink();
+  const attempt = async () => {
+    layout(main, t("Confirmar la dirección"), null, null, skeleton(2, t("Confirmando…")));
+    try {
+      const { email } = await post("/auth/confirm-email", { token }, { quiet401: true });
+      clearSession(); // the server has just closed every session of the account
+      layout(main, t("Dirección confirmada"), t("Desde ahora entrás con {email}.", { email }), null, linkButton(t("Entrar"), "#/entrar", "primary"));
+      focusTitle(main);
+    } catch (error) {
+      if (error.name !== "ApiError") throw error;
+      if (isBadLink(error)) return badLink();
+      layout(main, t("No pudimos cargar esta pantalla"), error.message, null, button(t("Reintentar"), { kind: "primary", onClick: attempt }));
     }
   };
   attempt();
 }
 
-export function passwordForm({ submitLabel, onDone, currentLabel = "Contraseña actual" }) {
+export function passwordForm({ submitLabel, onDone, currentLabel = t("Contraseña actual") }) {
   return createForm({
     fields: [
       textField({ name: "current_password", label: currentLabel, type: "password", autocomplete: "current-password" }),
-      textField({ name: "new_password", label: "Contraseña nueva", type: "password", autocomplete: "new-password", hint: "12 caracteres o más. Una frase corta funciona bien." }),
-      textField({ name: "repeat", label: "Repetí la contraseña nueva", type: "password", autocomplete: "new-password" }),
+      textField({ name: "new_password", label: t("Contraseña nueva"), type: "password", autocomplete: "new-password", hint: t("12 caracteres o más. Una frase corta funciona bien.") }),
+      textField({ name: "repeat", label: t("Repetí la contraseña nueva"), type: "password", autocomplete: "new-password" }),
     ],
     submitLabel,
     validate: (values) => ({
       current_password: required(values.current_password),
-      new_password: passwordError(values.new_password) ?? (values.new_password === values.current_password ? "Tiene que ser distinta de la actual." : null),
-      repeat: values.repeat === values.new_password ? null : "No coincide con la contraseña nueva.",
+      new_password: passwordError(values.new_password) ?? (values.new_password === values.current_password ? t("Tiene que ser distinta de la actual.") : null),
+      repeat: values.repeat === values.new_password ? null : t("No coincide con la contraseña nueva."),
     }),
     async onSubmit(values, form) {
       let me;
@@ -161,6 +308,29 @@ export function passwordForm({ submitLabel, onDone, currentLabel = "Contraseña 
   });
 }
 
+/** The change is only made when the link that goes to the new address is opened. */
+export function emailForm({ onDone }) {
+  return createForm({
+    fields: [
+      textField({ name: "new_email", label: t("Correo nuevo"), type: "email", inputmode: "email", autocapitalize: "none", spellcheck: "false" }),
+      textField({ name: "password", label: t("Tu contraseña"), type: "password", autocomplete: "current-password" }),
+    ],
+    submitLabel: t("Mandar el enlace"), busyLabel: t("Enviando…"),
+    validate: (values) => ({ new_email: emailError(values.new_email), password: required(values.password) }),
+    async onSubmit(values, form) {
+      const email = values.new_email.trim();
+      try {
+        await request("POST", "/auth/change-email", { body: { new_email: email, password: values.password } });
+      } catch (error) {
+        if (/password is not correct|^Incorrect password/.test(error.code)) error.fields = { password: error.message };
+        throw error;
+      }
+      for (const field of form.fields) field.value = "";
+      onDone(email);
+    },
+  });
+}
+
 export function forcedPassword(main) {
   const form = passwordForm({ submitLabel: "Guardar y entrar", currentLabel: "Contraseña temporal", onDone: async (me) => { await enter(me); goToIntended(); } });
   let leaving = false;
@@ -169,5 +339,5 @@ export function forcedPassword(main) {
     leaving = true;
     try { await post("/auth/logout"); leaveSession(); } catch (error) { if (error.status !== 401) form.showErrors({}, error.message); } finally { leaving = false; }
   } });
-  layout(main, "Elegí tu contraseña", "Entraste con una contraseña temporal. Cambiala para seguir; solo vos vas a saber la nueva.", form.el, h("div", { class: "auth-exit" }, exit));
+  layout(main, "Elegí tu contraseña", "Entraste con una contraseña temporal. Cambiala para seguir; solo vos vas a saber la nueva.", null, form.el, h("div", { class: "auth-exit" }, exit));
 }

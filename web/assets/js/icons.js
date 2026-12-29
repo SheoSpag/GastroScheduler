@@ -9,6 +9,9 @@ const PATHS = {
   alert: ["M12 4L2.8 19.5h18.4z", "M12 10v4.5M12 17.2v.1"],
   info: ["M12 21a9 9 0 100-18 9 9 0 000 18z", "M12 11v5.5M12 7.8v.1"],
   print: ["M7 9V4h10v5", "M7 17H4.5V9h15v8H17", "M7 14h10v6H7z"],
+  pin: ["M9 4h6l-.8 6 3.300 3.500H6.500L9.800 10z", "M12 13.500V20.500"],
+  publish: ["M12 15.500V4.500M7.500 9L12 4.500 16.500 9", "M4.500 19.500h15"],
+  history: ["M4.500 12a7.500 7.500 0 107.500-7.500A8 8 0 006 7.200L4.500 9", "M4.500 4.500V9H9M12 8v4.300l3 1.700"],
   lock: ["M6 11h12v9H6z", "M8.5 11V8a3.5 3.5 0 017 0v3"],
   wish: ["M5 5h14v15H5z", "M5 9.5h14M9 3v4M15 3v4M9.5 14.7l1.8 1.8 3.4-3.6"],
   vacation: ["M12 11v9M8 20h8", "M3.5 11a8.5 8.5 0 0117 0z", "M9 11c0-4 1.4-7 3-8.500C13.600 4 15 7 15 11"],
@@ -49,7 +52,7 @@ const PATHS = {
 /** Decorative icon: the accessible name always comes from the text or aria-label around it. */
 export function icon(name, size = 20) {
   const svg = document.createElementNS(NS, "svg");
-  for (const [key, value] of Object.entries({ viewBox: "0 0 24 24", width: size, height: size, "aria-hidden": "true", focusable: "false", class: "icon" })) svg.setAttribute(key, value);
+  for (const [key, value] of Object.entries({ viewBox: "0 0 24 24", width: size, height: size, "aria-hidden": "true", focusable: "false", class: `icon icon-${name}` })) svg.setAttribute(key, value);
   for (const d of PATHS[name] ?? []) {
     const path = document.createElementNS(NS, "path");
     path.setAttribute("d", d);

@@ -92,12 +92,11 @@ def client_of(account):
 def clean_db():
     limiter.clear()
     with engine.begin() as connection:
+        for table in reversed(Base.metadata.sorted_tables):
+            connection.execute(table.delete())
         if POSTGRES_URL:
-            tables = ", ".join(f'"{table.name}"' for table in Base.metadata.sorted_tables)
-            connection.execute(text(f"TRUNCATE {tables} RESTART IDENTITY CASCADE"))
-        else:
-            for table in reversed(Base.metadata.sorted_tables):
-                connection.execute(table.delete())
+            # The same as TRUNCATE … RESTART IDENTITY, that is much slower because it creates every file again.
+            connection.execute(text("SELECT setval(format('%I.%I', schemaname, sequencename)::regclass, 1, false) FROM pg_sequences WHERE schemaname = 'public'"))
 
 @pytest.fixture
 def db(clean_db):
