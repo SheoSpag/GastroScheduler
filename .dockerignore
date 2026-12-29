@@ -1,0 +1,10 @@
+# Only what the Dockerfile copies
+*
+!requirements.txt
+!alembic.ini
+!main.py
+!migrations
+!services
+!web
+!app
+**/__pycache__

@@ -1,0 +1,71 @@
+# Production: Caddy (HTTPS) -> app -> PostgreSQL. Only Caddy is reachable from outside.
+#   docker compose --env-file .env.production up -d --build
+name: gastroscheduler
+
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: gastro
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?set it in .env.production}
+      POSTGRES_DB: gastro
+    volumes: [db:/var/lib/postgresql/data]
+    networks: [private]
+    healthcheck:
+      # Over the network: while it is being created, the database only answers on its own socket.
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "gastro", "-d", "gastro"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  app:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      db: {condition: service_healthy}
+    environment:
+      APP_ENV: production
+      PUBLIC_BASE_URL: https://${DOMAIN:?set it in .env.production}
+      SECRET_KEY: ${SECRET_KEY:?set it in .env.production}
+      ALLOW_SIGNUP: ${ALLOW_SIGNUP:-false}
+      DB_HOST: db
+      DB_USER: gastro
+      DB_PASSWORD: ${DB_PASSWORD:?set it in .env.production}
+      DB_NAME: gastro
+      MAILEROO_API_KEY: ${MAILEROO_API_KEY:-}
+      SENDER_EMAIL: ${SENDER_EMAIL:-}
+      TRUSTED_PROXIES: 172.28.7.0/24
+      # "Upcoming" shifts depend on the local date
+      TZ: ${TZ:-America/Argentina/Buenos_Aires}
+    networks: [private, edge]
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on:
+      app: {condition: service_healthy}
+    environment:
+      DOMAIN: ${DOMAIN:?set it in .env.production}
+    ports: ["80:80", "443:443"]
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    networks: [edge]
+
+networks:
+  private:
+    internal: true
+  edge:
+    ipam:
+      config: [{subnet: 172.28.7.0/24}]
+
+volumes:
+  db:
+  caddy_data:
+  caddy_config:
