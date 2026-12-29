@@ -6,6 +6,7 @@ import { DAYS_SHORT, addDays, dayNumber, mondayOf, monthShort, numericDate, shor
 import { h, replace } from "../dom.js";
 import { hours, money, moneyWhole, num, plural, sentence } from "../format.js";
 import { weeklyHours } from "../hours.js";
+import { icon } from "../icons.js";
 import { setLeaveGuard, link, navigate } from "../router.js";
 import { currentBranch, store } from "../store.js";
 import { areaCode, avatar, button, cardHead, createLoader, emptyState, iconButton, linkButton, pageHead, status, tabs } from "../ui.js";
@@ -47,7 +48,7 @@ export function mount(main, { params, signal }) {
     const locksAhead = data.locks.filter((lock) => lock.employee_id === id && lock.locked_date >= today()).length;
 
     replace(main,
-      h("a", { class: "crumb", href: back.href }, "Equipo"),
+      h("a", { class: "crumb", href: back.href }, icon("left", 16), "Equipo"),
       h("header", { class: "profile-head" }, avatar(person.name, (styles.get(roles.get(Math.min(...person.role_ids))?.area_id) ?? NO_AREA).tone, "l"),
         h("div", null, h("h1", { tabIndex: -1 }, person.name), person.role_ids.length > 0 ? roleTags(person, roles, styles, NO_AREA) : h("p", { class: "text-warn" }, "Sin puesto: no recibe turnos"), h("div", null, status(state.kind, state.text, state.icon))),
         h("div", { class: "actions" }, button("Cargar ausencia", { iconName: "vacation", onClick: () => openAbsenceDialog({ people: data.employees, person, branchId, reload }) }), button("Editar", { iconName: "edit", "data-focus-key": "edit", onClick: edit }),

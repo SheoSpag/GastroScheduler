@@ -84,7 +84,7 @@ export function draggable(root, { source, target, check, drop }) {
       if (event.key === "Escape") { event.preventDefault(); end(); }
       else if (ghost && (event.key === "Control" || event.key === "Meta")) mark(over, event.type === "keydown");
     };
-    const handlers = [["pointermove", move], ["pointerup", up], ["pointercancel", end], ["blur", end], ["keydown", key], ["keyup", key]];
+    const handlers = [["pointermove", move], ["pointerup", up], ["pointercancel", end], ["blur", (event) => event.target === window && end()], ["keydown", key], ["keyup", key]];
     for (const [type, handler] of handlers) window.addEventListener(type, handler, true);
   });
 }

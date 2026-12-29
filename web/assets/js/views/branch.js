@@ -210,6 +210,7 @@ export function companySection(content) {
       const company = await put(`/company/${store.me.company.id}`, { name: values.name.trim() });
       store.me.company = { id: company.id, name: company.name };
       name.value = company.name;
+      updateBranches(store.branches); // the menu shows the name
       toast("Nombre de la empresa guardado.");
     },
   });

@@ -187,6 +187,7 @@ td.is-saving > * { opacity: 0.45; }
   .toolbar .segmented { width: 100%; }
   .toolbar .segmented button { flex: 1; }
   .week-summary { gap: 0.4rem 1.25rem; }
+  .week-head .actions > .btn { flex: 1 1 auto; }
   .week-summary .saved { margin-left: 0; }
 }
 

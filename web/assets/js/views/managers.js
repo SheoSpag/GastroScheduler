@@ -28,7 +28,7 @@ export function managersSection(content, { signal, actions }) {
 
   function draw(managers) {
     if (!managers?.length) {
-      replace(body, emptyState({ title: "Todavía no hay encargados", text: "Si alguien más arma los turnos de una sucursal, dale su propio acceso en lugar de compartir tu contraseña.", actions: [button("Agregar encargado", { kind: "primary", onClick: openCreate })] }));
+      replace(body, emptyState({ title: "Todavía no hay encargados", text: "Si alguien más arma los turnos de una sucursal, dale su propio acceso en lugar de compartir tu contraseña." }));
       return;
     }
     const key = document.activeElement?.dataset?.focusKey;

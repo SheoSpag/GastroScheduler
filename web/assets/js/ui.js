@@ -115,8 +115,10 @@ export function createLoader(container, { signal, rows }) {
       redrawKeepingFocus(container, () => render(data));
     } catch (error) {
       if (mine !== turn || signal.aborted || error.name === "AbortError" || error.status === 401) return;
-      if (error.name !== "ApiError") throw error;
-      replace(container, errorState(error, () => load(fetcher, render)));
+      // A fault of the app itself also has to end the wait; it goes on to the console after that.
+      const known = error.name === "ApiError";
+      replace(container, errorState(known ? error : {}, () => load(fetcher, render)));
+      if (!known) throw error;
     } finally {
       if (mine === turn) container.removeAttribute("aria-busy");
     }

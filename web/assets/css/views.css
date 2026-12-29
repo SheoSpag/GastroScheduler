@@ -44,13 +44,10 @@
 /* Panel */
 .board { display: grid; grid-template-columns: minmax(0, 2.1fr) minmax(17rem, 1fr); gap: 1rem; align-items: start; }
 .board-col { display: grid; gap: 1rem; min-width: 0; }
-.board .card { height: 100%; }
-.board-pair { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); gap: 1rem; }
 @media (max-width: 1099px) { .board { grid-template-columns: minmax(0, 1fr); } }
-@media (max-width: 759px) { .board-pair { grid-template-columns: minmax(0, 1fr); } }
 
 .mini-week { width: 100%; table-layout: fixed; border-collapse: separate; border-spacing: 3px; margin: 0 -3px; width: calc(100% + 6px); font-stretch: var(--narrow); }
-.mini-week th { padding: 0.15rem 0.3rem; font-weight: 500; text-align: center; color: var(--ink-2); font-size: 0.8125rem; }
+.mini-week th { padding: 0.15rem 0.1rem; white-space: nowrap; font-weight: 500; text-align: center; color: var(--ink-2); font-size: 0.8125rem; }
 .mini-week thead strong { color: var(--ink); }
 .mini-week thead .is-today, .mini-week thead .is-today strong { color: var(--link); font-weight: 660; }
 .mini-week tbody th, .mini-week thead th:first-child { width: 9.5rem; text-align: left; color: var(--ink); font-size: 0.875rem; padding-left: 0; }
@@ -65,6 +62,7 @@
 .mini-key span { display: inline-flex; align-items: center; gap: 0.35rem; }
 @media (max-width: 759px) {
   .mini-week { border-spacing: 2px; }
+  .mini-week thead strong { display: block; }
   .mini-week tbody th, .mini-week thead th:first-child { width: 5.75rem; font-size: 0.8125rem; }
   .mini-week td { font-size: 0.6875rem; }
   .mini-week td .to { display: none; }
@@ -117,6 +115,7 @@
 .avail td.is-off.to button { border-radius: 0 6px 6px 0; }
 .avail td.is-off.from.to button { border-radius: 6px; width: calc(100% - 4px); }
 .avail td.has-shift button::after { content: ""; position: absolute; bottom: 5px; width: 5px; height: 5px; border-radius: 50%; background: var(--control); }
+.avail td.has-shift:not(.is-off) button::after { bottom: calc(50% - 2.5px); }
 .avail td.is-off.has-shift button::after { background: var(--bad-mark); }
 .avail tfoot th, .avail tfoot td { height: 2.25rem; font-size: 0.8125rem; color: var(--ink-2); font-weight: 560; }
 .avail-key { display: flex; flex-wrap: wrap; gap: 0.35rem 1.25rem; margin-top: 0.75rem; font-size: 0.8125rem; color: var(--ink-2); }
@@ -127,7 +126,7 @@
 
 /* Áreas */
 .dept-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 21rem), 1fr)); gap: 1rem; }
-.dept { display: grid; align-content: start; gap: 0.9rem; padding: 1.1rem 1.25rem; border: 1px solid var(--line); border-radius: var(--r-l); background: var(--surface); }
+.dept { display: flex; flex-direction: column; gap: 0.9rem; padding: 1.1rem 1.25rem; border: 1px solid var(--line); border-radius: var(--r-l); background: var(--surface); }
 .dept-head { display: flex; align-items: center; gap: 0.65rem; }
 .dept-head h2 { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .dept-head h2 a { color: inherit; text-decoration: none; }
@@ -140,6 +139,7 @@
 .day-cover-row .is-short { background: var(--bad-soft); color: var(--bad); }
 .day-cover-row .is-full { background: var(--good-soft); color: var(--good); }
 .day-cover-row strong { font-size: 0.8125rem; }
+@media (max-width: 599px) { .day-cover-row { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 
 /* Análisis */
 .charts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
@@ -155,7 +155,8 @@
 .step > div { display: grid; gap: 0.9rem; min-width: 0; }
 .step-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.4rem 1rem; min-height: 1.75rem; }
 .week-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr)); gap: 0.6rem; }
-.week-card { display: grid; gap: 0.15rem; padding: 0.7rem 0.85rem; border: 1px solid var(--line-2); border-radius: var(--r); background: var(--surface); text-align: left; }
+@media (min-width: 760px) and (max-width: 1199px) { .week-cards { grid-template-columns: repeat(3, 1fr); } }
+.week-card { display: grid; align-content: start; gap: 0.15rem; padding: 0.7rem 0.85rem; border: 1px solid var(--line-2); border-radius: var(--r); background: var(--surface); text-align: left; }
 .week-card:hover { border-color: var(--control); }
 .week-card[aria-pressed="true"] { border-color: var(--action); box-shadow: 0 0 0 1px var(--action); background: var(--action-soft); }
 .week-card strong { font-weight: 640; }
@@ -175,7 +176,12 @@
 .rule-list .icon { color: var(--ink-2); margin-top: 0.1rem; }
 .step-go { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem 1.25rem; }
 .btn-l { min-height: 2.75rem; padding-inline: 1.25rem; font-size: 0.9375rem; }
-@media (max-width: 599px) { .step { grid-template-columns: minmax(0, 1fr); gap: 0.6rem; padding: 1rem; } }
+@media (max-width: 599px) {
+  .step { position: relative; grid-template-columns: minmax(0, 1fr); padding: 1rem; }
+  .step-num { position: absolute; top: 1rem; left: 1rem; }
+  .step-head h2 { padding-left: 2.4rem; }
+  .step-go .btn, .step-go p { flex: 1 1 100%; }
+}
 
 /* Ajustes */
 .settings { display: grid; grid-template-columns: 13rem minmax(0, 1fr); gap: 1.75rem; align-items: start; }
@@ -199,6 +205,8 @@
 }
 .hours-panel > p { max-width: 70ch; }
 .day-row { display: grid; grid-template-columns: 5.5rem 9.5rem 21rem minmax(4rem, 1fr) auto; align-items: center; gap: 0.25rem 1rem; min-height: 3.25rem; border-top: 1px solid var(--line); }
+.day-row:first-child { border-top: 0; }
+.hours-panel .panel-foot { margin-top: 1rem; }
 .day-row-name { font-weight: 600; }
 .day-times { display: flex; align-items: center; gap: 0.5rem; }
 .day-times input { width: 7rem; }
@@ -219,6 +227,7 @@
   .rail { height: 0.5rem; }
 }
 .perm-table td, .perm-table th:not(:first-child) { text-align: center; width: 7rem; }
+@media (max-width: 599px) { .perm-table td, .perm-table th:not(:first-child) { width: 4.75rem; } }
 .perm-table .icon { vertical-align: -4px; }
 .yes { color: var(--good); }
 .no { color: var(--ink-2); }

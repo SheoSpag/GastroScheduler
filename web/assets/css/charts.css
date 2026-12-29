@@ -7,18 +7,18 @@
 .chart .grid-line { stroke: var(--grid); stroke-width: 1; }
 .chart .base-line { stroke: var(--line-2); stroke-width: 1; }
 .chart .mark { fill: var(--c, var(--action)); }
-.chart .mark-soft { fill: var(--line-2); }
+.chart .mark-soft { fill: color-mix(in srgb, var(--control) 60%, var(--surface)); }
 .chart .line { fill: none; stroke: var(--c, var(--action)); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
 .chart .area { fill: var(--c, var(--action)); opacity: 0.09; }
 .chart .dot { fill: var(--c, var(--action)); stroke: var(--surface); stroke-width: 2; }
 .chart .ref-line { stroke: var(--ink-2); stroke-width: 1.5; stroke-dasharray: 6 4; }
 .chart .hover-band { fill: var(--ink); opacity: 0; }
 .chart .hover-band.is-on { opacity: 0.05; }
-.chart-series { --c: var(--action); }
+:where(.chart-series) { --c: var(--action); }
 .legend { display: flex; flex-wrap: wrap; gap: 0.25rem 1rem; font-size: 0.8125rem; color: var(--ink-2); }
 .legend span { display: inline-flex; align-items: center; gap: 0.4rem; }
 .legend i { width: 0.7rem; height: 0.7rem; border-radius: 2px; background: var(--c); }
-.legend i.is-soft { background: var(--line-2); }
+.legend i.is-soft { background: color-mix(in srgb, var(--control) 60%, var(--surface)); }
 .chart-tip { position: absolute; z-index: 2; top: 0; left: 0; min-width: 9rem; max-width: 16rem; padding: 0.55rem 0.7rem; border: 1px solid var(--line); border-radius: var(--r-s); background: var(--surface); box-shadow: var(--pop); pointer-events: none; font-size: 0.8125rem; }
 .chart-tip p { margin-bottom: 0.25rem; color: var(--ink-2); }
 .chart-tip div { display: flex; align-items: center; gap: 0.45rem; }

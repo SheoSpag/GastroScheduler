@@ -10,6 +10,7 @@ h2 { font-size: 1.0625rem; line-height: 1.3; font-weight: 660; letter-spacing: -
 h3 { font-size: 0.875rem; line-height: 1.35; font-weight: 660; }
 h1:focus, h2:focus, main:focus { outline: none; }
 strong { font-weight: 660; }
+abbr[title] { text-decoration: none; }
 a { color: var(--link); text-underline-offset: 0.18em; }
 button, input, select, textarea { font: inherit; color: inherit; font-variant-numeric: inherit; }
 button { cursor: pointer; }

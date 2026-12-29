@@ -2,7 +2,7 @@
 import { alertsOf, mutedKinds } from "../alerts.js";
 import { chart } from "../charts.js";
 import { buildModel, fetchWeeks, metricsOf } from "../data.js";
-import { DAYS_SHORT, addDays, dayNumber, fullDate, isIsoDate, longDate, mondayOf, monthShort, today, weekLabel, weekLabelLong, weekday } from "../dates.js";
+import { DAYS, addDays, dayNumber, fullDate, isIsoDate, longDate, mondayOf, monthShort, today, weekLabel, weekLabelLong, weekday } from "../dates.js";
 import { h, replace } from "../dom.js";
 import { hours, money, moneyShort, moneyWhole, num, percent, plural, sentence } from "../format.js";
 import { icon } from "../icons.js";
@@ -80,8 +80,8 @@ export function mount(main, { params, signal }) {
         h("div", { class: "actions" }, linkButton("Abrir el planificador", link("/planificador", { semana: monday }), "primary"), jumpToShifts({ branchId, monday, signal, onJump: (week) => apply(week, true) }))), { title: `La semana del ${weekLabel(monday)} todavía no tiene turnos` }), h("div")),
       metrics(data, models, totals),
       h("div", { class: "board" },
-        h("div", { class: "board-col" }, weekCard(), h("div", { class: "board-pair" }, costCard(models, totals), figures(totals))),
-        h("div", { class: "board-col" }, alertCard(), quickCard(data))));
+        h("div", { class: "board-col" }, weekCard(), costCard(models, totals)),
+        h("div", { class: "board-col" }, alertCard(), quickCard(data), figures(totals))));
   }
 
   function metrics(data, models, totals) {
@@ -95,9 +95,9 @@ export function mount(main, { params, signal }) {
     const week = link("/semana", { semana: monday });
     return h("div", { class: "metrics" },
       isNow
-        ? metric({ label: "Trabajan hoy", value: num(workingOn(model, day)), unit: `de ${plural(data.employees.length, "persona", "personas")}`, href: week, iconName: "team", ...(compare ? { delta: deltaText(workingOn(model, day), workingOn(previous, day), num), note: `que el ${sentence(DAYS_SHORT[day])} pasado` } : { note: "Sin semana anterior para comparar" }) })
+        ? metric({ label: "Trabajan hoy", value: num(workingOn(model, day)), unit: `de ${plural(data.employees.length, "persona", "personas")}`, href: week, iconName: "team", ...(compare ? { delta: deltaText(workingOn(model, day), workingOn(previous, day), num), note: `que el ${DAYS[day]} pasado` } : { note: "Sin semana anterior para comparar" }) })
         : metric({ label: "Con turnos en la semana", value: num(now.people), unit: `de ${plural(data.employees.length, "persona", "personas")}`, href: week, iconName: "team", ...(compare ? { delta: deltaText(now.people, before.people, num), note: "que la semana anterior" } : { note: "Sin semana anterior para comparar" }) }),
-      metric({ label: isNow ? "Ausentes hoy" : "Ausentes en la semana", value: num(away(model, isNow ? day : undefined)), unit: "con licencia", href: link("/disponibilidad", { mes: monday.slice(0, 7) }), iconName: "vacation", delta: deltaText(away(model, isNow ? day : undefined), away(previous, isNow ? day : undefined), num), note: isNow ? `que el ${sentence(DAYS_SHORT[day])} pasado` : "que la semana anterior" }),
+      metric({ label: isNow ? "Ausentes hoy" : "Ausentes en la semana", value: num(away(model, isNow ? day : undefined)), unit: "con licencia", href: link("/disponibilidad", { mes: monday.slice(0, 7) }), iconName: "vacation", delta: deltaText(away(model, isNow ? day : undefined), away(previous, isNow ? day : undefined), num), note: isNow ? `que el ${DAYS[day]} pasado` : "que la semana anterior" }),
       metric({ label: "Horas sin cubrir", value: model.isEmpty ? "–" : num(now.missing), unit: model.isEmpty ? undefined : "h", href: week, iconName: "alert", ...(model.isEmpty ? { note: "La semana no tiene turnos" } : compare ? { delta: deltaText(now.missing, before.missing, hours, false), note: "que la semana anterior" } : { note: now.missing === 0 ? "Todos los mínimos cubiertos" : `En ${plural(now.gaps, "día de un área", "días de un área")}` }) }),
       metric({ label: "Horas de la semana", value: num(now.hours), unit: "h", href: link("/analisis", { semana: monday }), iconName: "clock", ...(compare ? { delta: deltaText(now.hours, before.hours, hours), note: "que la semana anterior" } : { note: `${hours(now.contracted)} de contrato` }) }));
   }

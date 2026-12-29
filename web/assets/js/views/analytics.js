@@ -86,7 +86,7 @@ export function mount(main, { params, signal }) {
     over: ({ now, before }) => metric({ label: "Sobre el contrato", value: num(now.over), unit: "h", iconName: "alert", note: "Horas por encima del contrato semanal", ...(before ? versus(now.over, before.over, hours, false) : {}) }),
     rate: ({ now, before }) => metric({ label: "Costo por hora", value: now.costPerHour === null ? "–" : money(Math.round(now.costPerHour)), iconName: "chart", ...(now.costPerHour !== null && before?.costPerHour ? versus(now.costPerHour, before.costPerHour, moneyWhole, false) : {}) }),
   };
-  const cards = (context, names) => h("div", { class: "metrics" }, names.map((name) => kpis[name](context)));
+  const cards = (context, names) => h("div", { class: ["metrics", names.length === 6 && "is-six"] }, names.map((name) => kpis[name](context)));
   const weekPoint = (model, values) => ({ label: `${dayNumber(model.monday)} ${monthShort(model.monday)}`, spoken: `Semana del ${weekLabel(model.monday)}`, values });
   const box = (title, content, wide = false) => h("section", { class: ["card", wide && "is-wide"] }, h("h2", null, title), content);
   const last = () => models.findLast((model) => !model.isEmpty);

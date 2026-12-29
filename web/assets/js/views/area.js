@@ -4,6 +4,7 @@ import { DAYS_SHORT, dayNumber, mondayOf, today, weekLabelLong } from "../dates.
 import { h, replace } from "../dom.js";
 import { byName, hours, moneyWhole, percent, plural } from "../format.js";
 import { weeklyHours } from "../hours.js";
+import { icon } from "../icons.js";
 import { link, navigate } from "../router.js";
 import { currentBranch, store } from "../store.js";
 import { avatar, button, cardHead, createLoader, emptyState, iconButton, linkButton, pageHead, weekPicker } from "../ui.js";
@@ -34,7 +35,7 @@ export function mount(main, { params, signal }) {
     const assign = (roleId) => openAssignDialog(area, { roles: data.roles, employees: data.employees, reload, roleId });
 
     replace(main,
-      h("a", { class: "crumb", href: back.href }, "Áreas"),
+      h("a", { class: "crumb", href: back.href }, icon("left", 16), "Áreas"),
       h("header", { class: ["profile-head", style.tone] }, h("span", { class: "dept-mark", "aria-hidden": "true" }, style.code),
         h("div", null, h("h1", { tabIndex: -1 }, area.name), h("p", { class: "muted" }, `${staffText(area)} a la vez. ${currentBranch()?.address}`)),
         h("div", { class: "actions" }, h("a", { class: "btn btn-plain", href: link("/semana", { semana: monday, area: id }) }, "Ver sus turnos"), button("Editar área", { iconName: "edit", "data-focus-key": "edit", onClick: () => openAreaDialog(area, { branchId, reload }) }),

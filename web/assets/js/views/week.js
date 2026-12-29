@@ -40,7 +40,7 @@ export function mount(main, { params, signal }) {
   const viewSlot = h("div");
   const areaSlot = h("div");
   const roleSlot = h("div");
-  const toolbar = h("div", { class: "toolbar" }, viewSlot, h("div", { class: "search-box" }, icon("search", 18), search), areaSlot, roleSlot);
+  const toolbar = h("div", { class: "toolbar" }, viewSlot, h("div", { class: "search-box is-short" }, icon("search", 18), search), areaSlot, roleSlot);
   const summary = h("div", { class: "week-summary", role: "status" });
   const panel = h("div", { class: "week-panel" });
   const body = h("div", { class: "week-body" });
@@ -185,7 +185,7 @@ export function mount(main, { params, signal }) {
       h("div", null, h("strong", null, num(totals.shifts)), totals.shifts === 1 ? "turno" : "turnos"),
       h("div", null, h("strong", null, num(totals.people)), `de ${plural(model.people.filter((person) => !person.gone).length, "persona", "personas")} con turnos`),
       totals.cost > 0 && h("div", null, h("strong", null, moneyWhole(totals.cost)), "en sueldos", totals.unpriced > 0 && ` (falta el valor hora de ${plural(totals.unpriced, "persona", "personas")})`),
-      h("div", { class: "saved" }, icon("check", 16), "Cada cambio queda guardado en el momento"));
+      h("div", { class: "saved" }, icon("check", 16), "Los cambios se guardan solos"));
   }
 
   function drawPanel() {

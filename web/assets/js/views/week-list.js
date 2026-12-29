@@ -20,7 +20,7 @@ export function renderList(context, state) {
     { key: "when", label: "Día", sort: (item) => item.start, cell: (item) => sentence(shortDate(item.shift.date)) },
     { key: "time", label: "Horario", sort: (item) => item.start - item.day * 1440, cell: (item) => h("strong", { class: "nowrap" }, timeRange(item)) },
     { key: "role", label: "Puesto", sort: (item) => model.roleName(item.shift.role_id), cell: (item) => h("span", { class: "tag" }, areaCode(model.styleOf(item.areaId)), model.roleName(item.shift.role_id)) },
-    { key: "area", label: "Área", sort: (item) => model.styleOf(item.areaId).area?.name ?? "", cell: (item) => model.styleOf(item.areaId).area?.name ?? "" },
+    { key: "area", label: "Área", extra: true, sort: (item) => model.styleOf(item.areaId).area?.name ?? "", cell: (item) => model.styleOf(item.areaId).area?.name ?? "" },
     { key: "hours", label: "Horas", num: true, sort: length, cell: (item) => hours(length(item)) },
     { key: "cost", label: "Costo", num: true, sort: cost, cell: (item) => (cost(item) === null ? h("span", { class: "muted" }, "Sin valor hora") : moneyWhole(cost(item))) },
     { key: "stage", label: "Estado", sort: (item) => stageOf(model, item).text, cell: (item) => { const stage = stageOf(model, item); return h("span", { title: model.problems.get(item.shift.id)?.join("; ") }, status(stage.kind, stage.text, stage.icon)); } },
