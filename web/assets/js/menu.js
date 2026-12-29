@@ -21,7 +21,13 @@ function open(el, anchor, at) {
   if (again && !at) return null; // the button that opened it also closes it
   const outside = (event) => { if (!el.contains(event.target) && !anchor.contains(event.target)) closeMenu(); };
   const away = () => closeMenu();
-  const scrolled = (event) => { if (!el.contains(event.target)) closeMenu(); };
+  // The last scroll event can arrive after the click that opened it: only a button that really moved leaves the menu behind.
+  const start = anchor.getBoundingClientRect();
+  const scrolled = (event) => {
+    if (el.contains(event.target)) return;
+    const now = anchor.getBoundingClientRect();
+    if (Math.abs(now.top - start.top) > 4 || Math.abs(now.left - start.left) > 4) closeMenu();
+  };
   const onKey = (event) => { if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); closeMenu(true); } };
   document.addEventListener("pointerdown", outside, true);
   window.addEventListener("resize", away);

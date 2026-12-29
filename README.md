@@ -99,7 +99,7 @@ Manual shifts follow the same rules, except the staffing, minimum length, weekly
 | `app/auth/` | sessions, limits of attempts, and `scope.py`, what each account can see |
 | `app/crud/`, `app/routes/`, `app/schemas/` | rules, endpoints and validation of each resource |
 | `migrations/` | versions of the database |
-| `web/` | the interface |
+| `web/` | the interface; its [README](web/README.md) lists screens, modules and what the API lacks |
 | `scripts/smoke.py`, `.github/workflows/ci.yml` | checks of a complete deployment |
 
 ## Tests

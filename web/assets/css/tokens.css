@@ -116,8 +116,8 @@
 }
 
 /* Kinds of absence: holidays amber, sickness red, a requested day off neutral. */
-.off-vacation { --k: #a45f00; --km: #f59e0b; --kt: #fef1d3; }
-.off-sick { --k: #c81e1e; --km: #ef4444; --kt: #fde7e7; }
+.off-vacation { --k: #955600; --km: #f59e0b; --kt: #fef1d3; }
+.off-sick { --k: #b91c1c; --km: #ef4444; --kt: #fde7e7; }
 .off-wish, .off-none { --k: #55627a; --km: #8d99ad; --kt: #e9edf4; }
 [data-theme="dark"] {
   & .off-vacation { --k: #f6c671; --km: #d9931a; --kt: #443417; }

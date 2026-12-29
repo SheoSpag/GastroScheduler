@@ -225,6 +225,7 @@ td.row-buttons { width: 1%; text-align: right; white-space: nowrap; }
 .mini-table tr:last-child > * { border-bottom: 0; }
 
 @media (max-width: 1199px) { .list-table .is-extra { display: none !important; } }
+@media (min-width: 760px) and (max-width: 959px) { .list-table .is-wide { display: none; } .list-table :is(th, td) { padding-inline: 0.45rem; } .table-wrap { overflow-x: auto; } }
 @media (max-width: 1099px) { td.row-buttons { white-space: normal; width: 40%; } }
 
 @media (max-width: 759px) {
@@ -272,3 +273,9 @@ td.row-buttons { width: 1%; text-align: right; white-space: nowrap; }
   input:not([type="checkbox"], [type="radio"]), select { height: 2.75rem; font-size: 1rem; }
 }
 .points.is-ordered { list-style: decimal; }
+
+/* On a touch screen, short links and headings get a taller target without moving anything around them. */
+@media (pointer: coarse) {
+  .sort-btn { padding-block: 0.6rem; margin-block: -0.4rem; }
+  .crumb, .row-link, .top-brand, .card-head > a, .dept-foot > a, h2 > a { padding-block: 0.55rem; margin-block: -0.55rem; }
+}

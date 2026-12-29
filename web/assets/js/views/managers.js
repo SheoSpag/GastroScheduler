@@ -37,7 +37,7 @@ export function managersSection(content, { signal, actions }) {
       h("tbody", null, managers.map((manager) => h("tr", { class: !manager.is_active && "is-off" },
         h("th", { scope: "row" }, manager.email),
         h("td", { "data-label": "Sucursal" }, addressOf(manager.branch_id)),
-        h("td", { "data-label": "Estado" }, !manager.is_active ? h("span", { class: "text-bad" }, "Deshabilitado") : mustVerify(manager) ? "Falta que verifique su correo" : manager.must_change_password ? "Todavía no cambió la contraseña temporal" : "Activo"),
+        h("td", { "data-label": "Estado" }, !manager.is_active ? h("span", { class: "text-bad" }, "Deshabilitado") : mustVerify(manager) ? "Falta que verifique su correo" : manager.must_change_password ? "Con contraseña temporal" : "Activo"),
         h("td", { class: "row-buttons" },
           store.branches.length > 1 && button("Cambiar sucursal", { kind: "quiet", "data-focus-key": `m-${manager.id}`, "aria-label": `Cambiar la sucursal de ${manager.email}`, onClick: () => openMove(manager) }),
           button("Nueva contraseña", { kind: "quiet", "aria-label": `Dar una contraseña nueva a ${manager.email}`, "data-focus-key": `p-${manager.id}`, onClick: () => reset(manager) }),
