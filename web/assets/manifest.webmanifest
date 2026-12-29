@@ -1,0 +1,11 @@
+{
+  "name": "GastroScheduler",
+  "short_name": "Gastro",
+  "lang": "es-AR",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#e9eeec",
+  "theme_color": "#143d33",
+  "icons": [{ "src": "/assets/img/icon.svg", "sizes": "any", "type": "image/svg+xml" }]
+}

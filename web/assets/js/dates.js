@@ -1,0 +1,87 @@
+// Calendar dates are plain "YYYY-MM-DD" strings. Arithmetic runs on UTC midnights, where every day lasts
+// 24 hours, so neither the time zone nor daylight saving can move a date.
+const MONTHS = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
+const MONTHS_SHORT = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
+export const DAYS = ["lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"];
+export const DAYS_SHORT = ["lun", "mar", "mié", "jue", "vie", "sáb", "dom"];
+export const DAY_MINUTES = 1440;
+const DAY_MS = 86400000;
+
+const pad = (n) => String(n).padStart(2, "0");
+
+function toUtc(iso) {
+  const [year, month, day] = iso.split("-").map(Number);
+  return Date.UTC(year, month - 1, day);
+}
+
+export function isIsoDate(text) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(text ?? "")) return false;
+  return fromUtc(toUtc(text)) === text;
+}
+
+function fromUtc(ms) {
+  const d = new Date(ms);
+  return `${String(d.getUTCFullYear()).padStart(4, "0")}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}`;
+}
+
+export function today() {
+  const now = new Date();
+  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+}
+
+export const addDays = (iso, days) => fromUtc(toUtc(iso) + days * DAY_MS);
+export const diffDays = (from, to) => Math.round((toUtc(to) - toUtc(from)) / DAY_MS);
+/** 0 = Monday, as in the API. */
+export const weekday = (iso) => (new Date(toUtc(iso)).getUTCDay() + 6) % 7;
+export const mondayOf = (iso) => addDays(iso, -weekday(iso));
+export const weekDays = (monday) => Array.from({ length: 7 }, (_, i) => addDays(monday, i));
+
+const parts = (iso) => { const [y, m, d] = iso.split("-").map(Number); return { y, m: m - 1, d }; };
+
+/** "4 de enero" */
+export const longDate = (iso) => { const { m, d } = parts(iso); return `${d} de ${MONTHS[m]}`; };
+/** "lunes 4 de enero" */
+export const fullDate = (iso) => `${DAYS[weekday(iso)]} ${longDate(iso)}`;
+/** "lun 4 ene" */
+export const shortDate = (iso) => { const { m, d } = parts(iso); return `${DAYS_SHORT[weekday(iso)]} ${d} ${MONTHS_SHORT[m]}`; };
+/** "4 ene 2027" */
+export const numericDate = (iso) => { const { y, m, d } = parts(iso); return `${d} ${MONTHS_SHORT[m]} ${y}`; };
+export const dayNumber = (iso) => parts(iso).d;
+export const monthShort = (iso) => MONTHS_SHORT[parts(iso).m];
+
+/** "28 dic al 3 ene 2027", "4 al 10 ene 2027" */
+export function weekLabel(monday) {
+  const a = parts(monday);
+  const b = parts(addDays(monday, 6));
+  return `${a.d}${a.m === b.m ? "" : ` ${MONTHS_SHORT[a.m]}`} al ${b.d} ${MONTHS_SHORT[b.m]} ${b.y}`;
+}
+
+/** "28 de diciembre al 3 de enero de 2027" */
+export function weekLabelLong(monday) {
+  const a = parts(monday);
+  const b = parts(addDays(monday, 6));
+  return `${a.d}${a.m === b.m ? "" : ` de ${MONTHS[a.m]}`} al ${b.d} de ${MONTHS[b.m]} de ${b.y}`;
+}
+
+/** Minutes between midnight of `day` and a naive local "YYYY-MM-DDTHH:MM[:SS]". */
+export function minutesFrom(day, dateTime) {
+  const [date, time] = dateTime.split("T");
+  return diffDays(day, date) * DAY_MINUTES + timeToMinutes(time);
+}
+
+/** Naive local datetime, `minutes` after midnight of `day`. */
+export function dateTimeAt(day, minutes) {
+  const days = Math.floor(minutes / DAY_MINUTES);
+  return `${addDays(day, days)}T${clock(minutes)}:00`;
+}
+
+export function timeToMinutes(time) {
+  const [hours, minutes] = time.split(":").map(Number);
+  return hours * 60 + minutes;
+}
+
+/** "18:00" from minutes; anything past midnight wraps to the clock. */
+export function clock(minutes) {
+  const m = ((Math.round(minutes) % DAY_MINUTES) + DAY_MINUTES) % DAY_MINUTES;
+  return `${pad(Math.floor(m / 60))}:${pad(m % 60)}`;
+}
