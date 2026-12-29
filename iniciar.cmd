@@ -13,7 +13,7 @@ if not exist .env (
     exit /b 1
 )
 
-"%PY%" -c "import sys; from dotenv import dotenv_values; v = dotenv_values('.env'); m = [k for k in ('DB_PASSWORD', 'SECRET_KEY') if not v.get(k)]; sys.exit('Falta completar en .env: ' + ', '.join(m) if m else 0)" || exit /b 1
+"%PY%" -c "import sys; from dotenv import dotenv_values; v = dotenv_values('.env'); m = [k for k in ('DB_PASSWORD', 'SECRET_KEY') if not v.get(k) and not (k == 'DB_PASSWORD' and v.get('DATABASE_URL'))]; sys.exit('Falta completar en .env: ' + ', '.join(m) if m else 0)" || exit /b 1
 
 rem Creates or updates the tables. If it is not possible, nothing is changed.
 "%PY%" -m app.db.migrate

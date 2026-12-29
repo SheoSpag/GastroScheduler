@@ -3,7 +3,7 @@ import { ApiError, get, listAll, onSessionProblem } from "./api.js";
 import { closeAllDialogs, dialogGuard } from "./dialogs.js";
 import { h, replace, uid } from "./dom.js";
 import { icon } from "./icons.js";
-import { link, navigate, parseHash, rewrite, setDialogGuard, setLeaveGuard, startRouter } from "./router.js";
+import { hasUnsavedWork, link, navigate, parseHash, rewrite, setDialogGuard, setLeaveGuard, startRouter } from "./router.js";
 import { clearSession, currentBranch, isOwner, rescueDrafts, selectBranch, setBranches, startSession, store } from "./store.js";
 import { emptyState, errorState, linkButton, skeleton, toast } from "./ui.js";
 import * as auth from "./views/auth.js";
@@ -118,6 +118,9 @@ async function compareSession() {
     if (store.me !== before) return;
     const same = branches.length === store.branches.length && branches.every((branch) => store.branches.some((item) => item.id === branch.id));
     if (!other && same) return;
+    // Another branch came or went: what is being written on this one can go on.
+    if (!other && hasUnsavedWork() && branches.some((branch) => branch.id === store.branchId)) return updateBranches(branches);
+    rescueDrafts();
     setLeaveGuard(null);
     closeAllDialogs();
     if (me.id !== before.id) clearSession();

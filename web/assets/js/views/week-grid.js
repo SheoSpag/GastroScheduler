@@ -91,14 +91,14 @@ function shiftButton(context, item, spoken, data, lock) {
     type: "button", data, class: ["cell", "shift", style.tone, model.areaId && item.areaId !== model.areaId && "is-faded"],
     "aria-label": `${spoken}: ${spokenRange(item)}, ${model.roleName(item.shift.role_id)}${style.area ? `, ${style.area.name}` : ""}${lock ? `. Atención: ese día está bloqueado por ${lockText(lock.lock_reason).toLowerCase()}` : ""}${closed ? ". Atención: ese día la sucursal está cerrada" : ""}. Editar`,
     on: { click: () => openShiftDialog(context, { shift: item.shift }) },
-    vars: { start: `${drawn.start}%`, end: `${drawn.end}%`, need: textWidth(model.roleName(item.shift.role_id)) },
+    vars: { start: `${drawn.start}%`, end: `${drawn.end}%`, need: textWidth(model.roleName(item.shift.role_id), lock || closed) },
   }, h("span", { class: "shift-text" },
     h("span", { class: "shift-time" }, timeRange(item), (lock || closed) && icon("alert", 14)),
     h("span", { class: "shift-role" }, areaCode(style), h("span", { class: "clip" }, model.roleName(item.shift.role_id)))), drawn.el);
 }
 
 /** Width of the ticket when its text needs more room than its hours: late or short shifts start before their rail. */
-const textWidth = (role) => `${Math.max(5.4, Math.min(12, 2.6 + role.length * 0.36))}rem`;
+const textWidth = (role, warned) => `${Math.max(warned ? 6.6 : 5.4, Math.min(12, 2.6 + role.length * 0.36))}rem`;
 
 /** Grid keyboard pattern: one tab stop, arrows between cells, Home/End for the row, Ctrl for the corners. */
 function enableArrows(table) {

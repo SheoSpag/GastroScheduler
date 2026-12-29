@@ -9,7 +9,7 @@ import { span } from "../hours.js";
 import { refreshScreen, updateBranches } from "../main.js";
 import { link, navigate, setLeaveGuard } from "../router.js";
 import { currentBranch, isOwner, rescueWith, store } from "../store.js";
-import { button, createLoader, emptyState, iconButton, notice, pageHead, toast } from "../ui.js";
+import { button, createLoader, emptyState, iconButton, notice, pageHead, redrawKeepingFocus, toast } from "../ui.js";
 
 const MODES = [["open", "Con horario"], ["free", "Sin restricción"], ["closed", "Cerrado"]];
 const short = (time) => time.slice(0, 5);
@@ -21,7 +21,7 @@ export function mount(main, { signal }) {
   const head = h("div", null, pageHead("Sucursal", { lead: branch?.address }));
   // Editing the list must not mount the screen again: the hours above may have unsaved changes.
   const list = branch && isOwner() && h("section", { class: "panel" });
-  const redraw = () => { replace(head, pageHead("Sucursal", { lead: currentBranch().address })); drawBranches(list, redraw); };
+  const redraw = () => { replace(head, pageHead("Sucursal", { lead: currentBranch().address })); redrawKeepingFocus(list, () => drawBranches(list, redraw)); };
   if (list) drawBranches(list, redraw);
   replace(main,
     head,

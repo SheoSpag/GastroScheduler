@@ -56,4 +56,4 @@ Intensity = Annotated[int, Field(ge=0, le=1000)]
 
 Email = Annotated[EmailStr, AfterValidator(str.lower)]
 Text = Annotated[str, AfterValidator(_encodable)]
-NewPassword = Annotated[Text, Field(min_length=12), AfterValidator(_fits_in_bcrypt)]
+NewPassword = Annotated[str, Field(min_length=12), AfterValidator(_encodable), AfterValidator(_fits_in_bcrypt)]

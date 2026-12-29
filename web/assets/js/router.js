@@ -38,6 +38,9 @@ export function rewrite(path, params, { push = false } = {}) {
   accepted = hash;
 }
 
+/** Whether leaving now would lose something that is being written or saved. */
+export const hasUnsavedWork = () => Boolean(viewGuard || dialogGuard());
+
 function blocker() {
   const checks = [dialogGuard(), viewGuard].filter(Boolean);
   if (checks.length === 0) return null;
@@ -79,6 +82,8 @@ async function onHashChange() {
 export function startRouter(onRoute) {
   route = onRoute;
   window.addEventListener("hashchange", onHashChange);
-  window.addEventListener("beforeunload", (event) => { if (viewGuard || dialogGuard()) event.preventDefault(); });
+  // Two entries in a row can have the same address: then there is no hashchange, but the position is another one.
+  window.addEventListener("popstate", () => { if (location.hash === accepted) position = history.state?.position ?? position; });
+  window.addEventListener("beforeunload", (event) => { if (hasUnsavedWork()) event.preventDefault(); });
   accept();
 }

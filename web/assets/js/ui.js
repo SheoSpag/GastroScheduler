@@ -36,6 +36,13 @@ export function skeleton(rows = 6, label = "Cargando…") {
   return h("div", { class: "skeleton", role: "status" }, h("span", { class: "sr-only" }, label), Array.from({ length: rows }, () => h("div", { class: "skeleton-row", "aria-hidden": "true" })));
 }
 
+/** Draws again a part of the screen. If what had the focus is gone, such as a deleted row, the title gets it. */
+export function redrawKeepingFocus(container, draw) {
+  const inside = container.contains(document.activeElement);
+  draw();
+  if (inside && document.activeElement === document.body) document.querySelector("main h1")?.focus({ preventScroll: true });
+}
+
 /**
  * Loads data into `container`, showing the skeleton, the error with retry, or the content.
  * Only the latest call paints: answers that arrive after another load started are dropped.
@@ -54,7 +61,7 @@ export function createLoader(container, { signal, rows }) {
     try {
       const data = await fetcher(controller.signal);
       if (mine !== turn || signal.aborted) return;
-      render(data);
+      redrawKeepingFocus(container, () => render(data));
     } catch (error) {
       if (mine !== turn || signal.aborted || error.name === "AbortError" || error.status === 401) return;
       if (error.name !== "ApiError") throw error;
