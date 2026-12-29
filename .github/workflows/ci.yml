@@ -3,14 +3,44 @@ name: CI
 on:
   push:
   pull_request:
+  schedule:
+    - cron: "17 5 * * 1"  # a vulnerability can be found without any change here
 
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
+  code:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with: {python-version: "3.12"}
+      - run: pip install ruff==0.17.8 uv==0.14.0 pip-audit==2.10.1
+      - name: Mistakes in the code
+        run: ruff check
+      - name: Mistakes in the scripts of the server
+        run: shellcheck deploy/*.sh deploy/backup/backup.sh
+      - name: The locked versions are the ones that were asked for
+        run: |
+          uv pip compile -q --universal --python-version 3.12 --generate-hashes requirements.txt -o requirements.lock
+          uv pip compile -q --universal --python-version 3.12 --generate-hashes requirements-dev.txt -o requirements-dev.lock
+          git diff --exit-code
+      - name: Known vulnerabilities
+        run: pip-audit --require-hashes -r requirements.lock
+
   tests:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        database: [postgresql, sqlite]
     services:
       postgres:
         image: postgres:17-alpine
@@ -25,37 +55,111 @@ jobs:
         with:
           python-version: "3.12"
           cache: pip
-          cache-dependency-path: requirements*.txt
-      - run: pip install -r requirements-dev.txt
-      - name: Tests on PostgreSQL
-        run: python -m pytest -q
+          cache-dependency-path: requirements-dev.lock
+      - run: pip install --require-hashes -r requirements-dev.lock
+      - run: python -m pytest -q
         env:
-          TEST_DATABASE_URL: postgresql://postgres:only-for-ci@localhost:5432/gastro_test
-      - name: Tests on SQLite
-        run: python -m pytest -q --ignore=tests/test_scheduler.py
+          TEST_DATABASE_URL: ${{ matrix.database == 'postgresql' && 'postgresql://postgres:only-for-ci@localhost:5432/gastro_test' || '' }}
+
+  browsers:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, firefox, webkit]
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_PASSWORD: only-for-ci
+          POSTGRES_DB: gastro_e2e
+        ports: ["5432:5432"]
+        options: --health-cmd "pg_isready" --health-interval 5s --health-timeout 5s --health-retries 12
+    env:
+      DATABASE_URL: postgresql://postgres:only-for-ci@localhost:5432/gastro_e2e
+      SECRET_KEY: only-for-this-run
+      PUBLIC_BASE_URL: http://localhost:8000
+      MAIL_PROVIDER: log
+      SENDER_EMAIL: nobody@example.com
+      ALLOW_SIGNUP: "true"
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: |
+            requirements.lock
+            e2e/requirements.txt
+      - run: pip install --require-hashes -r requirements.lock && pip install -r e2e/requirements.txt && playwright install --with-deps ${{ matrix.browser }}
+      - name: A restaurant, from its sign-up to a change in a published week
+        run: |
+          python -m app.db.migrate
+          python -m uvicorn main:app --port 8000 --no-proxy-headers > server.log 2>&1 &
+          curl -sS --retry 20 --retry-all-errors --retry-delay 1 http://localhost:8000/health
+          mkdir shots
+          python e2e/restaurant.py --url http://localhost:8000 --log server.log --browser ${{ matrix.browser }} --shots shots
+      - if: failure()
+        uses: actions/upload-artifact@v5
+        with: {name: "${{ matrix.browser }}", path: shots}
 
   deployment:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
+    env:
+      ENV_FILE: .env.production
+      OWNER: owner@example.com
     steps:
       - uses: actions/checkout@v5
-      - name: Production settings for this run
+      - name: Production settings and keys for this run
         run: |
           python3 - > .env.production <<'PY'
           import secrets
-          print("DOMAIN=localhost", "ALLOW_SIGNUP=true", "SECRET_KEY=" + secrets.token_hex(32), "DB_PASSWORD=" + secrets.token_hex(16), sep="\n")
+          names = ("SECRET_KEY", "DB_PASSWORD", "DB_ADMIN_PASSWORD")
+          print("DOMAIN=localhost", *(f"{name}={secrets.token_hex(32)}" for name in names), sep="\n")
           PY
-      - name: Start the whole deployment
-        run: docker compose --env-file .env.production up -d --build --wait --wait-timeout 240
+          python3 -c "import secrets; print(secrets.token_urlsafe(20))" > password
+          gpg --batch --quiet --passphrase '' --quick-generate-key 'Only for this run' rsa3072 encr never
+          gpg --armor --export > deploy/backup-key.asc
+      - name: The first deployment
+        run: |
+          sh deploy/update.sh
+          { echo "$OWNER"; cat password; } | docker compose --env-file "$ENV_FILE" exec -T app python -m app.cli create-owner --company-name "Smoke test" --password-stdin
       - name: Use it over HTTPS
         run: |
-          curl -ksS --retry 10 --retry-all-errors --retry-delay 2 https://localhost/health
-          python3 scripts/smoke.py https://localhost --insecure
-      - name: It keeps the data after a restart
+          python3 scripts/smoke.py https://localhost --insecure --only-public
+          python3 scripts/smoke.py https://localhost --insecure --login "$OWNER" < password
+      - name: The application is not a superuser of the database, and nobody else can use it
         run: |
-          docker compose --env-file .env.production restart app
-          docker compose --env-file .env.production up -d --wait --wait-timeout 120
-          python3 scripts/smoke.py https://localhost --insecure
+          compose() { docker compose --env-file "$ENV_FILE" "$@"; }
+          test "$(compose exec -T db psql -U postgres -Atc "SELECT rolsuper OR rolcreatedb OR rolcreaterole FROM pg_roles WHERE rolname = 'gastro'")" = f
+          ! timeout 5 bash -c '</dev/tcp/127.0.0.1/5432' 2>/dev/null
+      - name: Updating makes a backup first, and keeps the data
+        run: |
+          git -c user.name=ci -c user.email=ci@example.com commit --allow-empty -qm "Next version"
+          sh deploy/update.sh
+          python3 scripts/smoke.py https://localhost --insecure --login "$OWNER" < password
+      - name: An update that does not work goes back to the previous version
+        run: |
+          before=$(cat .deployed)
+          sed -i '1i raise SystemExit("broken on purpose")' main.py
+          git -c user.name=ci -c user.email=ci@example.com commit -qam "Broken version"
+          if sh deploy/update.sh; then exit 1; fi
+          test "$(cat .deployed)" = "$before"
+          python3 scripts/smoke.py https://localhost --insecure --only-public
+      - name: Restore a backup
+        run: |
+          compose() { docker compose --env-file "$ENV_FILE" "$@"; }
+          rows() { compose exec -T db psql -U postgres -d gastro -Atc "SELECT count(*), sum(id) FROM shift" </dev/null; }
+          compose exec -T backup backup now
+          name=$(compose exec -T backup sh -c 'ls -t /backups/*.gpg | head -1')
+          compose exec -T backup cat "$name" > backup.gpg
+          before=$(rows)
+          compose exec -T db psql -U postgres -d gastro -c "DELETE FROM shift"
+          gpg --batch --quiet --decrypt backup.gpg | sh deploy/restore.sh --replace
+          test "$(rows)" = "$before"
+          python3 scripts/smoke.py https://localhost --insecure --login "$OWNER" < password
       - name: Logs
         if: always()
         run: docker compose --env-file .env.production logs --tail 200

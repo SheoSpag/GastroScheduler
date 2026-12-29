@@ -1,4 +1,3 @@
-from app.models.lock_reason import LockReason
 
 def test_create_lock(client):
     branch_data = {"address": "Fake Street 123", "company_id": 1}

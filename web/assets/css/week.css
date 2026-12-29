@@ -250,6 +250,7 @@ td.is-saving > * { opacity: 0.45; }
 .publish-bar.is-good > .icon { color: var(--good); }
 .publish-bar > .grow { flex: 1 1 14rem; min-width: 0; }
 .publish-bar .btn { min-height: 2.5rem; }
+@media (max-width: 40rem) { .publish-bar.is-good { flex-wrap: nowrap; } .publish-bar.is-good > .grow { flex-basis: 0; } }
 .shift-time .icon-pin { color: var(--ink-2); }
 .issue-list { max-height: 15rem; overflow-y: auto; }
 .issue-list li { padding: 0.3rem 0; }

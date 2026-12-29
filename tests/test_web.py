@@ -7,7 +7,7 @@ from app import web
 from app.config import settings
 from app.db.db import get_db
 from main import MAX_BODY_BYTES, app, create_app
-from tests.conftest import PASSWORD, client_of
+from tests.conftest import client_of
 from tests.test_auth import owner, log_in  # noqa: F401
 
 CSP = (

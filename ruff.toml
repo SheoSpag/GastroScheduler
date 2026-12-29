@@ -1,0 +1,21 @@
+# What catches mistakes, not taste: undefined names, unused code, common bugs and unsafe calls.
+target-version = "py312"
+line-length = 220
+
+[lint]
+select = ["E4", "E7", "E9", "F", "B", "S"]
+ignore = [
+    "B008",  # FastAPI declares its dependencies as defaults
+    "B904",  # the errors for the client say all there is to say
+    "B905",
+    "E701",
+    "E731",
+    "S101",
+    "S105",  # it only looks at the names of the variables
+]
+
+[lint.per-file-ignores]
+"**/__init__.py" = ["F401"]
+"tests/*" = ["B023", "E402", "S"]
+"scripts/*" = ["S"]
+"e2e/*" = ["S"]

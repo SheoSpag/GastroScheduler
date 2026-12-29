@@ -8,6 +8,7 @@ Brings the database up to date: python -m app.db.migrate
 
 Everything is a single transaction, and a second process waits until the first one finishes.
 """
+import os
 import sys
 
 from alembic import command
@@ -58,7 +59,15 @@ def migrate(connection):
     connection.execute(text("SET LOCAL lock_timeout = '60s'"))
     connection.execute(text("SELECT pg_advisory_xact_lock(:key)"), {"key": LOCK_KEY})
 
-    if not MigrationContext.configure(connection).get_current_heads():
+    current = set(MigrationContext.configure(connection).get_current_heads())
+    unknown = current - {revision.revision for revision in ScriptDirectory.from_config(config).walk_revisions()}
+    if unknown and os.environ.get("ALLOW_NEWER_SCHEMA", "").lower() == "true":
+        # Going back to the previous version after a failed update. Migrations only add, so it can use the tables.
+        print("The database is of a newer version. It stays as it is")
+        return
+    if unknown:
+        raise MigrationError("It was made by a newer version of the application. Use that one, or see how to go back in docs/DEPLOYMENT.md")
+    if not current:
         schema = connection.execute(text("SELECT current_schema()")).scalar()
         found = _describe(connection, schema)
         if found:

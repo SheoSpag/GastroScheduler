@@ -197,3 +197,9 @@ cython_debug/
 #  refer to https://docs.cursor.com/context/ignore-files
 .cursorignore
 .cursorindexingignore
+
+# Of each server: the version that runs, and the public key of its backups
+.deployed
+deploy/backup-key.asc
+*.dump
+*.dump.gpg

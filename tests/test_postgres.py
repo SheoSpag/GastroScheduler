@@ -72,6 +72,16 @@ def test_an_unknown_database_is_not_touched(old_database, change):
     assert "branch_managers" in tables and not tables & {"account", "alembic_version"}
 
 
+def test_a_database_of_a_newer_version_is_only_used_when_going_back(old_database, monkeypatch):
+    migrate(old_database)
+    old_database.execute(text("UPDATE alembic_version SET version_num = '9999'"))
+    with pytest.raises(MigrationError, match="newer version"):
+        migrate(old_database)
+    monkeypatch.setenv("ALLOW_NEWER_SCHEMA", "true")
+    migrate(old_database)
+    assert old_database.execute(text("SELECT version_num FROM alembic_version")).scalar() == "9999"
+
+
 def test_the_database_rejects_impossible_accounts(branch, db):  # noqa: F811
     for values in ("'a@x.com', 'owner', 1, 1", "'a@x.com', 'manager', 1, NULL", "'a@x.com', 'admin', 1, NULL", "'A@x.com', 'owner', 1, NULL", "'a@x.com', 'manager', 2, 1", "'a@x.com', 'employee', 1, NULL"):
         db.execute(text("INSERT INTO company (id, name) VALUES (2, 'Other')"))

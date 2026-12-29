@@ -343,7 +343,7 @@ def _improve_by_groups(areas, workers, rules, grid, plan, goal, target, seconds)
     Plans a few workers again while the others keep their shifts, over and over. The goal is
     "hours", for a plan that already covers everything, or "coverage".
     """
-    chance = Random(1)
+    chance = Random(1)  # noqa: S311 - only the order of the search, always the same
     deadline = monotonic() + seconds
 
     def cost_of(plan):

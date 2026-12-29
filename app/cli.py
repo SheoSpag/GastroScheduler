@@ -112,7 +112,7 @@ def diagnostics(db, options):
     for kind, count in db.query(Mail.kind, func.count(Mail.id)).filter(Mail.status == "failed").group_by(Mail.kind):
         lines.append(f"  failed {kind}: {count}")
     if db.get_bind().dialect.name == "postgresql":
-        lines.append(f"database version: {db.execute(text('SELECT version_num FROM alembic_version')).scalar()}")
+        lines.append(f"database version: {db.execute(text('SELECT version_num FROM alembic_version')).scalar()}")  # noqa: S608
         lines.append(f"database size: {db.execute(text('SELECT pg_size_pretty(pg_database_size(current_database()))')).scalar()}")
     return "\n".join(lines) or "nothing to tell"
 

@@ -1,17 +1,30 @@
-# Production: Caddy (HTTPS) -> app -> PostgreSQL. Only Caddy is reachable from outside.
-#   docker compose --env-file .env.production up -d --build
+# Caddy (HTTPS) -> app -> PostgreSQL, and the backups. Only Caddy is reachable from outside.
+#   sh deploy/update.sh          see docs/DEPLOYMENT.md
+# The images are pinned: Dependabot proposes the new ones, and the checks of the repository try them first.
 name: gastroscheduler
+
+x-common: &common
+  restart: unless-stopped
+  security_opt: ["no-new-privileges:true"]
+  # Without this the log grows until the disk is full.
+  logging:
+    driver: json-file
+    options: {max-size: 10m, max-file: "5"}
 
 services:
   db:
-    image: postgres:17-alpine
-    restart: unless-stopped
+    <<: *common
+    image: postgres:17-alpine@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325
     environment:
-      POSTGRES_USER: gastro
-      POSTGRES_PASSWORD: ${DB_PASSWORD:?set it in .env.production}
-      POSTGRES_DB: gastro
-    volumes: [db:/var/lib/postgresql/data]
+      # Only for administration, from inside this container. The application has its own user, that is not a superuser.
+      POSTGRES_PASSWORD: ${DB_ADMIN_PASSWORD:?set it in the environment file}
+      APP_DB_PASSWORD: ${DB_PASSWORD:?set it in the environment file}
+    volumes:
+      - db:/var/lib/postgresql/data
+      - ./deploy/db-init.sh:/docker-entrypoint-initdb.d/10-gastro.sh:ro
     networks: [private]
+    mem_limit: 1g
+    pids_limit: 200
     healthcheck:
       # Over the network: while it is being created, the database only answers on its own socket.
       test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "gastro", "-d", "gastro"]
@@ -20,52 +33,118 @@ services:
       retries: 12
 
   app:
+    <<: *common
+    image: gastroscheduler:${APP_VERSION:-local}
     build: .
-    restart: unless-stopped
     depends_on:
       db: {condition: service_healthy}
     environment:
       APP_ENV: production
-      PUBLIC_BASE_URL: https://${DOMAIN:?set it in .env.production}
-      SECRET_KEY: ${SECRET_KEY:?set it in .env.production}
+      PUBLIC_BASE_URL: https://${DOMAIN:?set it in the environment file}
+      SECRET_KEY: ${SECRET_KEY:?set it in the environment file}
       ALLOW_SIGNUP: ${ALLOW_SIGNUP:-false}
+      TRIAL_DAYS: ${TRIAL_DAYS:-0}
+      SESSION_MINUTES: ${SESSION_MINUTES:-720}
+      EMPLOYEE_SESSION_DAYS: ${EMPLOYEE_SESSION_DAYS:-30}
       DB_HOST: db
       DB_USER: gastro
-      DB_PASSWORD: ${DB_PASSWORD:?set it in .env.production}
+      DB_PASSWORD: ${DB_PASSWORD:?set it in the environment file}
       DB_NAME: gastro
+      ALLOW_NEWER_SCHEMA: ${ALLOW_NEWER_SCHEMA:-false}
+      MAIL_PROVIDER: ${MAIL_PROVIDER:-}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_SECURITY: ${SMTP_SECURITY:-}
       MAILEROO_API_KEY: ${MAILEROO_API_KEY:-}
       SENDER_EMAIL: ${SENDER_EMAIL:-}
-      TRUSTED_PROXIES: 172.28.7.0/24
-      # "Upcoming" shifts depend on the local date
-      TZ: ${TZ:-America/Argentina/Buenos_Aires}
+      OPS_EMAIL: ${OPS_EMAIL:-}
+      SUPPORT_EMAIL: ${SUPPORT_EMAIL:-}
+      PRIVACY_URL: ${PRIVACY_URL:-}
+      IMPRINT_URL: ${IMPRINT_URL:-}
+      TERMS_URL: ${TERMS_URL:-}
+      TRUSTED_PROXIES: 172.28.7.0/24,fd28:7::/64
     networks: [private, edge]
     read_only: true
     tmpfs: [/tmp]
     cap_drop: [ALL]
-    security_opt: ["no-new-privileges:true"]
+    mem_limit: 1536m
+    pids_limit: 200
+    # Planning a week uses every processor: the others go first.
+    cpu_shares: 512
 
   caddy:
-    image: caddy:2-alpine
-    restart: unless-stopped
+    <<: *common
+    image: caddy:2-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
     depends_on:
       app: {condition: service_healthy}
     environment:
-      DOMAIN: ${DOMAIN:?set it in .env.production}
+      DOMAIN: ${DOMAIN:?set it in the environment file}
     ports: ["80:80", "443:443"]
     volumes:
       - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data
       - caddy_config:/config
     networks: [edge]
+    read_only: true
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE]
+    mem_limit: 256m
+    pids_limit: 200
+
+  # Every night: dump, trial restore, encryption with a public key, copy to another place and a sign of life.
+  backup:
+    <<: *common
+    image: gastroscheduler-backup:${APP_VERSION:-local}
+    build: deploy/backup
+    init: true
+    depends_on:
+      db: {condition: service_healthy}
+    environment:
+      PGHOST: db
+      PGUSER: gastro
+      PGPASSWORD: ${DB_PASSWORD:?set it in the environment file}
+      PGDATABASE: gastro
+      BACKUP_HOUR: ${BACKUP_HOUR:-3}
+      BACKUP_KEEP_DAYS: ${BACKUP_KEEP_DAYS:-30}
+      BACKUP_REMOTE: ${BACKUP_REMOTE:-}
+      BACKUP_PING_URL: ${BACKUP_PING_URL:-}
+      RCLONE_CONFIG_OFFSITE_TYPE: s3
+      RCLONE_CONFIG_OFFSITE_PROVIDER: ${OFFSITE_PROVIDER:-Other}
+      RCLONE_CONFIG_OFFSITE_ENDPOINT: ${OFFSITE_ENDPOINT:-}
+      RCLONE_CONFIG_OFFSITE_REGION: ${OFFSITE_REGION:-}
+      RCLONE_CONFIG_OFFSITE_ACCESS_KEY_ID: ${OFFSITE_ACCESS_KEY_ID:-}
+      RCLONE_CONFIG_OFFSITE_SECRET_ACCESS_KEY: ${OFFSITE_SECRET_ACCESS_KEY:-}
+    volumes:
+      - backups:/backups
+      # Without the key there are no backups, so nothing starts.
+      - {type: bind, source: "${BACKUP_KEY_FILE:-./deploy/backup-key.asc}", target: /key.asc, read_only: true, bind: {create_host_path: false}}
+    networks: [private, edge]
+    read_only: true
+    # The data is only readable here, in memory, while it is checked and encrypted.
+    tmpfs: ["/work:uid=70,gid=70,mode=0700,size=768m"]
+    cap_drop: [ALL]
+    mem_limit: 1g
+    pids_limit: 100
+    cpu_shares: 256
+    healthcheck:
+      test: ["CMD", "backup", "check"]
+      interval: 10m
+      timeout: 10s
+      start_period: 15m
 
 networks:
   private:
     internal: true
   edge:
+    # With IPv6, visitors keep their own address too: the limits of attempts depend on it.
+    enable_ipv6: true
     ipam:
-      config: [{subnet: 172.28.7.0/24}]
+      config: [{subnet: 172.28.7.0/24}, {subnet: "fd28:7::/64"}]
 
 volumes:
   db:
+  backups:
   caddy_data:
   caddy_config:

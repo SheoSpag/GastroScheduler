@@ -148,8 +148,11 @@ def limit_resend(address: str, email: str, kind: str = "resend", tell: bool = Fa
 
 
 def limit_link(address: str):
-    """Opening links that arrive by email. They cannot be guessed, but checking them costs time."""
-    limiter.hit((("link", address), 60, HOUR))
+    """
+    Opening links that arrive by email. They cannot be guessed, but checking them costs time. A whole team may
+    accept its invitations from the network of the restaurant, and each one opens two of these.
+    """
+    limiter.hit((("link", address), 300, HOUR))
 
 
 def limit_invitation(company_id: int, email: str | None):

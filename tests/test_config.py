@@ -73,3 +73,19 @@ def test_database_address():
     assert "p%40ss%2Fw%3Ard" in url.render_as_string(hide_password=False)
     url = load_settings({"SECRET_KEY": "x", **DB, "DATABASE_URL": "postgres://a:b%40@host/other?sslmode=require"}).database_url
     assert (url.drivername, url.password, url.database, dict(url.query)) == ("postgresql", "b@", "other", {"sslmode": "require"})
+
+
+def test_support_and_legal_links():
+    assert load_settings({"SECRET_KEY": "x", **DB}).legal_links == ()
+    settings = load_settings({**PRODUCTION, "SUPPORT_EMAIL": "ayuda@example.com", "PRIVACY_URL": "https://example.com/privacidad", "IMPRINT_URL": "https://example.com/aviso"})
+    assert settings.support_email == "ayuda@example.com"
+    assert dict(settings.legal_links) == {"privacy": "https://example.com/privacidad", "imprint": "https://example.com/aviso"}
+    # They end up in links of the page
+    assert "PRIVACY_URL" in problem(**{**PRODUCTION, "PRIVACY_URL": "javascript:alert(1)"})
+    assert "SUPPORT_EMAIL" in problem(**{**PRODUCTION, "SUPPORT_EMAIL": "ayuda"})
+
+
+def test_empty_values_are_the_defaults():
+    """This is how docker compose passes what is not set."""
+    names = ("MAIL_PROVIDER", "SMTP_HOST", "SMTP_PORT", "SMTP_SECURITY", "OPS_EMAIL", "SUPPORT_EMAIL", "PRIVACY_URL", "TERMS_URL")
+    assert load_settings({**PRODUCTION, **dict.fromkeys(names, "")}) == load_settings(PRODUCTION)

@@ -1,6 +1,6 @@
 # Only what the Dockerfile copies
 *
-!requirements.txt
+!requirements.lock
 !alembic.ini
 !main.py
 !migrations
