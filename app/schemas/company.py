@@ -1,15 +1,12 @@
 from pydantic import BaseModel
 
-class CompanyBase(BaseModel):
-    name: str
-    
-class CompanyCreate(CompanyBase):
-    pass
+from app.schemas.common import Name
 
-class CompanyUpdate(CompanyBase):
-    pass 
+class CompanyUpdate(BaseModel):
+    name: Name
 
-class CompanyOut(CompanyBase):
+class CompanyOut(BaseModel):
     id: int
+    name: str
     
     model_config = {"from_attributes": True}

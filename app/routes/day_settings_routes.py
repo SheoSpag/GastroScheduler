@@ -1,24 +1,21 @@
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter
 from typing import List
-from sqlalchemy.orm import Session 
 
-from app.db.db import get_db
-from app.schemas.day_settings import SettingsUpdate, SettingsOut
-from app.crud.day_settings import get_day_settings as onde_day_settings_get, get_all_branch_days_settings as all_branch_settings_get, update_day_settings as day_settings_update
-from app.crud.branch import get_branch as branch_get
+from app.auth.sessions import DB, CurrentAccount
+from app.crud import day_settings as settings
+from app.schemas.common import PathId
+from app.schemas.day_settings import SettingsOut, SettingsUpdate
 
 router = APIRouter()
 
-@router.get("/{week_day}", response_model=SettingsOut, status_code=status.HTTP_200_OK)
-def get_one_day_settings(branch_id: int, week_day: int, db: Session = Depends(get_db)):
-    return onde_day_settings_get(db, branch_id, week_day)
+@router.get("/{week_day}", response_model=SettingsOut)
+def get_one_day_settings(branch_id: PathId, week_day: PathId, account: CurrentAccount, db: DB):
+    return settings.get_day_settings(db, account, branch_id, week_day)
 
 @router.get("/", response_model=List[SettingsOut])
-def get_branch_all_days_settings(branch_id: int, db: Session = Depends(get_db)):
-    return all_branch_settings_get(db, branch_id)
+def get_branch_all_days_settings(branch_id: PathId, account: CurrentAccount, db: DB):
+    return settings.get_all_branch_days_settings(db, account, branch_id)
 
 @router.patch("/{week_day}", response_model=SettingsOut)
-def update_day_settings(branch_id: int, week_day: int, base_intensity: SettingsUpdate, db: Session = Depends(get_db)):
-    return day_settings_update(db, branch_id, week_day, base_intensity)
-     
-     
+def update_day_settings(branch_id: PathId, week_day: PathId, day_settings: SettingsUpdate, account: CurrentAccount, db: DB):
+    return settings.update_day_settings(db, account, branch_id, week_day, day_settings)

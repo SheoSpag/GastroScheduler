@@ -1,0 +1,276 @@
+"""No route may be reachable by whoever should not use it, including the ones added in the future."""
+from datetime import date, datetime, time
+
+import pytest
+from fastapi.routing import iter_route_contexts
+from fastapi.testclient import TestClient
+
+from app.auth.sessions import get_account, get_session_account
+from app.db.db import Base
+from app.models import Area, Branch, Company, DaySettings, Employee, Lock, Role, Shift
+from main import app
+from tests.conftest import add_account, client_of
+
+PUBLIC = {
+    ("GET", "/"), ("GET", "/health"),
+    ("GET", "/auth/config"), ("POST", "/auth/signup"), ("POST", "/auth/login"), ("POST", "/auth/token"),
+    ("POST", "/auth/verify"), ("POST", "/auth/resend-verification"),
+}
+DEVELOPMENT_ONLY = {"/docs", "/docs/oauth2-redirect", "/redoc", "/openapi.json"}
+BEFORE_CHANGING_PASSWORD = {("GET", "/auth/me"), ("POST", "/auth/logout"), ("POST", "/auth/change-password")}
+
+NEW_AREA = {"opening_time": "10:00", "closing_time": "18:00", "minimum_staff": 0, "maximum_staff": 2, "name": "New", "branch_id": 1}
+NEW_SHIFT = {"start_date_time": "2025-07-14T10:00:00", "end_date_time": "2025-07-14T15:00:00", "date": "2025-07-14", "role_id": 1, "employee_id": 1}
+
+# Every route that needs an account, used on the branch 1 of the company 1 (all its rows have the id 1).
+# route: (body, what its owner gets, what its manager gets)
+REQUESTS = {
+    ("GET", "/manager/"): (None, 200, 403),
+    ("POST", "/manager/"): ({"email": "new@example.com", "branch_id": 1}, 201, 403),
+    ("PATCH", "/manager/{manager_id}"): ({"is_active": False}, 200, 403),
+    ("POST", "/manager/{manager_id}/reset-password"): (None, 200, 403),
+    ("DELETE", "/manager/{manager_id}"): (None, 204, 403),
+    ("GET", "/company/"): (None, 200, 200),
+    ("GET", "/company/{company_id}"): (None, 200, 200),
+    ("PUT", "/company/{company_id}"): ({"name": "New"}, 200, 403),
+    ("GET", "/branch/"): (None, 200, 200),
+    ("POST", "/branch/"): ({"address": "New street 1", "company_id": 1}, 201, 403),
+    ("GET", "/branch/{branch_id}"): (None, 200, 200),
+    ("PATCH", "/branch/{branch_id}"): ({"address": "New street 1"}, 200, 403),
+    ("DELETE", "/branch/{branch_id}"): (None, 200, 403),
+    ("GET", "/branch/{branch_id}/employees"): (None, 200, 200),
+    ("GET", "/branch/{branch_id}/locks"): (None, 200, 200),
+    ("GET", "/branch/{branch_id}/areas"): (None, 200, 200),
+    ("GET", "/branch/{branch_id}/roles"): (None, 200, 200),
+    ("GET", "/branch/{branch_id}/shifts"): (None, 200, 200),
+    ("GET", "/branch/{branch_id}/settings/"): (None, 200, 200),
+    ("GET", "/branch/{branch_id}/settings/{week_day}"): (None, 200, 200),
+    ("PATCH", "/branch/{branch_id}/settings/{week_day}"): ({"is_closed": True}, 200, 200),
+    ("POST", "/branch/{branch_id}/schedule/generate"): ({"week_start": "2027-01-04"}, 201, 201),
+    ("GET", "/employee/"): (None, 200, 200),
+    ("POST", "/employee/"): ({"name": "New", "monthly_hours": 100, "branch_id": 1}, 201, 201),
+    ("GET", "/employee/{employee_id}"): (None, 200, 200),
+    ("PATCH", "/employee/{employee_id}"): ({"name": "New"}, 200, 200),
+    ("DELETE", "/employee/{employee_id}"): (None, 200, 200),
+    ("GET", "/employee/{employee_id}/lock"): (None, 200, 200),
+    ("GET", "/employee/{employee_id}/roles"): (None, 200, 200),
+    ("POST", "/employee/{employee_id}/role/{role_id}"): (None, 409, 409),  # they already have it
+    ("DELETE", "/employee/{employee_id}/role/{role_id}"): (None, 204, 204),
+    ("GET", "/lock/"): (None, 200, 200),
+    ("POST", "/lock/"): ({"locked_date": "2025-12-20", "employee_id": 1}, 201, 201),
+    ("GET", "/lock/{lock_id}"): (None, 200, 200),
+    ("PATCH", "/lock/{lock_id}"): ({"note": "New"}, 200, 200),
+    ("DELETE", "/lock/{lock_id}"): (None, 200, 200),
+    ("GET", "/area/"): (None, 200, 200),
+    ("POST", "/area/"): (NEW_AREA, 201, 201),
+    ("GET", "/area/{area_id}"): (None, 200, 200),
+    ("PATCH", "/area/{area_id}"): ({"name": "New"}, 200, 200),
+    ("DELETE", "/area/{area_id}"): (None, 200, 200),
+    ("GET", "/role/"): (None, 200, 200),
+    ("POST", "/role/"): ({"name": "New", "area_id": 1}, 201, 201),
+    ("GET", "/role/{role_id}"): (None, 200, 200),
+    ("PATCH", "/role/{role_id}"): ({"name": "New"}, 200, 200),
+    ("DELETE", "/role/{role_id}"): (None, 200, 200),
+    ("GET", "/role/{role_id}/employees"): (None, 200, 200),
+    ("GET", "/shift/"): (None, 200, 200),
+    ("POST", "/shift/"): (NEW_SHIFT, 201, 201),
+    ("GET", "/shift/{shift_id}"): (None, 200, 200),
+    ("PATCH", "/shift/{shift_id}"): ({"end_date_time": "2025-07-09T17:00:00"}, 200, 200),
+    ("DELETE", "/shift/{shift_id}"): (None, 200, 200),
+    ("GET", "/shift/month/{month_number}/year/{year_number}/employee/{employee_id}"): (None, 200, 200),
+}
+LISTS = [path for (method, path) in REQUESTS if method == "GET" and path.count("/") == 2 and path.endswith("/")]
+
+
+def routes():
+    """(method, path) -> its dependencies, for everything the application answers."""
+    found = {}
+    for route in iter_route_contexts(app.routes):
+        if route.path in DEVELOPMENT_ONLY or route.path == "/assets":
+            continue
+        for method in route.methods:
+            found[method, route.path] = calls_of(route.dependant)
+    return found
+
+def calls_of(dependant):
+    return {dependant.call}.union(*(calls_of(child) for child in dependant.dependencies))
+
+
+def test_every_route_needs_an_account_or_is_in_the_public_list():
+    found = routes()
+    assert PUBLIC | BEFORE_CHANGING_PASSWORD | REQUESTS.keys() == found.keys()
+    for route, dependencies in found.items():
+        if route in PUBLIC:
+            assert get_session_account not in dependencies, route
+        elif route in BEFORE_CHANGING_PASSWORD:
+            assert get_session_account in dependencies and get_account not in dependencies, route
+        else:
+            assert get_account in dependencies, route
+
+
+@pytest.fixture
+def world(db):
+    """Two companies. The branches 1 and 2 are of the first one and the branch 3 of the other; all have the same inside."""
+    companies = [Company(name="Test Company"), Company(name="Other Company")]
+    db.add_all(companies)
+    db.commit()
+    for number, company_id in ((1, 1), (2, 1), (3, 2)):
+        area = Area(name=f"Area {number}", opening_time=time(), closing_time=time(), minimum_staff=0, maximum_staff=5)
+        role = Role(name=f"Role {number}", area=area)
+        employee = Employee(name=f"Employee {number}", hourly_wage=10, monthly_hours=100, roles=[role])
+        db.add(Branch(
+            address=f"Street {number}", company_id=company_id, areas=[area], employees=[employee],
+            days_settings=[DaySettings(week_day=day, opening=time(), closing=time()) for day in range(7)],
+        ))
+        db.flush()
+        db.add(Lock(locked_date=date(2025, 12, 15), employee=employee))
+        db.add(Shift(start_date_time=datetime(2025, 7, 9, 10), end_date_time=datetime(2025, 7, 9, 15), date=date(2025, 7, 9), role=role, employee=employee))
+        db.commit()
+    accounts = {
+        "manager": add_account(db, "manager1@example.com", 1, branch_id=1),  # the account 1, for /manager/1
+        "other manager": add_account(db, "manager2@example.com", 1, branch_id=2),
+        "owner": add_account(db, "owner1@example.com", 1),
+        "other owner": add_account(db, "owner2@example.com", 2),
+        "temporary": add_account(db, "manager3@example.com", 1, branch_id=1, must_change_password=True),
+        "disabled": add_account(db, "manager4@example.com", 1, branch_id=1, is_active=False),
+    }
+    return {name: client_of(account) for name, account in accounts.items()} | {"nobody": TestClient(app)}
+
+
+def send(client, route, body, number=1):
+    method, path = route
+    path = path.replace("{month_number}", "7").replace("{year_number}", "2025")
+    path = "/".join(str(number) if part.startswith("{") else part for part in path.split("/"))
+    params = {"from": "2025-07-01", "to": "2025-07-31"} if path.endswith("/shifts") else None
+    headers = {"X-Requested-With": "GastroScheduler"}
+    return client.request(method, path, json=body, params=params, headers=headers)
+
+def everything(db):
+    db.rollback()
+    return {table.name: sorted(map(repr, db.execute(table.select()))) for table in Base.metadata.sorted_tables}
+
+
+@pytest.mark.parametrize("route", REQUESTS, ids=" ".join)
+def test_what_each_account_gets(world, db, route):
+    body, for_owner, for_manager = REQUESTS[route]
+    before = everything(db)
+
+    for name in ("nobody", "disabled"):
+        response = send(world[name], route, body)
+        assert (response.status_code, response.json()) == (401, {"error": "Not authenticated"}), name
+
+    response = send(world["temporary"], route, body)
+    assert (response.status_code, response.json()) == (403, {"error": "You must change your password first"})
+
+    if route[1] not in LISTS:
+        response = send(world["other owner"], route, body)
+        assert response.status_code == 404
+        assert response.json() == send(world["owner"], route, change_ids(body), number=999).json()
+
+        response = send(world["other manager"], route, body)
+        own_company = route == ("GET", "/company/{company_id}")
+        assert response.status_code == (200 if own_company else 403 if for_manager == 403 else 404)
+
+    if for_manager == 403:
+        response = send(world["manager"], route, body)
+        assert (response.status_code, response.json()) == (403, {"error": "You do not have permission to do this"})
+    assert everything(db) == before
+
+    if for_manager != 403:
+        assert send(world["manager"], route, body).status_code == for_manager
+
+def change_ids(body):
+    return body and {key: 999 if key.endswith("_id") else value for key, value in body.items()}
+
+
+@pytest.mark.parametrize("route", REQUESTS, ids=" ".join)
+def test_the_owner_can_do_everything(world, route):
+    body, for_owner, _ = REQUESTS[route]
+    assert send(world["owner"], route, body).status_code == for_owner
+
+
+@pytest.mark.parametrize("path", LISTS)
+def test_lists_only_have_what_is_theirs(world, path):
+    def ids(name, **params):
+        response = world[name].get(path, params=params)
+        return [row["id"] for row in response.json()] if response.status_code == 200 else response.status_code
+
+    if path == "/manager/":
+        assert ids("owner") == [1, 2, 5, 6]
+        assert ids("other owner") == []
+        return
+    if path == "/company/":
+        assert (ids("owner"), ids("manager"), ids("other owner")) == ([1], [1], [2])
+        return
+    assert (ids("owner"), ids("manager"), ids("other manager"), ids("other owner")) == ([1, 2], [1], [2], [3])
+    # They are filtered before they are divided into pages
+    assert (ids("owner", skip=1, limit=1), ids("other owner", limit=1), ids("other owner", skip=1)) == ([2], [3], 204)
+    for wrong in ({"limit": 0}, {"limit": 501}, {"skip": -1}):
+        assert ids("owner", **wrong) == 422
+
+
+@pytest.mark.parametrize("method, url, body", [
+    ("POST", "/area/", {**NEW_AREA, "branch_id": "?"}),
+    ("POST", "/role/", {"name": "New", "area_id": "?"}),
+    ("POST", "/employee/", {"name": "New", "monthly_hours": 100, "branch_id": "?"}),
+    ("POST", "/lock/", {"locked_date": "2025-12-20", "employee_id": "?"}),
+    ("POST", "/shift/", {**NEW_SHIFT, "employee_id": "?"}),
+    ("POST", "/shift/", {**NEW_SHIFT, "role_id": "?"}),
+    ("PATCH", "/shift/1", {"employee_id": "?"}),
+    ("PATCH", "/shift/1", {"role_id": "?"}),
+    ("POST", "/employee/1/role/?", None),
+    ("DELETE", "/employee/1/role/?", None),
+])
+def test_ids_of_others_inside_a_request(world, db, method, url, body):
+    before = everything(db)
+    for name, foreign in (("owner", 3), ("manager", 3), ("manager", 2)):
+        def ask(number):
+            sent = body and {key: number if value == "?" else value for key, value in body.items()}
+            return world[name].request(method, url.replace("?", str(number)), json=sent)
+        assert ask(foreign).status_code == 404
+        assert ask(foreign).json() == ask(999).json()
+    assert everything(db) == before
+
+
+def test_role_and_employee_of_different_branches_of_the_company(world, db):
+    owner, before = world["owner"], everything(db)
+    assert owner.post("/employee/1/role/2").status_code == 409
+    assert owner.post("/shift/", json={**NEW_SHIFT, "role_id": 2}).status_code == 409
+    assert owner.patch("/shift/1", json={"employee_id": 2}).status_code == 409
+    assert owner.patch("/shift/1", json={"role_id": 2}).status_code == 409
+    assert everything(db) == before
+
+
+def test_a_link_between_branches_saved_long_ago_does_not_allow_shifts(world, db):
+    employee = db.get(Employee, 1)
+    employee.roles.append(db.get(Role, 2))
+    db.commit()
+    response = world["owner"].post("/shift/", json={**NEW_SHIFT, "role_id": 2})
+    assert response.status_code == 409
+    assert response.json() == {"error": "The role must belong to the same branch as the employee"}
+    # And the manager of each branch only sees their part of it
+    assert [role["id"] for role in world["manager"].get("/employee/1/roles").json()] == [1]
+    assert [employee["id"] for employee in world["other manager"].get("/role/2/employees").json()] == [2]
+
+
+def test_moving_a_branch_or_an_employee(world, db):
+    before = everything(db)
+    for name, url, body, status_code in (
+        ("owner", "/branch/1", {"company_id": 2}, 404),
+        ("owner", "/employee/1", {"branch_id": 3}, 404),
+        ("manager", "/employee/1", {"branch_id": 2}, 403),
+        ("manager", "/employee/1", {"branch_id": 3}, 403),
+        ("manager", "/employee/1", {"branch_id": 999}, 403),
+        ("owner", "/manager/1", {"branch_id": 3}, 404),
+    ):
+        assert world[name].patch(url, json=body).status_code == status_code, (name, url, body)
+    assert everything(db) == before
+    # The same branch is not a move
+    assert world["manager"].patch("/employee/1", json={"branch_id": 1, "name": "New"}).status_code == 200
+
+
+def test_fields_that_cannot_be_changed_are_ignored(world):
+    for url, body in (("/area/1", {"branch_id": 3}), ("/role/1", {"area_id": 3}), ("/lock/1", {"employee_id": 3}), ("/employee/1", {"id": 3})):
+        before = world["owner"].get(url).json()
+        assert world["owner"].patch(url, json=body).status_code == 200
+        assert world["owner"].get(url).json() == before

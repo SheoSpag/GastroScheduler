@@ -11,7 +11,6 @@ URL = "/branch/1/schedule/generate"
 @pytest.fixture
 def branch(client):
     """A branch with one area open from 10 to 18 and three employees who can work in it."""
-    client.post("/company/", json={"name": "Test Company"})
     client.post("/branch/", json={"address": "Fake Street 123", "company_id": 1})
     client.post("/area/", json={"opening_time": "10:00:00", "closing_time": "18:00:00", "minimum_staff": 1, "maximum_staff": 2, "name": "Bar", "branch_id": 1})
     client.post("/role/", json={"name": "Bartender", "area_id": 1})
@@ -127,9 +126,10 @@ def test_update_area_rejects_minimum_above_maximum(branch):
 
 
 class Hours:
-    def __init__(self, start, end):
+    def __init__(self, start, end, is_closed=False):
         self.opening_time = self.opening = time(start)
         self.closing_time = self.closing = time(end)
+        self.is_closed = is_closed
 
 
 @pytest.mark.parametrize("area, day, expected", [
@@ -219,3 +219,75 @@ def test_a_day_without_settings_does_not_limit_or_reopen_the_area():
     intervals = open_intervals(Hours(18, 2), {6: Hours(12, 22)}, range(7))
     assert intervals[5] == ((5 * 24 + 18) * 60, (6 * 24 + 2) * 60)
     assert intervals[6:] == [((6 * 24 + 18) * 60, (6 * 24 + 22) * 60)]
+
+
+def test_a_closed_day_has_no_opening():
+    # Tuesday is closed. What opened on Monday still ends at its time, and nothing opens on Tuesday.
+    def closed_on_tuesday(start, end):
+        return {day: Hours(start, end, is_closed=day == 1) for day in range(7)}
+
+    assert open_intervals(Hours(0, 0), closed_on_tuesday(18, 2), range(3)) == [(18 * 60, 26 * 60), ((48 + 18) * 60, (48 + 26) * 60)]
+    assert open_intervals(Hours(0, 0), closed_on_tuesday(0, 0), range(3)) == [(0, 24 * 60), (48 * 60, 72 * 60)]
+    assert open_intervals(Hours(18, 2), closed_on_tuesday(10, 1), range(3)) == [(18 * 60, 25 * 60), ((48 + 18) * 60, (48 + 25) * 60)]
+    assert open_intervals(Hours(18, 2), closed_on_tuesday(0, 0), range(3)) == [(18 * 60, 26 * 60), ((48 + 18) * 60, (48 + 26) * 60)]
+    # Without the hours of Tuesday, those of an area cannot go beyond the closing time of Monday
+    assert open_intervals(Hours(18, 2), closed_on_tuesday(8, 0), range(1)) == [(18 * 60, 24 * 60)]
+    # Seen from Tuesday, as manual shifts do
+    assert open_intervals(Hours(0, 0), closed_on_tuesday(18, 2), range(-1, 2), 1) == [(-6 * 60, 2 * 60), ((24 + 18) * 60, (24 + 26) * 60)]
+
+
+def test_nothing_is_planned_on_a_closed_day(branch):
+    response = branch.patch("/branch/1/settings/1", json={"is_closed": True})
+    assert (response.status_code, response.json()["is_closed"]) == (200, True)
+    assert [day["is_closed"] for day in branch.get("/branch/1/settings/").json()] == [False, True] + [False] * 5
+
+    body = branch.post(URL, json={"week_start": MONDAY}).json()
+    assert {s["date"] for s in body["shifts"]} == {f"2027-01-{day:02}" for day in range(4, 11)} - {"2027-01-05"}
+
+    # Another week, so that it is only rejected because of the day
+    response = branch.post("/shift/", json=shift(day="2027-01-12"))
+    assert (response.status_code, response.json()) == (422, {"error": "The shift is outside the working hours of the area"})
+    branch.patch("/branch/1/settings/1", json={"is_closed": False})
+    assert branch.post("/shift/", json=shift(day="2027-01-12")).status_code == 201
+
+
+def test_the_opening_before_a_closed_day_can_be_worked_until_it_ends(branch):
+    branch.patch("/area/1", json={"opening_time": "18:00", "closing_time": "04:00"})
+    branch.patch("/branch/1/settings/1", json={"is_closed": True})
+    after_midnight = {"start_date_time": "2027-01-05T00:00:00", "end_date_time": "2027-01-05T04:00:00"}
+    assert branch.post("/shift/", json=shift(day="2027-01-05", **after_midnight)).status_code == 201
+    evening = {"start_date_time": "2027-01-05T18:00:00", "end_date_time": "2027-01-05T22:00:00"}
+    assert branch.post("/shift/", json={**shift(day="2027-01-05", **evening), "employee_id": 2}).status_code == 422
+
+
+def test_a_branch_that_is_closed_every_day(branch):
+    for week_day in range(7):
+        branch.patch(f"/branch/1/settings/{week_day}", json={"is_closed": True})
+    response = branch.post(URL, json={"week_start": MONDAY})
+    assert (response.status_code, response.json()) == (422, {"error": "Area 'Bar' never opens: the branch is closed every day"})
+
+
+def test_an_area_that_needs_nobody_may_never_open(branch):
+    branch.post("/area/", json={"opening_time": "20:00", "closing_time": "22:00", "minimum_staff": 0, "maximum_staff": 2, "name": "Terrace", "branch_id": 1})
+    for week_day in range(7):
+        branch.patch(f"/branch/1/settings/{week_day}", json={"opening": "09:00", "closing": "19:00"})
+    assert branch.post(URL, json={"week_start": MONDAY}).status_code == 201
+
+
+def test_only_a_few_schedules_at_the_same_time(branch):
+    from app.crud import schedule
+    for _ in range(schedule.MAX_SIMULTANEOUS):
+        assert schedule._free_slots.acquire(blocking=False)
+    try:
+        response = branch.post(URL, json={"week_start": MONDAY})
+        assert response.status_code == 429
+        assert response.json() == {"error": "The server is busy generating other schedules. Try again in a minute"}
+    finally:
+        schedule._free_slots.release(schedule.MAX_SIMULTANEOUS)
+    # Neither a success nor an error keeps the place
+    for _ in range(schedule.MAX_SIMULTANEOUS + 1):
+        assert branch.post(URL, json={"week_start": MONDAY, "replace_existing": True}).status_code == 201
+    for employee_id in (1, 2, 3):
+        branch.post("/lock/", json={"locked_date": "2027-01-06", "employee_id": employee_id})
+    for _ in range(schedule.MAX_SIMULTANEOUS + 1):
+        assert branch.post(URL, json={"week_start": MONDAY, "replace_existing": True}).status_code == 422

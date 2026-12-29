@@ -1,54 +1,114 @@
-import sys
+"""
+By default the tests use SQLite, in a temporary folder. With TEST_DATABASE_URL they use that PostgreSQL
+database, with the tables made by the migrations; everything it has is deleted.
+"""
 import os
-sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
+import shutil
+import tempfile
 
+import bcrypt
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine
-from sqlalchemy.orm import sessionmaker
+from sqlalchemy import event, text
+from sqlalchemy.engine import make_url
 
-from app.db.db import Base, get_db
+POSTGRES_URL = os.environ.get("TEST_DATABASE_URL", "")
+if POSTGRES_URL and "test" not in (make_url(POSTGRES_URL).database or ""):
+    pytest.exit("The name of the database in TEST_DATABASE_URL must contain 'test', because it is emptied", returncode=2)
+
+folder = tempfile.mkdtemp(prefix="gastro_tests_")
+
+# Every setting, so that nothing comes from .env. It must be done before importing the application.
+os.environ.update({
+    "APP_ENV": "development",
+    "PUBLIC_BASE_URL": "http://testserver",
+    "ALLOW_SIGNUP": "true",
+    "DATABASE_URL": POSTGRES_URL or "sqlite:///" + os.path.join(folder, "test.sqlite3").replace("\\", "/"),
+    "SECRET_KEY": "only-for-the-tests-0123456789abcdef",
+    "SESSION_MINUTES": "60",
+    "EMAIL_VERIFICATION_TOKEN_EXPIRE_MINUTES": "60",
+    "MAILEROO_API_KEY": "",
+    "SENDER_EMAIL": "",
+    "TRUSTED_PROXIES": "",
+})
+
+from app.auth.jwt_auth import create_access_token
+from app.auth.rate_limit import limiter
+from app.db import migrate
+from app.db.db import Base, SessionLocal, engine
+from app.models import Account, Company
+from app.models.account import MANAGER, OWNER
 from main import app
 
-TEST_DATABASE_URL = "sqlite:///./test_db.sqlite3"
+PASSWORD = "correct horse battery"
+PASSWORD_HASH = bcrypt.hashpw(PASSWORD.encode(), bcrypt.gensalt(4)).decode()  # the cheapest one, so the tests are fast
 
-if os.path.exists("test_db.sqlite3"):
-    os.remove("test_db.sqlite3")
+only_postgres = pytest.mark.skipif(not POSTGRES_URL, reason="SQLite has no row locks")
 
-engine = create_engine(
-    TEST_DATABASE_URL, connect_args={"check_same_thread": False}
-)
-TestingSessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
+if POSTGRES_URL:
+    with engine.begin() as connection:
+        connection.execute(text("DROP SCHEMA public CASCADE"))
+        connection.execute(text("CREATE SCHEMA public"))
+    if migrate.main() != 0:
+        pytest.exit("The test database could not be migrated", returncode=2)
+else:
+    @event.listens_for(engine, "connect")
+    def check_foreign_keys(connection, _):
+        connection.execute("PRAGMA foreign_keys = ON")
 
-Base.metadata.create_all(bind=engine)
+    Base.metadata.create_all(engine)
 
-@pytest.fixture(scope="function")
-def db():
-    db = TestingSessionLocal()
-    try:
-        yield db
-    finally:
-        db.close()
 
-@pytest.fixture(scope="function")
-def client(db):
-    def override_get_db():
-        try:
-            yield db
-        finally:
-            db.close()
+def pytest_unconfigure():
+    engine.dispose()
+    shutil.rmtree(folder, ignore_errors=True)
 
-    app.dependency_overrides[get_db] = override_get_db
-    client = TestClient(app)
-    yield client
-    app.dependency_overrides.clear()
-    
-import pytest
-from app.db.db import Base
+
+def add_account(db, email, company_id, branch_id=None, **values):
+    account = Account(
+        email=email, company_id=company_id, branch_id=branch_id, role=MANAGER if branch_id else OWNER,
+        **{"hashed_password": PASSWORD_HASH, "is_verified": True, **values},
+    )
+    db.add(account)
+    db.commit()
+    return account
+
+def client_of(account):
+    """An API client that is already logged in."""
+    return TestClient(app, headers={"Authorization": f"Bearer {create_access_token(account)}"})
+
 
 @pytest.fixture(autouse=True)
-def clean_db(db):
-    for table in reversed(Base.metadata.sorted_tables):
-        db.execute(table.delete())
-    db.commit()
+def clean_db():
+    limiter.clear()
+    with engine.begin() as connection:
+        if POSTGRES_URL:
+            tables = ", ".join(f'"{table.name}"' for table in Base.metadata.sorted_tables)
+            connection.execute(text(f"TRUNCATE {tables} RESTART IDENTITY CASCADE"))
+        else:
+            for table in reversed(Base.metadata.sorted_tables):
+                connection.execute(table.delete())
 
+@pytest.fixture
+def db(clean_db):
+    with SessionLocal() as session:
+        yield session
+
+@pytest.fixture
+def client(db):
+    """The owner of the company 1."""
+    db.add(Company(name="Test Company"))
+    db.commit()
+    return client_of(add_account(db, "owner@example.com", company_id=1))
+
+@pytest.fixture
+def other_company(client, db):
+    """The owner of the company 2."""
+    db.add(Company(name="Other Company"))
+    db.commit()
+    return client_of(add_account(db, "other@example.com", company_id=2))
+
+@pytest.fixture
+def browser(db):
+    """A browser on our page, without a session. It keeps the cookies."""
+    return TestClient(app, headers={"X-Requested-With": "GastroScheduler", "Origin": "http://testserver"})

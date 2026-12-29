@@ -1,8 +1,6 @@
 from app.models.lock_reason import LockReason
 
 def test_create_lock(client):
-    company_data = {"name": "Test Company"}
-    client.post("/company/", json=company_data)
     branch_data = {"address": "Fake Street 123", "company_id": 1}
     client.post("/branch/", json=branch_data)
     
@@ -34,8 +32,6 @@ def test_create_lock(client):
 
 
 def test_delete_lock(client):
-    company_data = {"name": "Test Company"}
-    client.post("/company/", json=company_data)
     branch_data = {"address": "Fake Street 123", "company_id": 1}
     client.post("/branch/", json=branch_data)
     
@@ -63,8 +59,6 @@ def test_delete_lock(client):
     assert deleted_lock["locked_date"] == "2025-12-15"
     
 def test_update_lock(client):
-    company_data = {"name": "Test Company"}
-    client.post("/company/", json=company_data)
     branch_data = {"address": "Fake Street 123", "company_id": 1}
     client.post("/branch/", json=branch_data)
     
@@ -92,9 +86,7 @@ def test_update_lock(client):
     
     assert updated_lock["locked_date"] == "2025-12-16"
 
-def test_get_lock(client):
-    company_data = {"name": "Test Company"}
-    client.post("/company/", json=company_data)
+def test_get_one_lock(client):
     branch_data = {"address": "Fake Street 123", "company_id": 1}
     client.post("/branch/", json=branch_data)
     
@@ -115,8 +107,6 @@ def test_get_lock(client):
     assert response.status_code == 200
 
 def test_get_lock(client):
-    company_data = {"name": "Test Company"}
-    client.post("/company/", json=company_data)
     branch_data = {"address": "Fake Street 123", "company_id": 1}
     client.post("/branch/", json=branch_data)
     
@@ -142,9 +132,7 @@ def test_get_lock(client):
 
     assert lock["locked_date"] == "2025-12-15"
 
-def get_all_locks(client):
-    company_data = {"name": "Test Company"}
-    client.post("/company/", json=company_data)
+def test_get_all_locks(client):
     branch_data = {"address": "Fake Street 123", "company_id": 1}
     client.post("/branch/", json=branch_data)
     

@@ -15,18 +15,19 @@ if not exist .env (
 
 "%PY%" -c "import sys; from dotenv import dotenv_values; v = dotenv_values('.env'); m = [k for k in ('DB_PASSWORD', 'SECRET_KEY') if not v.get(k)]; sys.exit('Falta completar en .env: ' + ', '.join(m) if m else 0)" || exit /b 1
 
-rem Creates the missing tables; existing data is not touched.
-"%PY%" -m app.db.init_db
+rem Creates or updates the tables. If it is not possible, nothing is changed.
+"%PY%" -m app.db.migrate
 if errorlevel 1 (
     echo.
-    echo No se pudo usar la base de datos. Revisa que PostgreSQL este iniciado y los datos DB_ del .env.
+    echo No se pudo preparar la base de datos. El motivo esta arriba.
+    echo Si es de conexion, revisa que PostgreSQL este iniciado y los datos DB_ del .env.
     exit /b 1
 )
 
 echo.
-echo En esta notebook: http://localhost:8000/docs
-for /f "delims=" %%I in ('powershell -NoProfile -Command "(Get-NetIPConfiguration | Where-Object IPv4DefaultGateway | Select-Object -First 1).IPv4Address.IPAddress"') do echo En la MacBook:     http://%%I:8000/docs
+echo En esta notebook: http://localhost:8000
+for /f "delims=" %%I in ('powershell -NoProfile -Command "(Get-NetIPConfiguration | Where-Object IPv4DefaultGateway | Select-Object -First 1).IPv4Address.IPAddress"') do echo En la MacBook:     http://%%I:8000
 echo Para detenerlo: Ctrl+C
 echo.
 
-"%PY%" -m uvicorn main:app --host 0.0.0.0 --port 8000 --reload --reload-dir app --reload-dir services
+"%PY%" -m uvicorn main:app --host 0.0.0.0 --port 8000 --no-proxy-headers --reload --reload-dir app --reload-dir services

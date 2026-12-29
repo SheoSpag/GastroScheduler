@@ -1,7 +1,5 @@
-from sqlalchemy import Column, Integer, ForeignKey, PrimaryKeyConstraint, Time
+from sqlalchemy import Boolean, Column, Integer, ForeignKey, PrimaryKeyConstraint, Time, false
 from sqlalchemy.orm import relationship
-from sqlalchemy.ext.declarative import declarative_base
-from datetime import time
 from app.db.db import Base
 
 class DaySettings(Base):
@@ -13,6 +11,7 @@ class DaySettings(Base):
     evening_intensity = Column(Integer, default=0)
     opening = Column(Time, nullable=False)
     closing = Column(Time, nullable=False)
+    is_closed = Column(Boolean, nullable=False, default=False, server_default=false())
     
     branch_id = Column(Integer, ForeignKey("branch.id", ondelete="CASCADE"), nullable=False)
     branch = relationship("Branch", back_populates="days_settings")

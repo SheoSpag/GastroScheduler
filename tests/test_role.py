@@ -1,6 +1,4 @@
 def test_create_role(client):
-    company_data = {"name": "Test Company"}
-    client.post("/company/", json=company_data)
     branch_data = {"address": "Fake Street 123", "company_id": 1}
     client.post("/branch/", json=branch_data)
     area_data = {"opening_time": "00:00:00","closing_time": "00:00:00","minimum_staff": 1,"maximum_staff": 5,"name": "Bar","branch_id": 1}    
@@ -19,8 +17,6 @@ def test_create_role(client):
     assert response.status_code == 201
     
 def test_delete_role(client):
-    company_data = {"name": "Test Company"}
-    client.post("/company/", json=company_data)
     branch_data = {"address": "Fake Street 123", "company_id": 1}
     client.post("/branch/", json=branch_data)
     area_data = {"opening_time": "00:00:00","closing_time": "00:00:00","minimum_staff": 1,"maximum_staff": 5,"name": "Bar","branch_id": 1}    
@@ -37,8 +33,6 @@ def test_delete_role(client):
     assert response.status_code == 200
     
 def test_update_role(client):
-    company_data = {"name": "Test Company"}
-    client.post("/company/", json=company_data)
     branch_data = {"address": "Fake Street 123", "company_id": 1}
     client.post("/branch/", json=branch_data)
     area_data = {"opening_time": "00:00:00","closing_time": "00:00:00","minimum_staff": 1,"maximum_staff": 5,"name": "Bar","branch_id": 1}    
@@ -61,8 +55,6 @@ def test_update_role(client):
     assert updated_role["name"] == "Second Bar"    
     
 def test_get_role(client):
-    company_data = {"name": "Test Company"}
-    client.post("/company/", json=company_data)
     branch_data = {"address": "Fake Street 123", "company_id": 1}
     client.post("/branch/", json=branch_data)
     area_data = {"opening_time": "00:00:00","closing_time": "00:00:00","minimum_staff": 1,"maximum_staff": 5,"name": "Bar","branch_id": 1}    
@@ -79,8 +71,6 @@ def test_get_role(client):
     assert response.status_code == 200
     
 def test_get_all_roles(client):
-    company_data = {"name": "Test Company"}
-    client.post("/company/", json=company_data)
     branch_data = {"address": "Fake Street 123", "company_id": 1}
     client.post("/branch/", json=branch_data)
     area_data = {"opening_time": "00:00:00","closing_time": "00:00:00","minimum_staff": 1,"maximum_staff": 5,"name": "Bar","branch_id": 1}    

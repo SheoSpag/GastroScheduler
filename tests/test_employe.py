@@ -1,6 +1,4 @@
 def test_create_employee(client):
-    company_data = {"name": "Test Company"}
-    client.post("/company/", json=company_data)
     branch_data = {"address": "Fake Street 123", "company_id": 1}
     client.post("/branch/", json=branch_data)
     
@@ -19,10 +17,9 @@ def test_create_employee(client):
     employee = result.json()
 
     assert employee["name"] == "Test Employee"
+    assert employee["id"] == 1
 
 def test_delete_employee(client):
-    company_data = {"name": "Test Company"}
-    client.post("/company/", json=company_data)
     branch_data = {"address": "Fake Street 123", "company_id": 1}
     client.post("/branch/", json=branch_data)
     employee_data = {"name": "Test Employee", "hourly_wage": 10.0, "monthly_hours": 120, "branch_id": 1}
@@ -40,15 +37,10 @@ def test_delete_employee(client):
     
     assert deleted_employee["name"] == "Test Employee"
 
-def test_update_employee(client):
-    company_data = {"name": "Test Company"}
-    client.post("/company/", json=company_data)
-    company_data = {"name": "Test Company2"}
-    client.post("/company/", json=company_data)
+def test_update_employee(client, other_company):
     branch_data = {"address": "Fake Street 123", "company_id": 1}
     client.post("/branch/", json=branch_data)
-    branch_data = {"address": "Street Fake 456", "company_id": 2}
-    client.post("/branch/", json=branch_data)
+    other_company.post("/branch/", json={"address": "Street Fake 456", "company_id": 2})
     branch_data = {"address": "Street Fake 789", "company_id": 1}
     client.post("/branch/", json=branch_data)
     
@@ -64,7 +56,8 @@ def test_update_employee(client):
     
     result = client.patch("/employee/1", json=new_employee_data)
     
-    assert result.status_code == 409
+    assert result.status_code == 404
+    assert result.json() == {"error": "Branch not found"}
     
     new_employee_data = {"name": "Updated Employee", "hourly_wage": 10.0, "monthly_hours": 120, "branch_id": 3}
     
@@ -78,8 +71,6 @@ def test_update_employee(client):
     assert updated_employee["branch_id"] == 3
 
 def test_asign_employee_role(client):
-    company_data = {"name": "Test Company"}
-    client.post("/company/", json=company_data)
     branch_data = {"address": "Fake Street 123", "company_id": 1}
     client.post("/branch/", json=branch_data)
     branch_data = {"address": "Fake Street 456", "company_id": 1}
@@ -118,8 +109,6 @@ def test_asign_employee_role(client):
     assert len(roles) == 1
         
 def test_get_employee(client):
-    company_data = {"name": "Test Company"}
-    client.post("/company/", json=company_data)
     branch_data = {"address": "Fake Street 123", "company_id": 1}
     client.post("/branch/", json=branch_data)
     employee_data = {"name": "Test Employee", "hourly_wage": 10.0, "monthly_hours": 120, "branch_id": 1}
@@ -140,8 +129,6 @@ def test_get_employee(client):
     assert employee["name"] == "Test Employee"
     
 def test_get_all_employees(client):
-    company_data = {"name": "Test Company"}
-    client.post("/company/", json=company_data)
     branch_data = {"address": "Fake Street 123", "company_id": 1}
     client.post("/branch/", json=branch_data)
     
@@ -163,8 +150,6 @@ def test_get_all_employees(client):
     assert len(employees) == 2
     
 def test_get_employee_locks(client):
-    company_data = {"name": "Test Company"}
-    client.post("/company/", json=company_data)
     branch_data = {"address": "Fake Street 123", "company_id": 1}
     client.post("/branch/", json=branch_data)
     
@@ -191,8 +176,6 @@ def test_get_employee_locks(client):
     assert len(locks) == 2
 
 def test_get_employee_role(client):
-    company_data = {"name": "Test Company"}
-    client.post("/company/", json=company_data)
     branch_data = {"address": "Fake Street 123", "company_id": 1}
     client.post("/branch/", json=branch_data)
     branch_data = {"address": "Fake Street 456", "company_id": 1}

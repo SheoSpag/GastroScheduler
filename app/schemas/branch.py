@@ -1,18 +1,19 @@
-from pydantic import BaseModel, constr
-from typing import Optional, Annotated
+from pydantic import BaseModel
+from typing import Optional
 
-class BranchBase(BaseModel):
-    address: Annotated[str, constr(min_length=3, max_length=255)]
-    company_id: int
-    
-class BranchCreate(BranchBase):
-    pass
+from app.schemas.common import Address, Id
+
+class BranchCreate(BaseModel):
+    address: Address
+    company_id: Id
 
 class BranchUpdate(BaseModel):
-    address: Optional[Annotated[str, constr(min_length=3, max_length=255)]] = None
-    company_id: Optional[int] = None
+    address: Optional[Address] = None
+    company_id: Optional[Id] = None
     
-class BranchOut(BranchBase):
+class BranchOut(BaseModel):
     id: int
+    address: str
+    company_id: int
 
     model_config = {"from_attributes": True} 

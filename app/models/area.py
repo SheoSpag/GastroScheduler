@@ -12,8 +12,8 @@ class Area(Base):
     maximum_staff = Column(Integer, nullable=False)
     name = Column(String, nullable=False)
     
-    branch_id = Column(Integer, ForeignKey("branch.id", ondelete="CASCADE"), nullable=False)
+    branch_id = Column(Integer, ForeignKey("branch.id", ondelete="CASCADE"), nullable=False, index=True)
     branch = relationship("Branch", back_populates="areas")
 
     
-    roles = relationship("Role", back_populates="area", cascade="all, delete-orphan")
+    roles = relationship("Role", back_populates="area", cascade="all, delete-orphan", passive_deletes=True)

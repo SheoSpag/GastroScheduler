@@ -1,6 +1,4 @@
 def test_create_shift(client):
-    company_data = {"name": "Test Company"}
-    client.post("/company/", json=company_data)
     branch_data = {"address": "Fake Street 123", "company_id": 1}
     client.post("/branch/", json=branch_data)
     area_data = {"opening_time": "00:00:00","closing_time": "00:00:00","minimum_staff": 1,"maximum_staff": 5,"name": "Bar","branch_id": 1}    
@@ -43,8 +41,6 @@ def test_create_shift(client):
     assert result.status_code == 201
 
 def test_update_shift(client):
-    company_data = {"name": "Test Company"}
-    client.post("/company/", json=company_data)
     branch_data = {"address": "Fake Street 123", "company_id": 1}
     client.post("/branch/", json=branch_data)
     area_data = {"opening_time": "00:00:00","closing_time": "00:00:00","minimum_staff": 1,"maximum_staff": 5,"name": "Bar","branch_id": 1}    
@@ -98,8 +94,6 @@ def test_update_shift(client):
 
 
 def test_delete_shift(client):
-    company_data = {"name": "Test Company"}
-    client.post("/company/", json=company_data)
     branch_data = {"address": "Fake Street 123", "company_id": 1}
     client.post("/branch/", json=branch_data)
     area_data = {"opening_time": "00:00:00","closing_time": "00:00:00","minimum_staff": 1,"maximum_staff": 5,"name": "Bar","branch_id": 1}    
@@ -126,8 +120,6 @@ def test_delete_shift(client):
     assert shift["role_id"] == 1
 
 def test_get_shift(client):
-    company_data = {"name": "Test Company"}
-    client.post("/company/", json=company_data)
     branch_data = {"address": "Fake Street 123", "company_id": 1}
     client.post("/branch/", json=branch_data)
     area_data = {"opening_time": "00:00:00","closing_time": "00:00:00","minimum_staff": 1,"maximum_staff": 5,"name": "Bar","branch_id": 1}    
@@ -154,8 +146,6 @@ def test_get_shift(client):
     assert shift["role_id"] == 1    
 
 def test_get_all_shifts(client):
-    company_data = {"name": "Test Company"}
-    client.post("/company/", json=company_data)
     branch_data = {"address": "Fake Street 123", "company_id": 1}
     client.post("/branch/", json=branch_data)
     area_data = {"opening_time": "00:00:00","closing_time": "00:00:00","minimum_staff": 1,"maximum_staff": 5,"name": "Bar","branch_id": 1}    
@@ -184,8 +174,6 @@ def test_get_all_shifts(client):
     assert len(shifts) == 2
 
 def test_get_employee_shifts_by_next_week_monday_month(client):
-    company_data = {"name": "Test Company"}
-    client.post("/company/", json=company_data)
     branch_data = {"address": "Fake Street 123", "company_id": 1}
     client.post("/branch/", json=branch_data)
     area_data = {"opening_time": "00:00:00","closing_time": "00:00:00","minimum_staff": 1,"maximum_staff": 5,"name": "Bar","branch_id": 1}    

@@ -1,83 +1,39 @@
 from sqlalchemy.orm import Session
-from app.schemas.role import RoleCreate, RoleUpdate
-from app.utils.error_handler import handle_exception
-from app.exceptions.customError import CustomError
-from app.crud.area import get_area
-from fastapi import status
 
-def get_role(db: Session, role_id: int):
-    from app.models.role import Role
-    searched_role = db.query(Role).filter(Role.id == role_id).first()
-    
-    if not searched_role:
-        raise CustomError(status_code=status.HTTP_404_NOT_FOUND, detail="Role not found")
+from app.auth.scope import get_visible, lock_branch, visible
+from app.models import Account, Area, Employee, Role
+from app.schemas.role import RoleCreate, RoleUpdate
+
+
+def get_role(db: Session, account: Account, role_id: int):
+    return get_visible(db, account, Role, role_id)
+
+def get_roles(db: Session, account: Account, skip: int, limit: int):
+    return visible(db, account, Role).order_by(Role.id).offset(skip).limit(limit).all()
+
+def get_role_employees(db: Session, account: Account, role_id: int, skip: int, limit: int):
+    get_role(db, account, role_id)
+    return visible(db, account, Employee).filter(Employee.roles.any(Role.id == role_id)).order_by(Employee.id).offset(skip).limit(limit).all()
+
+def create_role(db: Session, account: Account, role: RoleCreate):
+    get_visible(db, account, Area, role.area_id)
+
+    created_role = Role(name=role.name, area_id=role.area_id)
+    db.add(created_role)
+    db.commit()
+    return created_role
+
+def update_role(db: Session, account: Account, role_id: int, role: RoleUpdate):
+    searched_role = get_role(db, account, role_id)
+    if role.name is not None:
+        searched_role.name = role.name
+    db.commit()
     return searched_role
 
-def get_roles(db: Session, skip: int = 0, limit: int = 100):
-    from app.models.role import Role
-    
-    return db.query(Role).offset(skip).limit(limit).all()
+def delete_role(db: Session, account: Account, role_id: int):
+    searched_role = get_role(db, account, role_id)
+    lock_branch(db, searched_role.area.branch_id)
 
-def get_role_employees(db: Session, role_id: int):
-    searched_role = get_role(db, role_id)
-    
-    return searched_role.employees
-    
-
-def create_role(db: Session, role: RoleCreate):
-    from app.models.role import Role
-    
-    try:
-        #Just 4 validation
-        get_area(db, role.area_id)
-        
-        created_role = Role(name=role.name, area_id=role.area_id)
-        
-        db.add(created_role)
-        db.commit()
-        db.refresh(created_role)
-        return created_role
-    except Exception as e:
-        db.rollback()
-        handle_exception(e, "Internal error creating the role")
-
-def update_role(db: Session, role_id: int, role: RoleUpdate):
-    try:
-        #Just 4 validation
-        searched_role = get_role(db, role_id)
-        
-        update_date = role.model_dump(exclude_unset=True, exclude_none=True)
-        
-        for key, value in update_date.items():
-            setattr(searched_role, key, value)
-            
-        db.commit()
-        db.refresh(searched_role)
-        return searched_role
-    except Exception as e:
-        db.rollback()
-        handle_exception(e, "Internal error updating the role")
-
-def delete_role(db: Session, role_id: int):
-    try:
-        #Just 4 validation
-        searched_role = get_role(db, role_id)
-        
-        db.delete(searched_role)
-        db.commit()
-        
-        return searched_role
-    except Exception as e:
-        db.rollback()
-        handle_exception(e, "Internal error deleting the role")
-
-def get_role_branch_id(db: Session, role_id: int):
-    try:
-        #Just 4 validation
-        searched_role = get_role(db, role_id)
-        
-        return searched_role.area.branch.id
-    except Exception as e:
-        db.rollback()
-        handle_exception(e, "Internal error deleting the role")
-    
+    db.delete(searched_role)
+    db.commit()
+    return searched_role

@@ -1,36 +1,29 @@
-from fastapi import APIRouter, Depends, status, Response
+from fastapi import APIRouter, status, Response
 from typing import List
-from sqlalchemy.orm import Session
 
-from app.db.db import get_db
-from app.schemas.lock import LockCreate, LockUpdate, LockOut
-from app.crud.lock import get_lock as lock_get, get_all_locks as all_locks_get, create_lock as lock_create, delete_lock as lock_delete, update_lock as lock_update
-from app.crud.employee import get_employee
+from app.auth.sessions import DB, CurrentAccount
+from app.crud import lock as locks
+from app.schemas.common import Limit, PathId, Skip
+from app.schemas.lock import LockCreate, LockOut, LockUpdate
 
 router = APIRouter()
 
 @router.post("/", response_model=LockOut, status_code=status.HTTP_201_CREATED)
-def create_lock(lock: LockCreate, db: Session = Depends(get_db)):
-    return lock_create(db, lock)
+def create_lock(lock: LockCreate, account: CurrentAccount, db: DB):
+    return locks.create_lock(db, account, lock)
 
+@router.get("/{lock_id}", response_model=LockOut)
+def get_lock(lock_id: PathId, account: CurrentAccount, db: DB):
+    return locks.get_lock(db, account, lock_id)
 
-@router.get("/{lock_id}", response_model=LockOut, status_code=status.HTTP_200_OK)
-def get_lock(lock_id: int, db: Session = Depends(get_db)):
-    return lock_get(db, lock_id)
-
-@router.get("/", response_model=List[LockOut], status_code=status.HTTP_200_OK)
-def get_all_locks(skip: int = 0, limit: int = 100, db: Session = Depends(get_db)):
-    all_locks = all_locks_get(db, skip=skip, limit=limit)
-    if not all_locks:
-        return Response(status_code=status.HTTP_204_NO_CONTENT)
-    return all_locks
+@router.get("/", response_model=List[LockOut])
+def get_all_locks(account: CurrentAccount, db: DB, skip: Skip = 0, limit: Limit = 100):
+    return locks.get_all_locks(db, account, skip, limit) or Response(status_code=status.HTTP_204_NO_CONTENT)
 
 @router.patch("/{lock_id}", response_model=LockOut)
-def update_lock(lock_id: int, lock: LockUpdate, db: Session = Depends(get_db)):
-    return lock_update(db, lock_id, lock)
-    
-@router.delete("/{lock_id}", response_model=LockOut, status_code=status.HTTP_200_OK)
-def delete_lock(lock_id: int, db: Session = Depends(get_db)):
-    return lock_delete(db, lock_id)
-    
-    
+def update_lock(lock_id: PathId, lock: LockUpdate, account: CurrentAccount, db: DB):
+    return locks.update_lock(db, account, lock_id, lock)
+
+@router.delete("/{lock_id}", response_model=LockOut)
+def delete_lock(lock_id: PathId, account: CurrentAccount, db: DB):
+    return locks.delete_lock(db, account, lock_id)

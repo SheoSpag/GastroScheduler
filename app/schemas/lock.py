@@ -1,24 +1,26 @@
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from typing import Optional
-from datetime import datetime, date, timezone  
+from datetime import datetime, date  
 from app.models.lock_reason import LockReason
+from app.schemas.common import Id, Note
 
-class LockCBase(BaseModel):
-    created_date: Optional[datetime] = datetime.now(timezone.utc)
-    note: Optional[str] = None
+class LockCreate(BaseModel):
+    note: Optional[Note] = None
     locked_date: date
     lock_reason: Optional[LockReason] = LockReason.WISH
-    employee_id: int
-    
-class LockCreate(LockCBase):
-    pass
+    employee_id: Id
 
 class LockUpdate(BaseModel):
-    note: Optional[str] = None
+    note: Optional[Note] = None
     locked_date: Optional[date] = None
     lock_reason: Optional[LockReason] = None
     
-class LockOut(LockCBase):
+class LockOut(BaseModel):
     id: int
+    created_date: Optional[datetime] = Field(validation_alias="created_at")
+    note: Optional[str]
+    locked_date: date
+    lock_reason: Optional[LockReason]
+    employee_id: int
     
     model_config = {"from_attributes": True} 

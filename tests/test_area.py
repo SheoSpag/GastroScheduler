@@ -12,8 +12,6 @@ def test_create_area(client):
     
     assert response.status_code == 404
     
-    company_data = {"name": "Test Company"}
-    client.post("/company/", json=company_data)
     branch_data = {"address": "Fake Street 123", "company_id": 1}
     client.post("/branch/", json=branch_data)
     
@@ -49,8 +47,6 @@ def test_create_area(client):
     assert area["branch_id"] == 1
     
 def test_get_all_areas(client):
-    company_data = {"name": "Test Company"}
-    client.post("/company/", json=company_data)
     branch_data = {"address": "Fake Street 123", "company_id": 1}
     client.post("/branch/", json=branch_data)
     
@@ -89,8 +85,6 @@ def test_get_all_areas(client):
     assert len(areas) == 2
     
 def test_get_area(client):
-    company_data = {"name": "Test Company"}
-    client.post("/company/", json=company_data)
     branch_data = {"address": "Fake Street 123", "company_id": 1}
     client.post("/branch/", json=branch_data)
     
@@ -118,8 +112,6 @@ def test_delete_area(client):
     
     assert response.status_code == 404
     
-    company_data = {"name": "Test Company"}
-    client.post("/company/", json=company_data)
     branch_data = {"address": "Fake Street 123", "company_id": 1}
     client.post("/branch/", json=branch_data)
 
@@ -143,8 +135,6 @@ def test_delete_area(client):
     assert response.status_code == 404
     
 def test_update_area(client):
-    company_data = {"name": "Test Company"}
-    client.post("/company/", json=company_data)
     branch_data = {"address": "Fake Street 123", "company_id": 1}
     client.post("/branch/", json=branch_data)
 
@@ -165,8 +155,14 @@ def test_update_area(client):
 
     response = client.patch("/area/1", json=new_data)
     
-    assert response.status_code == 400
+    assert response.status_code == 200
+    assert response.json()["minimum_staff"] == 0
     
     new_data = {
         "minimum_staff": 10
     }
+
+    response = client.patch("/area/1", json=new_data)
+
+    assert response.status_code == 422
+    assert response.json() == {"error": "Minimum staff cannot be greater than maximum staff"}

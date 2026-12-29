@@ -1,36 +1,29 @@
-from fastapi import APIRouter, Depends, status, Response
+from fastapi import APIRouter, status, Response
 from typing import List
-from sqlalchemy.orm import Session
 
-from app.db.db import get_db
+from app.auth.sessions import DB, CurrentAccount
+from app.crud import area as areas
 from app.schemas.area import AreaCreate, AreaOut, AreaUpdate
-from app.crud.area import get_area as area_get, get_areas as areas_get, create_area as area_create, update_area as area_update, delete_area as area_delete
+from app.schemas.common import Limit, PathId, Skip
 
 router = APIRouter()
 
-@router.get("/", response_model=List[AreaOut], status_code=status.HTTP_200_OK)
-def get_areas(skip: int = 0, limit: int = 100, db: Session = Depends(get_db)):
-    all_areas = areas_get(db, skip=skip, limit=limit)
-    
-    if not all_areas:
-        return Response(status_code=status.HTTP_204_NO_CONTENT)
-        
-    return all_areas
+@router.get("/", response_model=List[AreaOut])
+def get_areas(account: CurrentAccount, db: DB, skip: Skip = 0, limit: Limit = 100):
+    return areas.get_areas(db, account, skip, limit) or Response(status_code=status.HTTP_204_NO_CONTENT)
 
-@router.get("/{area_id}", response_model=AreaOut, status_code=status.HTTP_200_OK)
-def get_area(area_id: int, db: Session = Depends(get_db)):
-    return area_get(db, area_id)
+@router.get("/{area_id}", response_model=AreaOut)
+def get_area(area_id: PathId, account: CurrentAccount, db: DB):
+    return areas.get_area(db, account, area_id)
 
 @router.post("/", response_model=AreaOut, status_code=status.HTTP_201_CREATED)
-def create_area(area: AreaCreate, db: Session = Depends(get_db)):
-    return area_create(db, area)
+def create_area(area: AreaCreate, account: CurrentAccount, db: DB):
+    return areas.create_area(db, account, area)
 
-@router.patch("/{area_id}", response_model=AreaOut, status_code=status.HTTP_200_OK)
-def update_area(area_id: int, area: AreaUpdate, db: Session = Depends(get_db)):
-    return area_update(db, area_id, area)
-    
+@router.patch("/{area_id}", response_model=AreaOut)
+def update_area(area_id: PathId, area: AreaUpdate, account: CurrentAccount, db: DB):
+    return areas.update_area(db, account, area_id, area)
+
 @router.delete("/{area_id}", response_model=AreaOut)
-def delete_area(area_id: int, db: Session = Depends(get_db)):
-    return area_delete(db, area_id)
-    
-    
+def delete_area(area_id: PathId, account: CurrentAccount, db: DB):
+    return areas.delete_area(db, account, area_id)

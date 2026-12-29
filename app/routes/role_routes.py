@@ -1,45 +1,34 @@
-from fastapi import APIRouter, Depends, status, Response
+from fastapi import APIRouter, status, Response
 from typing import List
-from sqlalchemy.orm import Session
 
-from app.db.db import get_db
-from app.schemas.role import RoleCreate, RoleUpdate, RoleOut
+from app.auth.sessions import DB, CurrentAccount
+from app.crud import role as roles
+from app.schemas.common import Limit, PathId, Skip
 from app.schemas.employee import EmployeeOut
-from app.crud.role import get_role as role_get, get_roles as roles_get, create_role as role_create, update_role as role_update, delete_role as role_delete, get_role_employees as role_employees_get
+from app.schemas.role import RoleCreate, RoleOut, RoleUpdate
 
 router = APIRouter()
 
-@router.get("/", response_model=List[RoleOut], status_code=status.HTTP_200_OK)
-def get_roles(skip: int = 0, limit: int = 100, db: Session = Depends(get_db)):
-    all_roles = roles_get(db, skip=skip, limit=limit)
-    
-    if not all_roles:
-        return Response(status_code=status.HTTP_204_NO_CONTENT)
-    return all_roles
+@router.get("/", response_model=List[RoleOut])
+def get_roles(account: CurrentAccount, db: DB, skip: Skip = 0, limit: Limit = 100):
+    return roles.get_roles(db, account, skip, limit) or Response(status_code=status.HTTP_204_NO_CONTENT)
 
-@router.get("/{role_id}", response_model=RoleOut, status_code=status.HTTP_200_OK)
-def get_role(role_id: int, db: Session = Depends(get_db)):
-    return role_get(db, role_id)
+@router.get("/{role_id}", response_model=RoleOut)
+def get_role(role_id: PathId, account: CurrentAccount, db: DB):
+    return roles.get_role(db, account, role_id)
 
-@router.get("/{role_id}/employees", response_model=List[EmployeeOut], status_code=status.HTTP_200_OK)
-def get_role_employees(role_id: int, db: Session = Depends(get_db)):
-    role_employees = role_employees_get(db, role_id)
-    
-    if not role_employees:
-        return Response(status_code=status.HTTP_204_NO_CONTENT)
-    
-    return role_employees
+@router.get("/{role_id}/employees", response_model=List[EmployeeOut])
+def get_role_employees(role_id: PathId, account: CurrentAccount, db: DB, skip: Skip = 0, limit: Limit = 100):
+    return roles.get_role_employees(db, account, role_id, skip, limit) or Response(status_code=status.HTTP_204_NO_CONTENT)
 
 @router.post("/", response_model=RoleOut, status_code=status.HTTP_201_CREATED)
-def create_role(role: RoleCreate, db: Session = Depends(get_db)):
-    return role_create(db, role)
+def create_role(role: RoleCreate, account: CurrentAccount, db: DB):
+    return roles.create_role(db, account, role)
 
 @router.patch("/{role_id}", response_model=RoleOut)
-def update_role(role_id: int, role: RoleUpdate, db: Session = Depends(get_db)):
-    return role_update(db, role_id, role)
+def update_role(role_id: PathId, role: RoleUpdate, account: CurrentAccount, db: DB):
+    return roles.update_role(db, account, role_id, role)
 
 @router.delete("/{role_id}", response_model=RoleOut)
-def delete_role(role_id:int, db: Session = Depends(get_db)):
-    return role_delete(db, role_id)
-    
-    
+def delete_role(role_id: PathId, account: CurrentAccount, db: DB):
+    return roles.delete_role(db, account, role_id)

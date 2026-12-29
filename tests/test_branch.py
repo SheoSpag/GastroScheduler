@@ -1,14 +1,12 @@
 from app.models.day_settings import DaySettings
 
 def test_create_branch(client, db):
-    branch_data = {"address": "Fake Street 123", "company_id": 1}
+    branch_data = {"address": "Fake Street 123", "company_id": 100}
     
     response = client.post("/branch/", json=branch_data)
 
     assert response.status_code == 404   
     
-    company_data = {"name": "Test Company"}
-    client.post("/company/", json=company_data)
     branch_data = {"address": "Fake Street 123", "company_id": 1}
     
     response = client.post("/branch/", json=branch_data)
@@ -25,10 +23,7 @@ def test_create_branch(client, db):
     
     assert len(day_settings) == 7
     
-def test_update_branch(client):
-    company_data = {"name": "Test Company"}
-    company_data2 = {"name": "Test Company"}
-    client.post("/company/", json=company_data)
+def test_update_branch(client, other_company):
 
     branch_data = {"address": "Fake Street 123", "company_id": 1}
     client.post("/branch/", json=branch_data)
@@ -36,16 +31,16 @@ def test_update_branch(client):
     new_data = {"address": "Real Street 321", "company_id": 2}
     response = client.patch("/branch/1", json=new_data)
     
+    # The other company exists, but it is not theirs
     assert response.status_code == 404
-    
-    client.post("/company/", json=company_data2)
+    assert client.get("/branch/1").json()["address"] == "Fake Street 123"
 
-    new_data = {"address": "Real Street 321", "company_id": 2}
+    new_data = {"address": "Real Street 321", "company_id": 1}
     response = client.patch("/branch/1", json=new_data)
     
     assert response.status_code == 200
     branch = response.json()
-    assert branch["company_id"] == 2
+    assert branch["company_id"] == 1
     assert branch["address"] == "Real Street 321"
     
 def test_get_branch(client):
@@ -53,8 +48,6 @@ def test_get_branch(client):
 
     assert response.status_code == 404
 
-    company_data = {"name": "Test Company"}
-    client.post("/company/", json=company_data)
     branch_data = {"address": "Fake Street 123", "company_id": 1}
     client.post("/branch/", json=branch_data)
     
@@ -71,8 +64,6 @@ def test_delete_branch(client):
     
     assert response.status_code == 404
 
-    company_data = {"name": "Test Company"}
-    client.post("/company/", json=company_data)
     branch_data = {"address": "Fake Street 123", "company_id": 1}
     client.post("/branch/", json=branch_data)
 
@@ -94,8 +85,6 @@ def test_get_all_branches(client):
     
     assert response.status_code == 204
     
-    company_data = {"name": "Test Company"}
-    client.post("/company/", json=company_data)
     branch_data = {"address": "Fake Street 123", "company_id": 1}
     client.post("/branch/", json=branch_data)
     branch_data = {"address": "Fake Street 456", "company_id": 1}
@@ -110,8 +99,6 @@ def test_get_all_branches(client):
     assert len(branches) == 2
     
 def test_get_branch_areas(client):
-    company_data = {"name": "Test Company"}
-    client.post("/company/", json=company_data)
     branch_data = {"address": "Fake Street 123", "company_id": 1}
     response = client.post("/branch/", json=branch_data)
     
@@ -136,8 +123,6 @@ def test_get_branch_areas(client):
        
     
 def test_get_branch_employees(client):
-    company_data = {"name": "Test Company"}
-    client.post("/company/", json=company_data)
     branch_data = {"address": "Fake Street 123", "company_id": 1}
     client.post("/branch/", json=branch_data)
     
@@ -155,8 +140,6 @@ def test_get_branch_employees(client):
     assert len(response.json()) == 2
     
 def test_get_branch_locks(client):
-    company_data = {"name": "Test Company"}
-    client.post("/company/", json=company_data)
     branch_data = {"address": "Fake Street 123", "company_id": 1}
     client.post("/branch/", json=branch_data)
     

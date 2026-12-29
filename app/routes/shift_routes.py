@@ -1,44 +1,35 @@
-from fastapi import APIRouter, Depends, Response, status
-from typing import List
-from sqlalchemy.orm import Session
+from fastapi import APIRouter, Path, Response, status
+from typing import Annotated, List
 
-from app.db.db import get_db
+from app.auth.sessions import DB, CurrentAccount
+from app.crud import shift as shifts
+from app.schemas.common import Limit, PathId, Skip
 from app.schemas.shift import ShiftCreate, ShiftOut, ShiftUpdate
-from app.crud.shift import get_shift as shift_get, get_all_shifts as all_shifts_get, create_shift as shift_create, delete_shift as shift_delete, update_shift as shift_update, get_employee_shifts_by_month_number as  shifts_by_month_number_get
-
 
 router = APIRouter()
 
-@router.get("/month/{month_number}/year/{year_number}/employee/{employee_id}", response_model=List[ShiftOut], status_code=status.HTTP_200_OK)
-def get_employee_shifts_by_month_number(month_number: int, year_number: int, employee_id:  int, db: Session = Depends(get_db)):
-    all_shifts = shifts_by_month_number_get(db, month_number, year_number, employee_id)
-    if not all_shifts:
-        return Response(status_code=status.HTTP_204_NO_CONTENT)
-    return all_shifts
+@router.get("/month/{month_number}/year/{year_number}/employee/{employee_id}", response_model=List[ShiftOut])
+def get_employee_shifts_by_month_number(
+    month_number: Annotated[int, Path(ge=1, le=12)], year_number: Annotated[int, Path(ge=1, le=9999)], employee_id: PathId, account: CurrentAccount, db: DB,
+):
+    return shifts.get_employee_shifts_by_month_number(db, account, month_number, year_number, employee_id) or Response(status_code=status.HTTP_204_NO_CONTENT)
 
+@router.get("/{shift_id}", response_model=ShiftOut)
+def get_shift(shift_id: PathId, account: CurrentAccount, db: DB):
+    return shifts.get_shift(db, account, shift_id)
 
-@router.get("/{shift_id}", response_model=ShiftOut, status_code=status.HTTP_200_OK)
-def get_shift(shift_id: int, db: Session = Depends(get_db)):
-    return shift_get(db, shift_id)
-    
-
-@router.get("/", response_model=List[ShiftOut], status_code=status.HTTP_200_OK)
-def get_all_shifts(skip: int = 0, limit: int = 100, db: Session = Depends(get_db)):
-    all_shifts = all_shifts_get(db, skip=skip, limit=limit)
-    if not all_shifts:
-        return Response(status_code=status.HTTP_204_NO_CONTENT)
-    return all_shifts
-
+@router.get("/", response_model=List[ShiftOut])
+def get_all_shifts(account: CurrentAccount, db: DB, skip: Skip = 0, limit: Limit = 100):
+    return shifts.get_all_shifts(db, account, skip, limit) or Response(status_code=status.HTTP_204_NO_CONTENT)
 
 @router.post("/", response_model=ShiftOut, status_code=status.HTTP_201_CREATED)
-def create_shift(shift: ShiftCreate, db: Session = Depends(get_db)):
-    return shift_create(db, shift)
+def create_shift(shift: ShiftCreate, account: CurrentAccount, db: DB):
+    return shifts.create_shift(db, account, shift)
 
 @router.patch("/{shift_id}", response_model=ShiftOut)
-def update_shift(shift_id: int, shift: ShiftUpdate, db: Session = Depends(get_db)):
-    return shift_update(db, shift_id, shift)
+def update_shift(shift_id: PathId, shift: ShiftUpdate, account: CurrentAccount, db: DB):
+    return shifts.update_shift(db, account, shift_id, shift)
 
-@router.delete("/{shift_id}", response_model=ShiftOut, status_code=status.HTTP_200_OK)
-def delete_shift(shift_id: int, db: Session = Depends(get_db)):
-    return shift_delete(db, shift_id)
-    
+@router.delete("/{shift_id}", response_model=ShiftOut)
+def delete_shift(shift_id: PathId, account: CurrentAccount, db: DB):
+    return shifts.delete_shift(db, account, shift_id)

@@ -1,5 +1,6 @@
 from .company import Company
 from .branch import Branch
+from .account import Account
 from .day_settings import DaySettings
 from .area import Area
 from .employee_role import employee_role

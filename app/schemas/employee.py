@@ -1,23 +1,31 @@
 from pydantic import BaseModel, Field
-from typing import Optional
+from typing import Annotated, List, Optional
 
-class EmployeeBase(BaseModel):
+from app.schemas.common import Id, Name
+
+Wage = Annotated[float, Field(ge=0, le=1_000_000_000, allow_inf_nan=False)]
+MonthlyHours = Annotated[int, Field(ge=0, le=744)]
+
+class EmployeeCreate(BaseModel):
+    name: Name
+    hourly_wage: Optional[Wage] = None
+    monthly_hours: MonthlyHours
+    branch_id: Id
+
+class EmployeeUpdate(BaseModel):
+    name: Optional[Name] = None
+    hourly_wage: Optional[Wage] = None
+    monthly_hours: Optional[MonthlyHours] = None
+    branch_id: Optional[Id] = None
+
+class EmployeeOut(BaseModel):
+    id: int
     name: str
-    hourly_wage: float
+    hourly_wage: Optional[float]
     monthly_hours: int
     branch_id: int
     
-class EmployeeCreate(EmployeeBase):
-    hourly_wage: float = Field(ge=0)
-    monthly_hours: int = Field(ge=0, le=744)
-
-class EmployeeUpdate(BaseModel):
-    name: Optional[str] = None
-    hourly_wage: Optional[float] = Field(default=None, ge=0)
-    monthly_hours: Optional[int] = Field(default=None, ge=0, le=744)
-    branch_id: Optional[int] = None
-
-class EmployeeOut(EmployeeBase):
-    id: int
-    
     model_config = {"from_attributes": True}
+
+class BranchEmployeeOut(EmployeeOut):
+    role_ids: List[int]

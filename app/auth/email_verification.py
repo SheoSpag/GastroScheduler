@@ -1,34 +1,41 @@
+import logging
+from html import escape
+
 import requests
-import os
-from dotenv import load_dotenv
 
-load_dotenv()
+from app.auth.jwt_auth import create_email_verification_token
+from app.config import settings
+from app.models.account import Account
 
-API_KEY = os.getenv("MAILEROO_API_KEY")
-SENDER_EMAIL = os.getenv("SENDER_EMAIL")
+logger = logging.getLogger(__name__)
 
-def send_verification_email(to_email: str, verification_link: str):
-    url = "https://smtp.maileroo.com/send"
+MAIL_API_URL = "https://smtp.maileroo.com/send"
 
-    data = {
-        "from": SENDER_EMAIL,
-        "to": to_email,
-        "subject": "Verify your account",
-        "plain": f"Hi there!\n\nPlease click the following link to verify your account:\n{verification_link}",
-        "html": f"""
-            <html>
-                <body>
-                    <p>Hi there!<br><br>
-                    Please click the following link to verify your account:<br>
-                    <a href="{verification_link}">Verify my account</a>
-                    </p>
-                </body>
-            </html>
-        """,
-    }
 
-    headers = {
-        "X-API-Key": API_KEY
-    }
+def verification_link(account: Account) -> str:
+    # After the #, so the token is never sent to a server or written in its logs.
+    return f"{settings.public_base_url}/#/verificar?token={create_email_verification_token(account)}"
 
-    requests.post(url, data=data, headers=headers)
+
+def send_verification_email(to_email: str, link: str):
+    """It runs after answering. A failure is only logged, without the address or the link: there is a way to ask for another."""
+    text = "Hola:\n\nPara verificar tu cuenta de GastroScheduler, abrí este enlace:"
+    end = "Si no creaste esta cuenta, ignorá este mensaje."
+    try:
+        response = requests.post(
+            MAIL_API_URL,
+            headers={"X-API-Key": settings.maileroo_api_key},
+            data={
+                "from": settings.sender_email,
+                "to": to_email,
+                "subject": "Verificá tu cuenta de GastroScheduler",
+                "plain": f"{text}\n{link}\n\n{end}",
+                "html": f'<p>{escape(text).replace(chr(10), "<br>")}</p><p><a href="{escape(link)}">Verificar mi cuenta</a></p><p>{escape(end)}</p>',
+            },
+            timeout=10,
+            allow_redirects=False,
+        )
+        if response.status_code >= 300:
+            logger.error("The verification email was not sent: the mail provider answered %s", response.status_code)
+    except requests.RequestException as e:
+        logger.error("The verification email was not sent: %s", type(e).__name__)

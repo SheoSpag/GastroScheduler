@@ -1,86 +1,84 @@
 from collections import defaultdict
 from datetime import date, datetime, time, timedelta
+from threading import BoundedSemaphore
 
 from fastapi import status
 from sqlalchemy.orm import Session
 
-from app.crud.branch import get_branch
+from app.auth.scope import get_visible, lock_branch
 from app.exceptions.customError import CustomError
-from app.models.area import Area
-from app.models.branch import Branch
-from app.models.employee import Employee
-from app.models.lock import Lock
-from app.models.role import Role
-from app.models.shift import Shift
-from app.utils.error_handler import handle_exception
+from app.models import Account, Area, Branch, Employee, Lock, Role, Shift
 from app.utils.shift_rules import MINUTES_PER_DAY, RULES, open_intervals, weekly_minutes
 from services.scheduler import AreaDemand, Worker, solve_week
+
+# Each generation takes all the processor, a thread and a connection for up to a minute.
+MAX_SIMULTANEOUS = 2
+_free_slots = BoundedSemaphore(MAX_SIMULTANEOUS)
 
 
 def next_monday(today: date) -> date:
     return today + timedelta(days=7 - today.weekday())
 
 
-def generate_weekly_schedule(db: Session, branch_id: int, week_start: date | None = None, replace_existing: bool = False):
+def generate_weekly_schedule(db: Session, account: Account, branch_id: int, week_start: date | None = None, replace_existing: bool = False):
+    week_start = week_start or next_monday(date.today())
+    if week_start.weekday() != 0:
+        raise CustomError(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail="week_start must be a Monday")
+
+    get_visible(db, account, Branch, branch_id)
+    branch = lock_branch(db, branch_id, to_generate=True)
+
+    if not branch.areas:
+        raise CustomError(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail="The branch has no areas to schedule")
+    for area in branch.areas:
+        if area.minimum_staff > area.maximum_staff:
+            raise CustomError(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=f"Area '{area.name}' has a minimum staff greater than its maximum")
+
+    old_shift_ids = _branch_shift_ids(db, branch_id, week_start)
+    if old_shift_ids and not replace_existing:
+        raise CustomError(status_code=status.HTTP_409_CONFLICT, detail="The branch already has shifts for that week. Send replace_existing=true to replace them")
+
+    employees = db.query(Employee).filter(Employee.branch_id == branch_id).order_by(Employee.id).all()
+    areas = _build_areas(db, branch, week_start, old_shift_ids)
+    workers = _build_workers(db, employees, week_start, old_shift_ids)
+
+    if not _free_slots.acquire(blocking=False):
+        raise CustomError(status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail="The server is busy generating other schedules. Try again in a minute", headers={"Retry-After": "60"})
     try:
-        week_start = week_start or next_monday(date.today())
-        if week_start.weekday() != 0:
-            raise CustomError(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="week_start must be a Monday")
+        solution = solve_week(areas, workers)
+    finally:
+        _free_slots.release()
 
-        get_branch(db, branch_id)
-        # Two simultaneous requests for the same branch must not both write a schedule.
-        branch = db.query(Branch).filter(Branch.id == branch_id).with_for_update().one()
+    if solution.status == "timeout":
+        raise CustomError(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="No schedule was found within the time limit, but it was not proven impossible either. Try again with more staff or fewer restrictions")
+    if solution.status == "infeasible":
+        raise CustomError(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=_explain(solution.gaps, branch, week_start))
 
-        if not branch.areas:
-            raise CustomError(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="The branch has no areas to schedule")
-        for area in branch.areas:
-            if area.minimum_staff > area.maximum_staff:
-                raise CustomError(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=f"Area '{area.name}' has a minimum staff greater than its maximum")
+    if old_shift_ids:
+        db.query(Shift).filter(Shift.id.in_(old_shift_ids)).delete(synchronize_session=False)
 
-        old_shift_ids = _branch_shift_ids(db, branch_id, week_start)
-        if old_shift_ids and not replace_existing:
-            raise CustomError(status_code=status.HTTP_409_CONFLICT, detail="The branch already has shifts for that week. Send replace_existing=true to replace them")
+    shifts = _build_shifts(solution.assignments, employees, week_start)
+    db.add_all(shifts)
+    db.commit()
 
-        employees = db.query(Employee).filter(Employee.branch_id == branch_id).order_by(Employee.id).all()
-        areas = _build_areas(db, branch, week_start, old_shift_ids)
-        solution = solve_week(
-            areas,
-            _build_workers(db, employees, week_start, old_shift_ids),
-        )
+    assigned = defaultdict(float)
+    for shift in shifts:
+        assigned[shift.employee_id] += (shift.end_date_time - shift.start_date_time).total_seconds() / 3600
 
-        if solution.status == "timeout":
-            raise CustomError(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="No schedule was found within the time limit, but it was not proven impossible either. Try again with more staff or fewer restrictions")
-        if solution.status == "infeasible":
-            raise CustomError(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=_explain(solution.gaps, branch, week_start))
-
-        if old_shift_ids:
-            db.query(Shift).filter(Shift.id.in_(old_shift_ids)).delete(synchronize_session=False)
-
-        shifts = _build_shifts(solution.assignments, employees, week_start)
-        db.add_all(shifts)
-        db.commit()
-
-        assigned = defaultdict(float)
-        for shift in shifts:
-            assigned[shift.employee_id] += (shift.end_date_time - shift.start_date_time).total_seconds() / 3600
-
-        return {
-            "week_start": week_start,
-            "status": solution.status,
-            "shifts": shifts,
-            "employees": [
-                {
-                    "employee_id": employee.id,
-                    "name": employee.name,
-                    "contracted_hours": round(weekly_minutes(employee.monthly_hours) / 60, 2),
-                    "assigned_hours": assigned[employee.id],
-                }
-                for employee in employees
-            ],
-        }
-    except Exception as e:
-        db.rollback()
-        handle_exception(e, "Internal error generating the schedule")
+    return {
+        "week_start": week_start,
+        "status": solution.status,
+        "shifts": shifts,
+        "employees": [
+            {
+                "employee_id": employee.id,
+                "name": employee.name,
+                "contracted_hours": round(weekly_minutes(employee.monthly_hours) / 60, 2),
+                "assigned_hours": assigned[employee.id],
+            }
+            for employee in employees
+        ],
+    }
 
 
 def _branch_shift_ids(db: Session, branch_id: int, week_start: date):
@@ -95,22 +93,18 @@ def _branch_shift_ids(db: Session, branch_id: int, week_start: date):
 
 def _build_areas(db: Session, branch: Branch, week_start: date, ignored_shift_ids):
     settings = {day.week_day: day for day in branch.days_settings}
-    areas = [
-        AreaDemand(
-            id=area.id,
-            min_staff=area.minimum_staff,
-            max_staff=area.maximum_staff,
-            intervals=open_intervals(area, settings, range(7)),
-        )
-        for area in branch.areas
-    ]
-    for area, demand in zip(branch.areas, areas):
-        if not demand.intervals:
-            raise CustomError(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=f"Area '{area.name}' never opens: its hours and the branch's hours do not overlap")
+    by_id, names = {}, {area.id: area.name for area in branch.areas}
+    for area in branch.areas:
+        intervals = open_intervals(area, settings, range(7))
+        if intervals:
+            by_id[area.id] = AreaDemand(id=area.id, min_staff=area.minimum_staff, max_staff=area.maximum_staff, intervals=intervals)
+        elif area.minimum_staff:
+            always_closed = len(settings) == 7 and all(day.is_closed for day in settings.values())
+            reason = "the branch is closed every day" if always_closed else "its hours and the branch's hours do not overlap"
+            raise CustomError(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=f"Area '{area.name}' never opens: {reason}")
 
     # A shift from the Sunday before may still be going on when this week starts, and the other way round.
     ignored = set(ignored_shift_ids)
-    by_id = {demand.id: demand for demand in areas}
     nearby = (
         db.query(Shift, Role.area_id)
         .join(Role, Shift.role_id == Role.id)
@@ -122,11 +116,11 @@ def _build_areas(db: Session, branch: Branch, week_start: date, ignored_shift_id
             by_id[area_id].other_shifts.append(tuple((moment - midnight).total_seconds() / 60 for moment in (shift.start_date_time, shift.end_date_time)))
 
     too_late = 7 * MINUTES_PER_DAY + RULES.max_shift_minutes
-    for area, demand in zip(branch.areas, areas):
+    for demand in by_id.values():
         already_covered = any(end >= too_late for _, end in demand.other_shifts)
-        if area.minimum_staff and demand.intervals[-1][1] >= too_late and not already_covered:
-            raise CustomError(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=f"Area '{area.name}' opens on Sunday until too late on Monday: shifts must start before Sunday's midnight and cannot last until it closes")
-    return areas
+        if demand.min_staff and demand.intervals[-1][1] >= too_late and not already_covered:
+            raise CustomError(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=f"Area '{names[demand.id]}' opens on Sunday until too late on Monday: shifts must start before Sunday's midnight and cannot last until it closes")
+    return list(by_id.values())
 
 
 def _build_workers(db: Session, employees, week_start: date, ignored_shift_ids):

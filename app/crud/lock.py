@@ -1,84 +1,56 @@
+from datetime import date
+
+from fastapi import status
 from sqlalchemy.orm import Session
-from app.schemas.lock import LockCreate, LockUpdate
-from sqlalchemy.exc import IntegrityError
-from fastapi import HTTPException, status
+
+from app.auth.scope import get_visible, lock_branch, visible
+from app.db.errors import commit_unique
 from app.exceptions.customError import CustomError
-from app.utils.error_handler import handle_exception
+from app.models import Account, Employee, Lock
+from app.models.lock_reason import LockReason
+from app.schemas.lock import LockCreate, LockUpdate
 
-from app.crud.employee import get_employee
-
-def get_lock(db: Session, lock_id: int):
-    from app.models.lock import Lock
-    searched_lock = db.query(Lock).filter(Lock.id == lock_id).first()
-    if not searched_lock:
-        raise CustomError(status_code=status.HTTP_404_NOT_FOUND, detail="Lock not found")
-    return searched_lock
-
-def get_all_locks(db: Session, skip: int = 0, limit: int = 100):
-    from app.models.lock import Lock
-    
-    return db.query(Lock).offset(skip).limit(limit).all()
+REPEATED = "There is already a block for that employee on that date"
 
 
-def create_lock(db: Session, lock: LockCreate):
-    from app.models.lock import Lock
-  
-    try:
-        #Only 4 validation 
-        get_employee(db, lock.employee_id)
-        
-        #Only 4 validation
-        already_a_lock = db.query(Lock).filter(Lock.employee_id == lock.employee_id, Lock.locked_date == lock.locked_date).first()
-        
-        if already_a_lock:
-            raise CustomError(status_code=status.HTTP_409_CONFLICT, detail="There is already a block for that employee on that date")
-        
-        created_lock = Lock(locked_date=lock.locked_date,  note=lock.note, lock_reason=lock.lock_reason, employee_id=lock.employee_id)
-        
-        db.add(created_lock)
-        db.commit()
-        db.refresh(created_lock)
-    except Exception as e:
-        db.rollback()
-        handle_exception(e, "Internal error creating the lock")
-        
+def get_lock(db: Session, account: Account, lock_id: int):
+    return get_visible(db, account, Lock, lock_id)
 
+def get_all_locks(db: Session, account: Account, skip: int, limit: int):
+    return visible(db, account, Lock).order_by(Lock.id).offset(skip).limit(limit).all()
+
+def _check_not_repeated(db: Session, employee_id: int, day: date, lock_id: int | None = None):
+    if db.query(Lock).filter(Lock.employee_id == employee_id, Lock.locked_date == day, Lock.id != lock_id).first():
+        raise CustomError(status_code=status.HTTP_409_CONFLICT, detail=REPEATED)
+
+def create_lock(db: Session, account: Account, lock: LockCreate):
+    employee = get_visible(db, account, Employee, lock.employee_id)
+    lock_branch(db, employee.branch_id)
+    _check_not_repeated(db, lock.employee_id, lock.locked_date)
+
+    created_lock = Lock(locked_date=lock.locked_date, note=lock.note, lock_reason=lock.lock_reason or LockReason.WISH, employee_id=lock.employee_id)
+    db.add(created_lock)
+    commit_unique(db, REPEATED)
     return created_lock
 
-def delete_lock(db: Session, lock_id: int):
-    try:
-        searched_lock = get_lock(db, lock_id)
-        
-        db.delete(searched_lock)
-        db.commit()
-        
-        return searched_lock
-    except Exception as e:
-        db.rollback()
-        handle_exception(e, "Internal error deleting the lock")
-    
+def update_lock(db: Session, account: Account, lock_id: int, lock: LockUpdate):
+    searched_lock = get_lock(db, account, lock_id)
+    lock_branch(db, searched_lock.employee.branch_id)
 
-def update_lock(db: Session, lock_id: int, lock: LockUpdate):
-    from app.models.lock import Lock
-    try:
-        searched_lock = get_lock(db, lock_id)
-        
-        # Only the note can be cleared with null
-        update_data = {key: value for key, value in lock.model_dump(exclude_unset=True).items() if value is not None or key == "note"}
-        
-        if "locked_date" in update_data:
-            repeated = db.query(Lock).filter(Lock.employee_id == searched_lock.employee_id, Lock.locked_date == update_data["locked_date"], Lock.id != lock_id).first()
-            if repeated:
-                raise CustomError(status_code=status.HTTP_409_CONFLICT, detail="There is already a block for that employee on that date")
-        
-        for key, value in update_data.items():
-            setattr(searched_lock, key, value)
-            
-        db.commit()
-        db.refresh(searched_lock)
-        return searched_lock
-    except Exception as e:
-        db.rollback()
-        handle_exception(e, "Internal error updating the lock")
-    
-    
+    # Only the note can be cleared with null
+    update_data = {key: value for key, value in lock.model_dump(exclude_unset=True).items() if value is not None or key == "note"}
+    if "locked_date" in update_data:
+        _check_not_repeated(db, searched_lock.employee_id, update_data["locked_date"], lock_id)
+
+    for key, value in update_data.items():
+        setattr(searched_lock, key, value)
+    commit_unique(db, REPEATED)
+    return searched_lock
+
+def delete_lock(db: Session, account: Account, lock_id: int):
+    searched_lock = get_lock(db, account, lock_id)
+    lock_branch(db, searched_lock.employee.branch_id)
+
+    db.delete(searched_lock)
+    db.commit()
+    return searched_lock

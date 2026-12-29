@@ -1,6 +1,4 @@
 def test_get_one_day_setting(client):
-    company_data = {"name": "Test Company"}
-    client.post("/company/", json=company_data)
     branch_data = {"address": "Fake Street 123", "company_id": 1}
     
     response = client.get("/branch/1/settings/1")
@@ -14,8 +12,6 @@ def test_get_one_day_setting(client):
     assert response.status_code == 200
     
 def  test_get_branch_all_days_settings(client):
-    company_data = {"name": "Test Company"}
-    client.post("/company/", json=company_data)
     branch_data = {"address": "Fake Street 123", "company_id": 1}
     client.post("/branch/", json=branch_data)
     
@@ -28,8 +24,6 @@ def  test_get_branch_all_days_settings(client):
     assert len(settings) == 7
     
 def test_update_day_settings(client):
-    company_data = {"name": "Test Company"}
-    client.post("/company/", json=company_data)
     branch_data = {"address": "Fake Street 123", "company_id": 1}
     client.post("/branch/", json=branch_data)
     
