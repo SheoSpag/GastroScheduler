@@ -223,7 +223,7 @@ def test_two_workers_do_not_send_the_same_email(branch, db, monkeypatch):  # noq
 WRITTEN_IN_0003 = """
 INSERT INTO company (name) VALUES ('Bar');
 INSERT INTO branch (address, company_id) VALUES ('Street 1', 1);
-INSERT INTO day_settings (week_day, opening, closing, is_closed, branch_id) SELECT day, '10:00', '02:00', day = 0, 1 FROM generate_series(0, 6) AS day;
+INSERT INTO day_setting (week_day, opening, closing, is_closed, branch_id) SELECT day, '10:00', '02:00', day = 0, 1 FROM generate_series(0, 6) AS day;
 INSERT INTO area (name, opening_time, closing_time, minimum_staff, maximum_staff, branch_id) VALUES ('Pasta', '10:00', '22:00', 1, 3, 1), ('Bar', '00:00', '00:00', 0, 2, 1);
 INSERT INTO area_peak (week_day, start_time, end_time, minimum_staff, area_id) VALUES (4, '19:00', '22:00', 3, 1);
 INSERT INTO role (name, area_id) VALUES ('Cook', 1), ('Waiter', 2);
@@ -248,10 +248,10 @@ def test_the_migrations_after_0003_keep_the_data(branch, db):  # noqa: F811
         columns = {}
         for table, column in connection.execute(text("SELECT table_name, column_name FROM information_schema.columns WHERE table_schema = 'round_trip' AND table_name <> 'alembic_version'")):
             columns.setdefault(table, []).append(f'"{column}"')
-        written = lambda: {table: connection.execute(text(f'SELECT {", ".join(names)} FROM "{table}" ORDER BY 1, 2')).all() for table, names in columns.items()}
+        written = lambda: {table: sorted(map(repr, connection.execute(text(f'SELECT {", ".join(names)} FROM "{table}"')))) for table, names in columns.items()}
 
         before = written()
-        assert all(before[table] for table in ("company", "branch", "day_settings", "area", "area_peak", "role", "employee", "employee_role", "lock", "shift"))
+        assert all(before[table] for table in ("company", "branch", "day_setting", "area", "area_peak", "role", "employee", "employee_role", "lock", "shift"))
         for step in (lambda: command.upgrade(config, "head"), lambda: command.downgrade(config, "0003"), lambda: command.upgrade(config, "head")):
             step()
             assert written() == before
