@@ -148,10 +148,15 @@ def _issues(db: Session, account: Account, branch: Branch, week_start: date, shi
             if before and elapsed_minutes(account.company, before.end_date_time, shift.start_date_time) < rest <= (shift.start_date_time - before.end_date_time).total_seconds() / 60:
                 add(WARNING, "The clocks change before the shift: the rest is one hour shorter than it seems", **where)
 
+    for shift in shifts:
+        if shift.end_date_time > moment and shift.employee.leads and not shift.role.is_management:
+            add(WARNING, "Somebody of management covers another role", employee_id=shift.employee_id, name=shift.employee.name, shift_id=shift.id, area=shift.role.area.name, start=shift.start_date_time, end=shift.end_date_time)
+
     midnight = datetime.combine(week_start, time())
     demands = build_areas(db, branch, week_start, [shift.id for shift in shifts], rules, to_plan=False)
     plan = [Assignment(s.employee_id, s.role.area_id, *((moment - midnight).total_seconds() / 60 for moment in (s.start_date_time, s.end_date_time))) for s in shifts]
     names = {area.id: area.name for area in branch.areas}
+    management = {area_id for area_id, in db.query(Role.area_id).join(Role.area).filter(Area.branch_id == branch.id, Role.is_management)}
     last = None
     for area_id, start, end, count in uncovered(demands, rules, plan):
         if start >= 7 * MINUTES_PER_DAY:
@@ -159,7 +164,7 @@ def _issues(db: Session, account: Account, branch: Branch, week_start: date, shi
         if last and (last["area"], last["end"], last["count"]) == (names[area_id], midnight + timedelta(minutes=start), count):
             last["end"] = midnight + timedelta(minutes=end)
             continue
-        add(WARNING, "There is less staff than the minimum", area=names[area_id], start=midnight + timedelta(minutes=start), end=midnight + timedelta(minutes=end), count=count)
+        add(WARNING, "There is less management than you asked for" if area_id in management else "There is less staff than the minimum", area=names[area_id], start=midnight + timedelta(minutes=start), end=midnight + timedelta(minutes=end), count=count)
         last = issues[-1]
 
     now = moment.date()

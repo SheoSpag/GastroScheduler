@@ -17,7 +17,7 @@ import { ACCESS, MAIL_FAILED, downloadPerson, openAccessDialog, setActive } from
 import { ESTIMATE, bonusText, openBonusesDialog, payText } from "./pay-dialogs.js";
 import { openShiftDialog } from "./shift-dialog.js";
 import { todayOf } from "./team.js";
-import { locksPanel, openAbsenceDialog, openEmployeeDialog, removePerson } from "./team-dialogs.js";
+import { locksPanel, openAbsenceDialog, openEmployeeDialog, preferenceText, removePerson } from "./team-dialogs.js";
 import { confirmDialog } from "../dialogs.js";
 import { shiftMenu } from "./week-actions.js";
 import { dateOf, lockText, timeRange } from "./week-parts.js";
@@ -77,6 +77,7 @@ export function mount(main, { params, signal }) {
     const contract = weeklyHours(person.monthly_hours);
     const total = (model) => own(model).reduce((sum, item) => sum + paidHours(item.end - item.start, person), 0);
     const current = models[BACK];
+    const preferences = preferenceText(person, current.roles);
     const worked = total(current);
     return h("div", { class: "split" },
       h("div", { class: "split-col" },
@@ -95,6 +96,7 @@ export function mount(main, { params, signal }) {
           h("dl", { class: "facts" },
             h("div", null, h("dt", null, "Sucursal"), h("dd", null, currentBranch()?.address)),
             h("div", null, h("dt", null, "Horas de contrato"), h("dd", null, `${person.monthly_hours} por mes, ${hours(contract)} por semana`)),
+            preferences.length > 0 && h("div", null, h("dt", null, "Preferencias"), h("dd", null, preferences.map((text) => h("div", null, text)))),
             person.is_minor && h("div", null, h("dt", null, "Edad"), h("dd", null, "16 o 17 años")))),
         payCard(person, current),
         accessCard(person),

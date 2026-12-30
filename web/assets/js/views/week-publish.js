@@ -24,6 +24,8 @@ function issueLine(issue) {
   const when = issue.start && `${sentence(shortDate(issue.start.slice(0, 10)))}, ${time(issue.start)} a ${time(issue.end)}`;
   const detail = {
     "There is less staff than the minimum": () => `${issue.area}: ${issue.count === 1 ? "falta 1 persona" : `faltan ${issue.count} personas`}`,
+    "There is less management than you asked for": () => `${issue.area}: ${issue.count === 1 ? "falta 1 persona" : `faltan ${issue.count} personas`}`,
+    "Somebody of management covers another role": () => `Es de management y cubre ${issue.area}`,
     "The employee works more than their contract": () => `${text}, por ${hours(issue.count)}`,
     "The employee exceeds the weekly limit of hours": () => `${text}: tiene ${hours(issue.count)}`,
     "The employee works too many days in the week": () => `${text}: ${plural(issue.count, "día", "días")}`,

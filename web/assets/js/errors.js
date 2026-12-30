@@ -45,6 +45,8 @@ export const EXACT = {
   "Employee not fond": "Esa persona ya no está en el equipo.",
   "Lock not found": "Ese bloqueo ya no existe.",
   "Role not found": "Ese puesto ya no existe.",
+  "Management needs an area of its own": "En un área, o todos los puestos son de management o ninguno. Actualizá la página y probá de nuevo.",
+  "The preferred role must be one that they have": "El puesto preferido tiene que ser uno de los suyos.",
   "Shift not found": "Ese turno ya no existe.",
   "Request not found": "Ese pedido ya no existe.",
   "Version not found": "Esa versión ya no existe.",
@@ -95,6 +97,8 @@ export const EXACT = {
   "The clocks change during the shift: it is one hour longer or shorter": "Cambia la hora durante el turno: dura una hora más o una menos",
   "The clocks change before the shift: the rest is one hour shorter than it seems": "Cambia la hora antes del turno: el descanso es una hora más corto de lo que parece",
   "There is less staff than the minimum": "Hay menos gente que el mínimo",
+  "There is less management than you asked for": "Hay menos management que el que pediste",
+  "Somebody of management covers another role": "Es de management y cubre otro puesto",
   "Some shifts change with less notice than you set": "Hay turnos que cambian con menos aviso que el que definiste",
   "The week changed after you reviewed it. Review it again": "La semana cambió después de que la revisaste. Mirala de nuevo antes de publicar.",
   "There is nothing new to publish": "No hay nada nuevo para publicar.",
@@ -126,7 +130,7 @@ export const PATTERNS = [
 
 const FIELD_NAMES = {
   name: "Nombre", company_name: "Nombre de la empresa", address: "Dirección", email: "Correo", password: "Contraseña", new_password: "Contraseña nueva",
-  current_password: "Contraseña actual", hourly_wage: "Valor hora", monthly_salary: "Sueldo", pay_type: "Cómo cobra", amount: "Cuánto", monthly_hours: "Horas por mes", minimum_staff: "Mínimo", maximum_staff: "Máximo",
+  current_password: "Contraseña actual", hourly_wage: "Valor hora", monthly_salary: "Sueldo", pay_type: "Cómo cobra", amount: "Cuánto", preferred_role_id: "Puesto preferido", preferred_days: "Días que prefiere", preferred_band: "Franja que prefiere", management_mode: "Management", role_ids: "Puestos", own_area: "Área nueva", monthly_hours: "Horas por mes", minimum_staff: "Mínimo", maximum_staff: "Máximo",
   opening: "Apertura", closing: "Cierre", opening_time: "Apertura", closing_time: "Cierre", start_date_time: "Entrada", end_date_time: "Salida", date: "Fecha",
   locked_date: "Fecha", lock_reason: "Motivo", note: "Nota", role_id: "Puesto", employee_id: "Persona", branch_id: "Sucursal", area_id: "Área", week_start: "Semana", token: "Enlace", title: "Título", body: "Mensaje", first_date: "Desde", last_date: "Hasta", answer: "Respuesta", new_email: "Correo nuevo", time_zone: "Zona horaria", currency: "Moneda",
 };

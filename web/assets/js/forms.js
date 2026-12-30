@@ -1,4 +1,5 @@
 // Fields with visible label, hint and error, and a form that cannot be sent twice nor loses what was typed.
+import { DAYS, DAYS_SHORT } from "./dates.js";
 import { h, replace, uid } from "./dom.js";
 import { t } from "./i18n.js";
 import { icon } from "./icons.js";
@@ -104,6 +105,15 @@ export function choiceField({ name, legend, options, value, multiple = false, hi
   return field;
 }
 
+/** The days of the week as buttons that stay pressed. Its value is a list of numbers, Monday is 0. */
+export function daysField({ name, legend, value, hint }) {
+  const id = uid("d");
+  const inputs = DAYS.map((day, i) => h("input", { type: "checkbox", id: `${id}-${i}`, checked: (value ?? []).includes(i), "aria-label": day }));
+  const el = h("fieldset", { class: "field choices" }, h("legend", null, legend), hint && h("p", { class: "field-hint" }, hint),
+    h("div", { class: "day-chips" }, inputs.map((input, i) => h("label", { for: input.id }, input, h("span", { "aria-hidden": "true" }, DAYS_SHORT[i])))));
+  return { name, el, input: inputs[0], get value() { return inputs.flatMap((input, i) => (input.checked ? [i] : [])); }, set value(next) { for (const [i, input] of inputs.entries()) input.checked = (next ?? []).includes(i); }, setError() {} };
+}
+
 const snapshot = (fields) => JSON.stringify(fields.map((field) => field.value));
 
 /**
@@ -186,7 +196,7 @@ export function createForm({ fields, layout, submitLabel, busyLabel = t("Guardan
 }
 
 /** Only what differs, so that an old tab does not put back what somebody else changed. */
-export const changesOf = (before, after) => Object.fromEntries(Object.entries(after).filter(([key, value]) => (before[key] ?? null) !== (value ?? null)));
+export const changesOf = (before, after) => Object.fromEntries(Object.entries(after).filter(([key, value]) => JSON.stringify(before[key] ?? null) !== JSON.stringify(value ?? null)));
 
 export const required = (value, message = t("Falta completar este dato.")) => (value.trim() ? null : message);
 export const nameError = (value, max = 120) => required(value) ?? (value.trim().length > max ? `Puede tener hasta ${max} caracteres.` : null);

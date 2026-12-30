@@ -110,7 +110,7 @@ const ACTIONS = {
   "subscription.updated": "Cambió la suscripción", "owner.created": "Creó la cuenta del dueño", "support.activity_read": "Consultó este registro", "support.exported": "Descargó los datos a pedido de la empresa", "company.suspended": "Suspendió la cuenta", "company.reactivated": "Reactivó la cuenta",
 };
 const FIELDS = {
-  name: "nombre", pay_type: "forma de pago", hourly_wage: "valor hora", monthly_salary: "sueldo", monthly_hours: "horas de contrato", branch_id: "sucursal", is_active: "estado", is_minor: "edad", minimum_staff: "mínimo", maximum_staff: "máximo", opening_time: "apertura", closing_time: "cierre", address: "dirección", note: "nota", lock_reason: "motivo",
+  name: "nombre", pay_type: "forma de pago", hourly_wage: "valor hora", monthly_salary: "sueldo", monthly_hours: "horas de contrato", branch_id: "sucursal", is_active: "estado", is_minor: "edad", preferred_role_id: "puesto preferido", preferred_days: "días que prefiere", preferred_band: "franja que prefiere", management_mode: "management", is_management: "management", area_id: "área", minimum_staff: "mínimo", maximum_staff: "máximo", opening_time: "apertura", closing_time: "cierre", address: "dirección", note: "nota", lock_reason: "motivo",
   time_zone: "zona horaria", currency: "moneda", min_shift_minutes: "turno más corto", max_shift_minutes: "turno más largo", min_rest_minutes: "descanso", max_days_per_week: "días por semana", max_week_minutes: "horas por semana", notice_days: "aviso previo", breaks_paid: "pausas", retention_months: "plazo de borrado",
 };
 const ACTORS = { owner: "Dueño", manager: "Encargado", employee: "Equipo", support: "Soporte" };

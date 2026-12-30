@@ -1,9 +1,9 @@
 // Dialogs of the team screen: a person with their roles, and their blocked days.
 import { del, listAll, patch, post } from "../api.js";
-import { addDays, diffDays, isIsoDate, shortDate, numericDate, today } from "../dates.js";
+import { DAYS, addDays, diffDays, isIsoDate, shortDate, numericDate, today } from "../dates.js";
 import { confirmDialog, openDialog } from "../dialogs.js";
 import { h, replace } from "../dom.js";
-import { changesOf, checkField, choiceField, createForm, integerError, nameError, selectField, textField } from "../forms.js";
+import { changesOf, checkField, choiceField, createForm, daysField, integerError, nameError, selectField, textField } from "../forms.js";
 import { currencySign, decimalForInput, hours, list, moneyWhole, parseDecimal, plural } from "../format.js";
 import { weeklyHours } from "../hours.js";
 import { icon } from "../icons.js";
@@ -12,10 +12,27 @@ import { areaMark, button, iconButton, notice, skeleton, toast } from "../ui.js"
 import { LOCK_OPTIONS } from "./shift-dialog.js";
 import { lockText } from "./week-parts.js";
 
+const MANAGEMENT_MODES = [
+  { value: "preferred", label: "Preferentemente management", hint: "Cubre otro puesto solo si sin eso no se llega al mínimo." },
+  { value: "only", label: "Solo management", hint: "El planificador nunca le da otro puesto." },
+  { value: "any", label: "Sin preferencia", hint: "Cualquiera de sus puestos por igual." },
+];
+const BANDS = { morning: "a la mañana", evening: "a la noche" };
+
+/** The preferences somebody loaded, in words. Empty when there are none. */
+export function preferenceText(person, roles) {
+  const own = person.role_ids.map((id) => roles.get(id)).filter(Boolean);
+  const favourite = own.find((role) => role.id === person.preferred_role_id);
+  const days = person.preferred_days ?? [];
+  return [
+    own.some((role) => role.is_management) && MANAGEMENT_MODES.find((item) => item.value === person.management_mode)?.label,
+    favourite && own.length > 1 && `Prefiere ${favourite.name}`,
+    (days.length > 0 || person.preferred_band) && `Prefiere trabajar ${[days.length > 0 && list(days.map((day) => DAYS[day])), BANDS[person.preferred_band]].filter(Boolean).join(", ")}`,
+  ].filter(Boolean);
+}
+
 export function openEmployeeDialog({ data, branchId, reload, person }) {
   const editing = Boolean(person);
-  // What the server already has, so that a second try after a partial failure only sends what is missing.
-  let saved = person ? { ...person, role_ids: [...person.role_ids] } : null;
 
   const name = textField({ name: "name", label: "Nombre y apellido", value: person?.name ?? "", maxlength: 120, "data-autofocus": true });
   const monthly = textField({ name: "monthly_hours", label: "Horas por mes", value: person?.monthly_hours ?? "", inputmode: "numeric", maxlength: 3, class: "short" });
@@ -46,16 +63,38 @@ export function openEmployeeDialog({ data, branchId, reload, person }) {
     options: rolesByArea.flatMap(({ area, roles: items }) => items.map((role) => ({ value: role.id, label: [role.name, h("span", { class: "muted" }, ` ${area.name}`)], extra: areaMark(data.styles.get(area.id)) }))),
   });
 
+  // Preferences: only what applies to the roles that are ticked. They guide the planner and give way when somebody is needed.
+  const mode = choiceField({ name: "management_mode", legend: "Management", value: person?.management_mode ?? "preferred", options: MANAGEMENT_MODES.map(({ value, label, hint }) => ({ value, label: [label, h("span", { class: "cell-sub" }, hint)] })) });
+  const favourite = selectField({ name: "preferred_role_id", label: "Puesto preferido", options: [] });
+  const days = daysField({ name: "preferred_days", legend: "Días que prefiere trabajar", value: person?.preferred_days });
+  const band = choiceField({ name: "preferred_band", legend: "Franja que prefiere", options: [{ value: "", label: "Indistinto" }, { value: "morning", label: "Mañana" }, { value: "evening", label: "Noche" }], value: person?.preferred_band ?? "", class: "inline-choices", hint: "Mañana es entrar antes de las 15." });
+  const prefers = h("details", { class: "fold", open: Boolean(person && preferenceText(person, new Map(data.roles.map((role) => [role.id, role]))).length > 0) }, h("summary", null, "Preferencias", h("span", { class: "optional" }, " (opcional)")),
+    h("div", { class: "stack" }, h("p", { class: "field-hint" }, "El planificador las tiene en cuenta mientras el área quede cubierta. No suman horas ni dejan huecos."), mode.el, favourite.el, days.el, band.el));
+  let wanted = person?.preferred_role_id ?? null;
+  const drawPreferences = () => {
+    const own = data.roles.filter((role) => roles.value.includes(String(role.id)));
+    const management = own.filter((role) => role.is_management);
+    mode.el.hidden = management.length === 0;
+    const leads = management.length > 0 && mode.value !== "any";
+    const choices = !leads ? own : mode.value === "only" ? management : own.filter((role) => !role.is_management);
+    favourite.el.hidden = choices.length < 2;
+    favourite.setOptions([{ value: "", label: leads && mode.value !== "only" ? "Si no está en management, cualquiera" : "Cualquiera de los suyos" }, ...choices.map((role) => ({ value: role.id, label: role.name }))], choices.length > 1 && choices.some((role) => role.id === wanted) ? wanted : "");
+  };
+  favourite.input.addEventListener("change", () => { wanted = Number(favourite.value) || null; });
+  roles.el.addEventListener("change", drawPreferences);
+  mode.el.addEventListener("change", drawPreferences);
+  drawPreferences();
+
   const minor = checkField({ name: "is_minor", label: "Tiene 16 o 17 años", value: person?.is_minor ?? false, hint: "Trabaja solo entre las 6 y las 22, con más pausa y más descanso. El planificador no le asigna turnos: se cargan a mano. Con menos de 16 rigen otras reglas, que la app no revisa." });
 
-  const fields = [name, monthly, pay, wage, salary, roles, minor];
+  const fields = [name, monthly, pay, wage, salary, roles, minor, mode, favourite, days, band];
   let branch = null;
   const moveNotice = h("div");
   if (editing && isOwner() && store.branches.length > 1) {
     branch = selectField({ name: "branch_id", label: "Sucursal", options: store.branches.map((item) => ({ value: item.id, label: item.address })), value: branchId });
     branch.input.addEventListener("change", () => {
       const moving = Number(branch.value) !== branchId;
-      roles.el.hidden = moving;
+      roles.el.hidden = prefers.hidden = moving;
       replace(moveNotice, moving && notice("warn", "Al cambiar de sucursal pierde los puestos que tiene acá. Después asignale los de la sucursal nueva. Si tiene turnos desde hoy en adelante, primero hay que borrarlos."));
     });
     fields.push(branch);
@@ -64,7 +103,7 @@ export function openEmployeeDialog({ data, branchId, reload, person }) {
   const form = createForm({
     draftKey: editing ? `employee-${person.id}` : `employee-new-${branchId}`,
     onStale: reload, fields, submitLabel: editing ? "Guardar" : "Agregar al equipo", foot: "dialog-foot",
-    layout: [name.el, monthly.el, weekly, pay.el, wage.el, salary.el, payHint, roles.el, minor.el, branch?.el, moveNotice],
+    layout: [name.el, monthly.el, weekly, pay.el, wage.el, salary.el, payHint, roles.el, prefers, minor.el, branch?.el, moveNotice],
     validate: (values) => ({
       name: nameError(values.name), monthly_hours: integerError(values.monthly_hours, 0, 744),
       hourly_wage: values.pay_type === "hourly" && values.hourly_wage.trim() && Number.isNaN(parseDecimal(values.hourly_wage)) ? "Escribí un monto, por ejemplo 14,50." : null,
@@ -75,37 +114,18 @@ export function openEmployeeDialog({ data, branchId, reload, person }) {
       const amount = (type, text) => (values.pay_type === type && text.trim() ? parseDecimal(text) : null);
       const body = { name: values.name.trim(), monthly_hours: Number(values.monthly_hours), is_minor: values.is_minor, pay_type: values.pay_type, hourly_wage: amount("hourly", values.hourly_wage), monthly_salary: amount("salary", values.monthly_salary) };
       const moving = branch && Number(values.branch_id) !== branchId;
-      if (saved) {
-        const changes = changesOf(saved, { ...body, branch_id: moving ? Number(values.branch_id) : branchId });
-        if (Object.keys(changes).length > 0) Object.assign(saved, await patch(`/employee/${saved.id}`, changes));
-      }
-      else saved = { ...(await post("/employee/", { ...body, branch_id: branchId })), role_ids: [] };
-
-      if (!moving) {
-        const wanted = values.roles.map(Number);
-        const problems = [];
-        for (const id of [...saved.role_ids].filter((id) => !wanted.includes(id))) await step(() => del(`/employee/${saved.id}/role/${id}`), "The employee does not have that role", () => { saved.role_ids = saved.role_ids.filter((item) => item !== id); }, id, problems);
-        for (const id of wanted.filter((id) => !saved.role_ids.includes(id))) await step(() => post(`/employee/${saved.id}/role/${id}`), "Employee already has that role", () => saved.role_ids.push(id), id, problems);
-        if (problems.length > 0) {
-          reload();
-          roles.value = [...new Set([...wanted, ...saved.role_ids])];
-          throw Object.assign(new Error(`Los datos de ${body.name} se guardaron, pero faltó cambiar ${problems.length === 1 ? "un puesto" : "algunos puestos"}.`), { name: "ApiError", status: 409, code: "", fields: { roles: problems.join(" ") } });
-        }
-      }
+      body.branch_id = moving ? Number(values.branch_id) : branchId;
+      // Another branch has other roles: there they are chosen again
+      if (!moving) Object.assign(body, { role_ids: values.roles.map(Number).sort((a, b) => a - b), management_mode: values.management_mode, preferred_role_id: Number(values.preferred_role_id) || null, preferred_days: values.preferred_days.length > 0 ? values.preferred_days : null, preferred_band: values.preferred_band || null });
+      const changes = person ? changesOf({ ...person, role_ids: [...person.role_ids].sort((a, b) => a - b) }, body) : body;
+      if (!person) await post("/employee/", body);
+      else if (Object.keys(changes).length > 0) await patch(`/employee/${person.id}`, changes);
       dialog.close({ force: true });
       const target = moving && store.branches.find((item) => item.id === Number(values.branch_id));
       toast(target ? `${body.name} pasó a ${target.address}. Asignale puestos allá.` : editing ? `Datos de ${body.name} guardados.` : `${body.name} se sumó al equipo.`);
       reload();
     },
   });
-
-  async function step(call, alreadyDone, apply, roleId, problems) {
-    try { await call(); apply(); } catch (error) {
-      if (error.name !== "ApiError" || error.status === 401) throw error;
-      if (error.code === alreadyDone) return void apply();
-      problems.push(`${data.roles.find((role) => role.id === roleId)?.name ?? "Puesto"}: ${error.message}`);
-    }
-  }
 
   const dialog = openDialog({ title: editing ? person.name : "Agregar persona", body: form.el, isDirty: form.isDirty, isBusy: () => form.busy });
 }

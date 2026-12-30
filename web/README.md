@@ -49,6 +49,8 @@ The page is the only thing that the browser asks for again each time. The server
 - A text for employees goes through `t()`, with its translations in `i18n.js`. A test fails if one is missing.
 - The server decides. The interface repeats a rule only to warn earlier, and shows the server's answer if they differ.
 - Costs come from `costOf(model, shift)` and `metricsOf(model)`, never from the wage: this way every screen and every sheet add up to the same. The salary of who has no shifts that week is *sin asignar*, and a week without any shift costs nothing, because nobody loaded it. It is an estimate to plan, not payroll.
+- *Management* is a kind of role (`role.is_management`), and has nothing to do with the `manager` accounts, who use the app. Its area has only roles like it, because its minimum may give way and the others may not. The interface offers to create that area.
+- `preferredRole(person, roles)` says which role somebody would rather have: management first unless they are *Sin preferencia*, then the one written in their preferences.
 - A number that cannot be calculated says so; it is never shown as zero.
 - Preferences of one device (theme, sidebar, which alerts to show) live in `localStorage`. Everything else is in the API.
 

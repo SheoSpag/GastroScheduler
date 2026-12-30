@@ -1,5 +1,6 @@
 // Dialogs opened from the week: create or edit a shift, see the coverage of an area, manage a blocked day.
 import { del, get, patch, post } from "../api.js";
+import { preferredRole } from "../data.js";
 import { DAY_MINUTES, DAYS, clock, dateTimeAt, fullDate, minutesFrom, now, timeToMinutes, today } from "../dates.js";
 import { confirmDialog, openDialog } from "../dialogs.js";
 import { h, replace } from "../dom.js";
@@ -90,10 +91,12 @@ export function openShiftDialog(context, { shift, to: target, employeeId, day = 
   const chosen = () => model.employees.get(Number(person.value));
   const chosenRole = () => model.roles.get(Number(role.value));
 
+  let picked = Boolean(roleId);  // a role that somebody chose is kept when the person changes
+  role.input.addEventListener("change", () => { picked = true; });
   function drawRoles(selected) {
     const options = rolesFor(model, chosen());
     if (isRecord && chosen() === before && !options.some((option) => option.value === shift.role_id)) options.push({ value: shift.role_id, label: model.roleName(shift.role_id) });
-    role.setOptions(options.length > 0 ? options : [{ value: "", label: "Sin puestos" }], options.some((option) => option.value === Number(selected)) ? selected : options[0]?.value ?? "");
+    role.setOptions(options.length > 0 ? options : [{ value: "", label: "Sin puestos" }], picked && options.some((option) => option.value === Number(selected)) ? selected : (chosen() && preferredRole(chosen(), model.roles)?.id) ?? options[0]?.value ?? "");
     role.setError(null);
     replace(noRoles, chosen() && options.length === 0 && notice("warn", h("p", null, `${chosen().name} no tiene ningún puesto. `, h("a", { href: "#/equipo" }, "Asignale uno en Equipo"), "."))); 
     drawQuick();

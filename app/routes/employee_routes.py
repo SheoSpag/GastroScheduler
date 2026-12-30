@@ -51,7 +51,7 @@ def update_employee(employee_id: PathId, employee: EmployeeUpdate, account: Curr
 
 @router.put("/{employee_id}/bonuses", response_model=BranchEmployeeOut)
 def set_employee_bonuses(employee_id: PathId, data: BonusesUpdate, account: CurrentAccount, db: DB):
-    return employees.set_bonuses(db, account, employee_id, data.bonuses)
+    return employees.set_bonuses(db, account, employee_id, data.bonuses, data.prefer_days)
 
 @router.delete("/{employee_id}", response_model=EmployeeOut)
 def delete_employee(employee_id: PathId, account: CurrentAccount, db: DB):

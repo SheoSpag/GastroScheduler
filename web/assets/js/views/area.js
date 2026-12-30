@@ -8,7 +8,7 @@ import { icon } from "../icons.js";
 import { link, navigate } from "../router.js";
 import { currentBranch, store } from "../store.js";
 import { areaBadge, avatar, button, cardHead, createLoader, emptyState, iconButton, linkButton, pageHead, weekPicker } from "../ui.js";
-import { describeHours, openAreaDialog, openAssignDialog, openPeaksDialog, openRoleDialog, peakList, openingWarning, removeArea, removeRole, staffText, unassignRole } from "./area-dialogs.js";
+import { describeHours, isManagement, openAreaDialog, openAssignDialog, openPeaksDialog, openRoleDialog, peakList, openingWarning, removeArea, removeRole, staffText, unassignRole } from "./area-dialogs.js";
 import { withoutBranch } from "./common.js";
 import { openCoverageDialog } from "./shift-dialog.js";
 import { coverageText, dateOf } from "./week-parts.js";
@@ -38,7 +38,7 @@ export function mount(main, { params, signal }) {
       h("a", { class: "crumb", href: back.href }, icon("left", 16), "Áreas"),
       h("header", { class: ["profile-head", style.tone] }, areaBadge(style),
         h("div", null, h("h1", { tabIndex: -1 }, area.name), h("p", { class: "muted" }, `${staffText(area)}. ${currentBranch()?.address}`)),
-        h("div", { class: "actions" }, h("a", { class: "btn btn-plain", href: link("/semana", { semana: monday, area: id }) }, "Ver sus turnos"), button("Editar área", { iconName: "edit", "data-focus-key": "edit", onClick: () => openAreaDialog(area, { branchId, reload }) }),
+        h("div", { class: "actions" }, h("a", { class: "btn btn-plain", href: link("/semana", { semana: monday, area: id }) }, "Ver sus turnos"), button("Editar área", { iconName: "edit", "data-focus-key": "edit", onClick: () => openAreaDialog(area, { branchId, reload, management: isManagement(area, data.roles) }) }),
           iconButton(`Eliminar ${area.name}`, "trash", async () => { if (await removeArea(area)) navigate("/areas"); }))),
       h("div", { class: "split" },
         h("div", { class: "split-col" },
@@ -59,14 +59,14 @@ export function mount(main, { params, signal }) {
                 h("div", { class: "grow" }, h("a", { class: "row-link", href: link("/equipo/persona", { id: person.id }) }, h("strong", null, person.name)), h("span", { class: "cell-sub" }, `${hours(model.assigned.get(person.id) ?? 0)} de ${hours(weeklyHours(person.monthly_hours))} en la semana`)),
                 h("ul", { class: "tags" }, roles.filter((role) => person.role_ids.includes(role.id)).map((role) => h("li", { class: "status" }, role.name, h("button", { type: "button", class: "tag-x", "aria-label": `Quitarle ${role.name} a ${person.name}`, title: `Quitarle ${role.name}`, on: { click: async () => { if (await unassignRole(person, role)) reload(); } } }, "×"))))))))),
         h("div", { class: "split-col" },
-          h("section", { class: "card" }, cardHead("Puestos", button("Agregar", { kind: "quiet", iconName: "plus", "aria-label": `Agregar puesto en ${area.name}`, "data-focus-key": "add-role", onClick: () => openRoleDialog(area, null, { reload }) })),
+          h("section", { class: "card" }, cardHead("Puestos", button("Agregar", { kind: "quiet", iconName: "plus", "aria-label": `Agregar puesto en ${area.name}`, "data-focus-key": "add-role", onClick: () => openRoleDialog(area, null, { roles: data.roles, reload }) })),
             roles.length === 0 ? h("p", { class: "text-warn" }, "Sin puestos nadie puede trabajar acá.") : h("ul", { class: "plain-list" }, roles.map((role) => {
               const count = data.employees.filter((person) => person.role_ids.includes(role.id)).length;
-              return h("li", { class: "line" }, h("span", { class: "grow" }, role.name, h("span", { class: "cell-sub" }, count === 0 ? "Nadie lo tiene asignado" : plural(count, "persona", "personas"))),
-                iconButton(`Cambiar el nombre de ${role.name}`, "edit", () => openRoleDialog(area, role, { reload }), { "data-focus-key": `r-${role.id}` }), iconButton(`Eliminar ${role.name}`, "trash", async () => { if (await removeRole(role, count)) reload(); }));
+              return h("li", { class: "line" }, h("span", { class: "grow" }, role.name, role.is_management && h("span", { class: "status" }, "Management"), h("span", { class: "cell-sub" }, count === 0 ? "Nadie lo tiene asignado" : plural(count, "persona", "personas"))),
+                iconButton(`Editar ${role.name}`, "edit", () => openRoleDialog(area, role, { roles: data.roles, reload }), { "data-focus-key": `r-${role.id}` }), iconButton(`Eliminar ${role.name}`, "trash", async () => { if (await removeRole(role, count)) reload(); }));
             }))),
           h("section", { class: "card" }, cardHead("Horas pico", button(area.peaks.length > 0 ? "Editar" : "Agregar", { kind: "quiet", iconName: area.peaks.length > 0 ? "edit" : "plus", "aria-label": "Cambiar las horas pico", "data-focus-key": "peaks", onClick: () => openPeaksDialog(area, { reload }) })),
-            area.peaks.length > 0 ? peakList(area) : h("p", { class: "muted" }, "Si el viernes a la noche hace falta más gente que un martes a la tarde, cargalo acá.")),
+            area.peaks.length > 0 ? peakList(area) : h("p", { class: "muted" }, isManagement(area, data.roles) ? "Si solo hace falta management a ciertas horas, dejá el mínimo del área en 0 y cargá esas horas acá." : "Si el viernes a la noche hace falta más gente que un martes a la tarde, cargalo acá.")),
           h("section", { class: "card" }, h("h2", null, "Cuándo abre"), h("div", { class: "stack" }, h("p", null, describeHours(area)), openingWarning(area, data.settings), h("p", null, h("a", { href: link("/ajustes", { seccion: "horarios" }) }, "Ver los horarios de la sucursal")))))));
   }
 

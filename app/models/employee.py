@@ -17,6 +17,13 @@ class Employee(Base):
     is_active = Column(Boolean, nullable=False, default=True, server_default=true())  # False: they left, but their history stays
     is_minor = Column(Boolean, nullable=False, default=False, server_default=false())
     
+    # What they would rather do. It gives way whenever somebody is needed, and never adds hours.
+    preferred_role_id = Column(Integer, ForeignKey("role.id", ondelete="SET NULL"), index=True)
+    preferred_days = Column(JSON(none_as_null=True))
+    preferred_band = Column(String)  # morning, evening or nothing
+    # Only for who has a role of management: preferred (another one if there is no other way), only (never another one) or any.
+    management_mode = Column(String, nullable=False, default="preferred", server_default="preferred")
+
     branch_id = Column(Integer, ForeignKey("branch.id", ondelete="CASCADE"), nullable=False, index=True)
     branch = relationship("Branch", back_populates="employees")
     
@@ -30,7 +37,11 @@ class Employee(Base):
 
     account = relationship("Account", back_populates="employee", uselist=False, passive_deletes=True)
 
-    __table_args__ = (CheckConstraint("pay_type IN ('hourly', 'salary')", name="ck_employee_pay_type"),)
+    __table_args__ = (
+        CheckConstraint("pay_type IN ('hourly', 'salary')", name="ck_employee_pay_type"),
+        CheckConstraint("preferred_band IN ('morning', 'evening')", name="ck_employee_preferred_band"),
+        CheckConstraint("management_mode IN ('preferred', 'only', 'any')", name="ck_employee_management_mode"),
+    )
 
     @property
     def access(self):
@@ -52,6 +63,11 @@ class Employee(Base):
     @property
     def role_ids(self):
         return [role.id for role in self.roles]
+
+    @property
+    def leads(self) -> bool:
+        """Whether they are of management and that is what they should do. It has nothing to do with the managers who use the application."""
+        return self.management_mode != "any" and any(role.is_management for role in self.roles)
 
 
 class EmployeeBonus(Base):

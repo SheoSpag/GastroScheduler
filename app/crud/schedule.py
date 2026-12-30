@@ -184,7 +184,7 @@ def _build_workers(db: Session, employees, week_start: date, ignored_shift_ids, 
         Worker(
             id=employee.id,
             contracted_minutes=max(0, weekly_minutes(employee.monthly_hours)),
-            area_ids={role.area_id for role in employee.roles},
+            area_ids={role.area_id for role in employee.roles if role.is_management or not (employee.leads and employee.management_mode == "only")},
             blocked_days=blocked[employee.id],
             fixed_shifts=fixed[employee.id],
             breaks_paid=rules.breaks_paid,
@@ -207,9 +207,10 @@ def _build_shifts(assignments, employees, week_start: date):
     shifts = []
 
     for item in sorted(assignments, key=lambda a: (a.start, a.area_id, a.worker_id)):
-        # Staffing is defined per area, so among the employee's roles there, use the least covered that day.
-        roles = [role for role in by_id[item.worker_id].roles if role.area_id == item.area_id]
-        role = min(roles, key=lambda r: (role_load[item.day, r.id], r.id))
+        # Staffing is defined per area, so among the employee's roles there, use the one they prefer or the least covered that day.
+        employee = by_id[item.worker_id]
+        roles = [role for role in employee.roles if role.area_id == item.area_id]
+        role = min(roles, key=lambda r: (r.id != employee.preferred_role_id, role_load[item.day, r.id], r.id))
         role_load[item.day, role.id] += item.end - item.start
         shifts.append(Shift(
             start_date_time=midnight + timedelta(minutes=item.start),

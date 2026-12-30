@@ -37,7 +37,7 @@ export function alertsOf(model) {
   else for (const area of data.areas) {
     const cells = model.coverage.get(area.id);
     const missing = cells.reduce((sum, cell) => sum + cell.missing, 0);
-    if (missing > 0) add("coverage", "bad", `${monday}/${area.id}/${Math.round(missing * 10)}`, `${area.name}: faltan ${hours(missing)}`, `Queda por debajo del mínimo el ${list(cells.flatMap((cell, day) => (cell.missing > 0 ? [DAYS_SHORT[day]] : [])))}.`, week({ area: area.id }));
+    if (missing > 0) add("coverage", data.roles.some((role) => role.area_id === area.id && role.is_management) ? "warn" : "bad", `${monday}/${area.id}/${Math.round(missing * 10)}`, `${area.name}: faltan ${hours(missing)}`, `Queda por debajo del mínimo el ${list(cells.flatMap((cell, day) => (cell.missing > 0 ? [DAYS_SHORT[day]] : [])))}.`, week({ area: area.id }));
   }
   for (const item of model.placed) {
     const problems = model.problems.get(item.shift.id);

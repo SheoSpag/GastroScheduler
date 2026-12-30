@@ -4,7 +4,7 @@ import { EMOJIS, emojiFor } from "../area-style.js";
 import { DAYS, DAYS_SHORT, clock, timeToMinutes } from "../dates.js";
 import { confirmDialog, openDialog } from "../dialogs.js";
 import { h, replace, uid } from "../dom.js";
-import { changesOf, choiceField, createForm, integerError, nameError, selectField, textField } from "../forms.js";
+import { changesOf, checkField, choiceField, createForm, integerError, nameError, selectField, textField } from "../forms.js";
 import { byName, list, plural, sentence } from "../format.js";
 import { openIntervals, span } from "../hours.js";
 import { icon } from "../icons.js";
@@ -70,7 +70,7 @@ function emojiField(area, name) {
   return { name: "emoji", el, input: inputs[0], get value() { return chosen(); }, set value(next) { for (const input of inputs) input.checked = input.value === (next ?? ""); draw(); }, setError() {} };
 }
 
-export function openAreaDialog(area, { branchId, reload }) {
+export function openAreaDialog(area, { branchId, reload, management = false }) {
   const own = area && span(area.opening_time, area.closing_time);
   const name = textField({ name: "name", label: "Nombre", value: area?.name ?? "", maxlength: 120, placeholder: "Cocina", "data-autofocus": true });
   const emoji = emojiField(area, name);
@@ -93,7 +93,7 @@ export function openAreaDialog(area, { branchId, reload }) {
   const form = createForm({
     draftKey: `area-${area?.id ?? `new-${branchId}`}`, foot: "dialog-foot", onStale: reload,
     fields: [name, emoji, min, max, mode, opening, closing], submitLabel: area ? "Guardar" : "Agregar área",
-    layout: [name.el, emoji.el, h("fieldset", { class: "field choices" }, h("legend", null, "Personas a la vez"), h("p", { class: "field-hint" }, "A toda hora en que el área esté abierta. Para pedir más gente en ciertos horarios, usá las horas pico del área."), h("div", { class: "field-row" }, min.el, max.el)), mode.el, times, info],
+    layout: [name.el, emoji.el, h("fieldset", { class: "field choices" }, h("legend", null, "Personas a la vez"), h("p", { class: "field-hint" }, management ? "Es management: si falta gente, la semana se genera igual y la revisión dice en qué horas falta. Para pedirlo solo a ciertas horas, dejá el mínimo en 0 y cargá esas horas en las horas pico." : "A toda hora en que el área esté abierta. Para pedir más gente en ciertos horarios, usá las horas pico del área."), h("div", { class: "field-row" }, min.el, max.el)), mode.el, times, info],
     validate(values) {
       const minimum = integerError(values.minimum_staff, 0, 1000);
       const maximum = integerError(values.maximum_staff, 1, 1000);
@@ -122,21 +122,41 @@ export function openAreaDialog(area, { branchId, reload }) {
   const dialog = openDialog({ title: area ? `Editar ${area.name}` : "Agregar área", body: form.el, isDirty: form.isDirty, isBusy: () => form.busy });
 }
 
-export function openRoleDialog(area, role, { reload }) {
+export const isManagement = (area, roles) => roles.some((role) => role.area_id === area.id && role.is_management);
+
+/** `roles`: all of the branch. The minimum of management may give way and those of the others never do, so they cannot share an area. */
+export function openRoleDialog(area, role, { roles, reload }) {
+  const others = roles.filter((item) => item.area_id === area.id && item.id !== role?.id);
   const name = textField({ name: "name", label: "Nombre del puesto", value: role?.name ?? "", maxlength: 120, placeholder: "Cocinero", "data-autofocus": true });
+  const management = checkField({ name: "is_management", label: "Es un puesto de management", hint: "Dirige el turno. Se le pide un mínimo aparte, que puede quedar sin cubrir si falta gente. No tiene que ver con quién administra la app.", value: role?.is_management ?? isManagement(area, others) });
+  const own = textField({ name: "own_area", label: "Nombre del área nueva", value: "", maxlength: 120 });
+  const move = h("div", { class: "boxed stack" });
+  let written = false;
+  own.input.addEventListener("input", () => { written = true; });
+  const moves = () => others.some((item) => item.is_management !== management.value);
+  const draw = () => {
+    move.hidden = !moves();
+    if (!written) own.value = management.value ? "Management" : name.value.trim();
+    replace(move, h("p", null, `${management.value ? "Management necesita" : "Este puesto necesita"} un área propia: en ${area.name} hay ${management.value ? "otros puestos" : "puestos de management"}. Al guardar se crea con el mismo horario y 1 persona a la vez${role ? ", y el puesto pasa ahí con su gente y sus turnos" : ""}. Después podés cambiar cuánta gente y a qué hora.`), own.el);
+  };
+  management.input.addEventListener("change", draw);
+  name.input.addEventListener("input", draw);
+  draw();
   const form = createForm({
-    draftKey: `role-${role?.id ?? `new-${area.id}`}`, onStale: reload, fields: [name], submitLabel: role ? "Guardar" : "Agregar puesto", foot: "dialog-foot",
-    validate: (values) => ({ name: nameError(values.name) }),
+    draftKey: `role-${role?.id ?? `new-${area.id}`}`, onStale: reload, fields: [name, management, own], submitLabel: role ? "Guardar" : "Agregar puesto", foot: "dialog-foot",
+    layout: [name.el, management.el, move],
+    validate: (values) => ({ name: nameError(values.name), own_area: moves() ? nameError(values.own_area) : null }),
     async onSubmit(values) {
-      const text = values.name.trim();
-      if (role) await patch(`/role/${role.id}`, { name: text });
-      else await post("/role/", { name: text, area_id: area.id });
+      const next = { name: values.name.trim(), is_management: values.is_management };
+      const place = moves() ? { own_area: values.own_area.trim() } : {};
+      if (role) await patch(`/role/${role.id}`, { ...next, ...place });
+      else await post("/role/", { ...next, ...place, area_id: area.id });
       dialog.close({ force: true });
-      toast(role ? `${text} guardado.` : `${text} agregado en ${area.name}. Ahora asignáselo a la gente.`);
+      toast(role ? `${next.name} guardado${place.own_area ? ` en ${place.own_area}` : ""}.` : `${next.name} agregado en ${place.own_area ?? area.name}. Ahora asignáselo a la gente.`);
       reload();
     },
   });
-  const dialog = openDialog({ title: role ? "Cambiar el nombre del puesto" : `Agregar puesto en ${area.name}`, size: "s", body: form.el, isDirty: form.isDirty, isBusy: () => form.busy });
+  const dialog = openDialog({ title: role ? `Editar ${role.name}` : `Agregar puesto en ${area.name}`, size: "s", body: form.el, isDirty: form.isDirty, isBusy: () => form.busy });
 }
 
 export async function removeArea(area) {

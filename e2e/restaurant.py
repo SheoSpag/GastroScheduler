@@ -193,6 +193,57 @@ class Restaurant:
         total = sum(float(row[rows[0].index("Costo")].replace(",", ".") or 0) for row in rows[1:])
         assert {int(re.sub(r"\D", "", text)) for text in totals.values()} == {round(total)}, (totals, total)
 
+    def preferences(self, page, branch, people):
+        """A job of management in an area of its own, and what somebody prefers: the role that a new shift comes with."""
+        kitchen = next(area["id"] for area in self.api(page, "GET", f"/branch/{branch}/areas") if area["name"] == "Cocina")
+        self.go(page, f"/areas/detalle?id={kitchen}")
+        page.get_by_role("button", name="Agregar puesto en Cocina").click()
+        box = page.locator("dialog")
+        box.get_by_label("Nombre del puesto").fill("Encargada de turno")
+        expect(box.get_by_label("Nombre del área nueva")).to_be_hidden()
+        box.get_by_label(re.compile("Es un puesto de management")).check()
+        expect(box.get_by_label("Nombre del área nueva")).to_have_value("Management")
+        box.get_by_role("button", name="Agregar puesto").click()
+        expect(page.get_by_text("Encargada de turno agregado en Management.")).to_be_visible()
+
+        def prefer(change):
+            self.go(page, f"/equipo/persona?id={people['Ines Weber']}")
+            page.get_by_role("button", name="Editar", exact=True).click()
+            change()
+            box.get_by_role("button", name="Guardar").click()
+            expect(page.get_by_text("Datos de Ines Weber guardados.").last).to_be_visible()
+
+        def new_shift(role):
+            self.go(page, f"/equipo/persona?id={people['Ines Weber']}&ver=turnos")
+            page.get_by_role("button", name="Agregar turno").last.click()
+            assert box.get_by_label("Puesto", exact=True).evaluate("(select) => select.selectedOptions[0].textContent").startswith(role)
+            page.keyboard.press("Escape")
+            expect(box).to_have_count(0)
+
+        def leads():
+            box.get_by_label("Encargada de turno").check()
+            box.get_by_role("checkbox", name="Cocinero").check()
+            box.get_by_text("Preferencias (opcional)").click()
+            expect(box.get_by_label(re.compile("Preferentemente management"))).to_be_checked()
+            box.get_by_label("viernes", exact=True).check(force=True)
+            box.get_by_label("Noche", exact=True).check()
+
+        def cooks():
+            box.get_by_label(re.compile("Sin preferencia")).check()
+            box.get_by_label("Puesto preferido").select_option(label="Cocinero")
+
+        prefer(leads)
+        expect(page.get_by_text("Prefiere trabajar viernes, a la noche")).to_be_visible()
+        new_shift("Encargada de turno")
+        prefer(cooks)
+        expect(page.get_by_text("Prefiere Cocinero")).to_be_visible()
+        new_shift("Cocinero")
+        # Without that role there is nothing to prefer
+        prefer(lambda: box.get_by_role("checkbox", name="Cocinero").uncheck())
+        expect(page.get_by_text("Prefiere Cocinero")).to_have_count(0)
+        person = next(item for item in self.api(page, "GET", f"/branch/{branch}/base?since={self.monday}")["employees"] if item["name"] == "Ines Weber")
+        assert (person["preferred_role_id"], person["preferred_days"], person["preferred_band"], person["management_mode"], len(person["role_ids"])) == (None, [4], "evening", "any", 2), person
+
     def sign_in(self, page, login, password=PASSWORD):
         page.get_by_label("Correo o usuario").fill(login)
         page.get_by_label("Contraseña", exact=True).fill(password)
@@ -426,6 +477,9 @@ class Restaurant:
         assert self.mails(lucia) == told + 1
         assert self.api(second, "GET", "/me/notifications") == silent, "Whoever does not change is not told"
         self.done("Only the employee whose shifts change is told", first)
+
+        self.preferences(manager, branch, people)
+        self.done("Management and what somebody prefers", manager)
 
         self.go(owner, "/ajustes?seccion=reglas")
         owner.get_by_label("Turno más largo, en horas").fill("9")

@@ -44,6 +44,14 @@ export async function closestWeek(branchId, monday, signal) {
   return dates.length > 0 ? mondayOf(dates[0]) : null;
 }
 
+/** What somebody would rather work as: management, if they are of it, or the role written in their preferences. Null if it is all the same. */
+export function preferredRole(person, roles) {
+  const own = person.role_ids.map((id) => roles.get(id)).filter(Boolean);
+  const chosen = (list) => list.find((role) => role.id === person.preferred_role_id);
+  const management = person.management_mode === "any" ? [] : own.filter((role) => role.is_management);
+  return chosen(management) ?? management[0] ?? chosen(own) ?? (own.length === 1 ? own[0] : null);
+}
+
 const hoursOf = (item) => (item.end - item.start) / 60;
 
 /** Everything about one week. `filter`: {areaId, roleId, query} narrows the people and the areas, not the data. */
@@ -72,9 +80,9 @@ export function buildModel(monday, data, { areaId = null, roleId = null, query =
     byCell.set(key, [...(byCell.get(key) ?? []), item]);
   }
 
-  // Kitchen with kitchen, floor with floor: people follow the area of their first role, then the alphabet.
+  // Kitchen with kitchen, floor with floor: people follow the area of the role they prefer or of the first one, then the alphabet.
   const areaOrder = new Map([...data.areas].sort((a, b) => a.id - b.id).map((area, i) => [area.id, i]));
-  const mainRole = (person) => roles.get(Math.min(...person.role_ids)) ?? null;
+  const mainRole = (person) => preferredRole(person, roles) ?? roles.get(Math.min(...person.role_ids)) ?? null;
   const place = (person) => areaOrder.get(mainRole(person)?.area_id) ?? 999;
   people.sort((a, b) => place(a) - place(b) || byName(a, b));
 

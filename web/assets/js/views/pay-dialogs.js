@@ -3,7 +3,7 @@ import { put } from "../api.js";
 import { DAYS, DAYS_SHORT, clock, isIsoDate, numericDate, timeToMinutes } from "../dates.js";
 import { openDialog } from "../dialogs.js";
 import { h, replace, uid } from "../dom.js";
-import { createForm } from "../forms.js";
+import { checkField, createForm } from "../forms.js";
 import { currencySign, decimalForInput, list, money, moneyCents, num, parseDecimal, sentence } from "../format.js";
 import { icon } from "../icons.js";
 import { amountOf, hourBase, isSalaried } from "../pay.js";
@@ -97,16 +97,22 @@ export function openBonusesDialog(person, { reload }) {
 
   const field = { name: "bonuses", input: add, el: h("div", { class: "stack" }, empty, listing, h("div", null, add)), get value() { return rows.map((row) => row.value()); }, set value(next) { rows.length = 0; listing.replaceChildren(); for (const bonus of next) addRow(bonus); draw(); }, setError() {} };
   field.value = person.bonuses;
+  // The bonus alone does not change who the planner chooses: this does.
+  const prefer = checkField({ name: "prefer_days", label: "Marcar también esos días como sus preferidos", hint: "Así el planificador trata de darle turnos esos días. El bono solo no lo cambia." });
+  const drawPrefer = () => { prefer.el.hidden = rows.every((row) => (row.value().week_days ?? []).every((day) => person.preferred_days?.includes(day))); };
+  field.el.addEventListener("input", drawPrefer);
+  field.el.addEventListener("click", drawPrefer);
+  drawPrefer();
 
   const form = createForm({
-    fields: [field], draftKey: `bonuses-${person.id}`, onStale: reload, foot: "dialog-foot", submitLabel: "Guardar",
+    fields: [field, prefer], draftKey: `bonuses-${person.id}`, onStale: reload, foot: "dialog-foot", submitLabel: "Guardar",
     validate() {
       const wrong = rows.map((row) => row.check()).filter(Boolean);
       wrong[0]?.focus();
       return wrong.length > 0 ? { rows: "Revisá los bonos marcados." } : {};
     },
     async onSubmit(values) {
-      await put(`/employee/${person.id}/bonuses`, { bonuses: values.bonuses });
+      await put(`/employee/${person.id}/bonuses`, { bonuses: values.bonuses, prefer_days: values.prefer_days && !prefer.el.hidden });
       dialog.close({ force: true });
       toast(values.bonuses.length > 0 ? `Bonos de ${person.name} guardados.` : `${person.name} quedó sin bonos.`);
       reload();

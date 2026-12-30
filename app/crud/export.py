@@ -6,7 +6,8 @@ from app.models import (
 )
 
 SECRET = {"hashed_password", "token_version"}
-PAY = ("pay_type", "hourly_wage", "monthly_salary")
+# What the portal does not show to the person: what they earn, and what somebody else wrote that they prefer.
+INTERNAL = ("pay_type", "hourly_wage", "monthly_salary", "preferred_role_id", "preferred_days", "preferred_band", "management_mode")
 
 
 def _row(row, *without):
@@ -18,12 +19,12 @@ def _rows(query, *without):
 def export_employee(db: Session, employee: Employee, by_themselves: bool = False):
     """
     If they download it themselves, without what the company has not told them yet (drafts and the notes of managers)
-    nor their pay, which the portal never shows. The copy says so, and the manager can give them the complete one.
+    nor their pay and preferences, which the portal never shows. The copy says so, and the manager can give them the complete one.
     """
     account = employee.account
     published = db.query(PublishedShift).join(ScheduleVersion).filter(ScheduleVersion.is_current, PublishedShift.employee_id == employee.id)
     data = {
-        "employee": _row(employee, *(PAY if by_themselves else [])),
+        "employee": _row(employee, *(INTERNAL if by_themselves else [])),
         "roles": [{"role": role.name, "area": role.area.name} for role in employee.roles],
         "account": _row(account) if account else None,
         "published_shifts": _rows(published.order_by(PublishedShift.date), "role_id"),
@@ -32,7 +33,7 @@ def export_employee(db: Session, employee: Employee, by_themselves: bool = False
         "notifications": _rows(db.query(Notification).filter(Notification.account_id == account.id).order_by(Notification.id)) if account else [],
     }
     if by_themselves:
-        data["not_included"] = "Pay, drafts and internal notes. The company can give you the complete copy."
+        data["not_included"] = "Pay, preferences, drafts and internal notes. The company can give you the complete copy."
     else:
         data["bonuses"] = _rows(employee.bonuses)
         data["shifts"] = _rows(db.query(Shift).filter(Shift.employee_id == employee.id).order_by(Shift.date))

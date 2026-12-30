@@ -7,7 +7,7 @@ import { openMenu } from "../menu.js";
 import { link } from "../router.js";
 import { currentBranch, store } from "../store.js";
 import { areaBadge, button, createLoader, emptyState, iconButton, pageHead, status } from "../ui.js";
-import { describeHours, openAreaDialog, openPeaksDialog, openRoleDialog, openingWarning, removeArea, staffText } from "./area-dialogs.js";
+import { describeHours, isManagement, openAreaDialog, openPeaksDialog, openRoleDialog, openingWarning, removeArea, staffText } from "./area-dialogs.js";
 import { withoutBranch } from "./common.js";
 
 /** How well an area is covered in the week of the model: {kind, text, icon}. */
@@ -26,7 +26,7 @@ export function mount(main, { signal }) {
   const body = h("div");
   const load = createLoader(body, { signal, rows: 5 });
   const reload = (quiet = true) => load((abort) => fetchWeeks(branchId, mondayOf(today()), 1, abort), draw, { quiet });
-  const open = (area) => openAreaDialog(area, { branchId, reload });
+  const open = (area, roles = []) => openAreaDialog(area, { branchId, reload, management: Boolean(area) && isManagement(area, roles) });
   const add = button("Agregar área", { kind: "primary", iconName: "plus", "data-focus-key": "add", onClick: () => open(null) });
   replace(main, pageHead("Áreas", { lead: "El mínimo de personas se cuida por área, no por puesto. Si algo siempre tiene que estar cubierto, como la plancha, dale su propia área.", actions: [add] }), body);
 
@@ -45,9 +45,9 @@ export function mount(main, { signal }) {
     const state = coverageState(model, area);
     const href = link("/areas/detalle", { id: area.id });
     const more = iconButton(`Acciones de ${area.name}`, "more", () => openMenu(more, [
-      { label: "Editar área", icon: "edit", run: () => open(area) },
-      { label: "Horas pico", hint: "Más gente en ciertos horarios", icon: "clock", run: () => openPeaksDialog(area, { reload }) },
-      { label: "Agregar puesto", icon: "plus", run: () => openRoleDialog(area, null, { reload }) },
+      { label: "Editar área", icon: "edit", run: () => open(area, data.roles) },
+      { label: "Horas pico", hint: isManagement(area, data.roles) ? "En qué horas hace falta management" : "Más gente en ciertos horarios", icon: "clock", run: () => openPeaksDialog(area, { reload }) },
+      { label: "Agregar puesto", icon: "plus", run: () => openRoleDialog(area, null, { roles: data.roles, reload }) },
       "-", { label: "Eliminar área", icon: "trash", danger: true, run: async () => { if (await removeArea(area)) reload(); } },
     ], { label: `Acciones de ${area.name}` }), { "aria-haspopup": "menu", "aria-expanded": "false" });
     return h("li", { class: ["dept", style.tone] },
@@ -60,7 +60,7 @@ export function mount(main, { signal }) {
       openingWarning(area, data.settings),
       h("div", null, h("h3", { class: "sr-only" }, "Puestos"), roles.length === 0
         ? h("p", { class: "text-warn" }, "Sin puestos nadie puede trabajar acá.")
-        : h("ul", { class: "tags" }, roles.map((role) => h("li", { class: "status" }, role.name)))),
+        : h("ul", { class: "tags" }, roles.map((role) => h("li", { class: "status" }, role.name, role.is_management && role.name !== "Management" && h("span", { class: "muted" }, "Management"))))),
       h("div", { class: "dept-foot" }, status(state.kind, state.share !== undefined && state.share < 1 ? `${state.text} (${percent(state.share)} cubierto)` : state.text, state.icon), h("a", { href, "aria-label": `Ver ${area.name}` }, "Ver área")));
   }
 
