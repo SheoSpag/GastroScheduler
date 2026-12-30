@@ -79,17 +79,17 @@ Seen on 29 December 2026: Shiftbase, free up to 15 people and then 30 € for 6 
 
 The architect and the independent reviewers agree on the first one. The others are the recommendation of the product analyst, that the architect shares. **None is tested with customers.**
 
-### 1. Licence and repository — before publishing anything of this work
+### 1. Licence and repository — decided: public, MIT
 
-The repository is public, with the MIT licence: anybody can copy, host and sell it.
+**Decided by the owner on 30 December 2026: this work is published in the public repository, with the MIT licence.** It is going to be reviewed when there is a first sale. Anybody can copy, host and sell it.
 
 | | For | Against |
 |---|---|---|
-| **Private and proprietary** (recommended) | you control what you sell | it is not seen in your portfolio: you can show it in an interview, or publish the previous version |
+| Private and proprietary (it was the recommendation) | you control what you sell | it is not seen in your portfolio: you can show it in an interview, or publish the previous version |
 | AGPL | whoever hosts it changed has to publish the changes | somebody can compete with you legally, and some companies avoid it |
-| MIT, as now | the best for a portfolio | you give away the product |
+| **MIT** (chosen) | the best for a portfolio | you give away the product |
 
-What is already published stays MIT for ever. **For that reason, this branch was not pushed.**
+What is already published stays MIT for ever. Making the repository private later protects only what is written from then on.
 
 ### 2. Market
 

@@ -40,7 +40,7 @@ Last review: 30 December 2026, branch `saas-produccion`.
 
 **You decide**
 
-- [ ] Licence and repository. **It goes first: nothing of this work can be published until then.** [Options](SAAS_READINESS.md#1-licence-and-repository--before-publishing-anything-of-this-work)
+- [x] Licence and repository: public, MIT. [Decision](SAAS_READINESS.md#1-licence-and-repository--decided-public-mit)
 - [ ] Price, trial and market
 
 **A lawyer**

@@ -81,4 +81,4 @@ The application **checks some rules and does not guarantee that a plan is legal*
 
 **You decide:** the legal form of the business; the providers, all of them in the EU with a signed contract; how long the backups are kept; which `retention_months` is recommended.
 
-**Licence.** The repository is public with the MIT licence: anybody may copy, host and sell it, this work included if it is published there. See [SAAS_READINESS.md](SAAS_READINESS.md#decisions-that-only-you-can-take).
+**Licence.** The repository is public with the MIT licence: anybody may copy, host and sell it, this work included. See [SAAS_READINESS.md](SAAS_READINESS.md#decisions-that-only-you-can-take).
