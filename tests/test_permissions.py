@@ -73,6 +73,7 @@ REQUESTS = {
     ("GET", "/branch/{branch_id}/roles"): (None, 200, 200),
     ("GET", "/branch/{branch_id}/shifts"): (None, 200, 200),
     ("POST", "/branch/{branch_id}/demand/proposal"): ({"days": [{"week_day": 4, "level": 3}]}, 200, 200),
+    ("PUT", "/branch/{branch_id}/absences"): ({"days": [{"employee_id": 1, "date": "2025-12-16", "absence": {"lock_reason": "sick", "note": "Note"}}]}, 200, 200),
     ("PUT", "/branch/{branch_id}/demand"): ({"days": [{"week_day": 4, "level": 3}], "areas": []}, 200, 200),
     ("GET", "/branch/{branch_id}/settings/"): (None, 200, 200),
     ("GET", "/branch/{branch_id}/settings/{week_day}"): (None, 200, 200),

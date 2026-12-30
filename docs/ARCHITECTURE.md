@@ -55,6 +55,7 @@ A test goes through **every** route as nobody, employee, manager and owner of an
 - Publishing sends the mark of what was reviewed: the shifts, their breaks and every error. If one of them has changed, 409 and it is reviewed again. A new *warning*, such as an hour with too few people, does not stop it.
 - A shift has a version, which the interface always sends: whoever saves over another person's change gets a 409.
 - Swapping two shifts (`app/crud/swap.py`) is one operation with both versions: the rules are checked on how the two end up, and either both change, together with the roles that were missing, or nothing does. Rows are always locked in the same order.
+- Absences of several days and people (`app/crud/absence.py`, `PUT /branch/{id}/absences`) are one operation too. The request says which absence and which shifts it knew of on those days: if there is another one, it answers 409 and saves nothing, so nothing is ever covered without having been seen. The answer carries the request that undoes it, with the reason, the note and the request of the employee that each absence came from.
 
 ## Emails
 

@@ -3,8 +3,10 @@ from typing import Annotated, List, Optional
 from datetime import date
 
 from app.auth.sessions import DB, CurrentAccount, CurrentOwner
+from app.crud import absence as absences
 from app.crud import branch as branches
 from app.crud import demand as demands
+from app.schemas.absence import AbsencesOut, AbsencesUpdate
 from app.schemas.area import AreaOut
 from app.schemas.branch import BranchBase, BranchCreate, BranchOut, BranchUpdate
 from app.schemas.common import Limit, PathId, Skip
@@ -63,6 +65,11 @@ def propose_demand(branch_id: PathId, request: ProposalRequest, account: Current
 @router.put("/{branch_id}/demand", response_model=List[AreaOut])
 def set_demand(branch_id: PathId, demand: DemandUpdate, account: CurrentAccount, db: DB):
     return demands.set_demand(db, account, branch_id, demand)
+
+@router.put("/{branch_id}/absences", response_model=AbsencesOut)
+def set_absences(branch_id: PathId, update: AbsencesUpdate, account: CurrentAccount, db: DB):
+    """Blocks, changes and frees many days in one operation."""
+    return absences.set_absences(db, account, branch_id, update)
 
 @router.patch("/{branch_id}", response_model=BranchOut)
 def update_branch(branch_id: PathId, branch: BranchUpdate, owner: CurrentOwner, db: DB):

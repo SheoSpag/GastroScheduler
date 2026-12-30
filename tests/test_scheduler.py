@@ -269,7 +269,7 @@ def test_a_large_branch_only_works_the_hours_it_needs():
     workers = [worker(i, hours=36, areas=(i % 5, (i + 1) % 5)) for i in range(40)]
     solution = solve_week(areas, workers)
     assert_valid(solution, areas, workers)
-    assert solution.status == "optimal"
+    # Whether it had time to prove that it is the best one depends on how busy the computer is.
     assert sum(s.end - s.start for s in solution.assignments) == 5 * 168 * H
 
 

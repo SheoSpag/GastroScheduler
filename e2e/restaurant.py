@@ -213,7 +213,7 @@ class Restaurant:
         expect(page.get_by_role("heading", name="Viernes")).to_be_visible()
         shown = [int(cell("Cocina", f"{hour}:00 a {hour + 1}:00").input_value()) for hour in range(10, 22)]
         assert max(shown) == 3 and all(abs(a - b) <= 1 for a, b in zip(shown, shown[1:])) and shown[0] == shown[-1] == 1, shown
-        page.get_by_role("button", name="Deshacer").click()
+        page.get_by_role("button", name="Deshacer").last.click()
         expect(cell("Salón", "19:00 a 20:00")).to_have_value("2")
         expect(cell("Cocina", "20:00 a 21:00")).to_have_value("1")
         page.get_by_label("Cómo es el viernes").select_option("Intenso")
@@ -326,6 +326,51 @@ class Restaurant:
         expect(box.locator("button[type=submit]")).to_have_count(0)
         page.keyboard.press("Escape")
         expect(box).to_have_count(0)
+
+    def absences(self, page, branch, people):
+        """A rectangle of days and people, dragging and with the keyboard: what is there is said before, and undoing puts it back."""
+        monday = self.monday + timedelta(days=70)  # the week of the shifts that were swapped
+        month = f"{monday:%Y-%m}"
+        days = [monday + timedelta(days=number) for number in range(3)]
+        if days[-1].month != monday.month:  # a rectangle of the calendar stays inside its month
+            days = [monday - timedelta(days=number) for number in (2, 1, 0)]
+        state = lambda: sorted((lock["employee_id"], lock["locked_date"], lock["lock_reason"], lock["note"]) for lock in self.api(page, "GET", f"/branch/{branch}/locks?from={month}-01&to={days[-1] + timedelta(days=20)}&limit=500") or [])
+        cell = lambda person, day: page.locator(f"[data-focus-key='d-{person}-{day}']")
+        self.api(page, "POST", "/lock/", {"employee_id": people["Lucía Fernández"], "locked_date": str(days[0]), "lock_reason": "wish", "note": "Mudanza"})
+        before, box = state(), page.locator("dialog")
+        self.go(page, "/panel")
+        page.reload()
+        self.go(page, f"/disponibilidad?mes={month}")
+        expect(cell(people["Lucía Fernández"], days[0])).to_be_visible()
+        names = page.locator(".avail tbody th a").all_inner_texts()
+        row = names.index("Lucía Fernández")
+        other = people[names[row + 1] if row + 1 < len(names) else names[row - 1]]
+        cell(people["Lucía Fernández"], days[0]).drag_to(cell(other, days[-1]))
+        expect(page.locator(".menu-note")).to_have_text("6 días, 2 personas")
+        expect(page.locator(".avail .is-picked")).to_have_count(6)
+        page.keyboard.press("Escape")
+        expect(page.locator(".avail .is-picked")).to_have_count(0)
+        assert state() == before, "Escape leaves everything as it was"
+
+        cell(people["Lucía Fernández"], days[0]).drag_to(cell(other, days[-1]))
+        page.get_by_role("menuitem", name="Enfermedad").click()
+        expect(box.get_by_text("Ya hay ausencias cargadas")).to_be_visible()
+        expect(box.get_by_text("Los turnos no se borran.")).to_be_visible()
+        assert state() == before, "It asks before changing an absence"
+        box.get_by_label("Cambiarla por enfermedad").check()
+        box.locator("button[type=submit]").click()
+        expect(page.get_by_text("Enfermedad: 6 días, 2 personas.")).to_be_visible()
+        assert len([item for item in state() if item[2] == "sick"]) == 6
+        page.get_by_role("button", name="Deshacer").last.click()
+        expect(page.get_by_text("Listo, quedó como estaba.")).to_be_visible()
+        assert state() == before, "Undoing also puts back the note"
+
+        cell(other, days[0]).focus()
+        page.keyboard.press("Shift+ArrowRight")
+        page.keyboard.press("Enter")
+        page.get_by_role("menuitem", name="Franco pedido").click()
+        expect(page.get_by_text(re.compile("^Franco pedido: 2 días de "))).to_be_visible()
+        assert len(state()) == len(before) + 2
 
     def sign_in(self, page, login, password=PASSWORD):
         page.get_by_label("Correo o usuario").fill(login)
@@ -455,8 +500,8 @@ class Restaurant:
         manager.locator("dialog").get_by_label("Desde").fill(str(self.monday))
         manager.locator("dialog").get_by_label("Hasta").fill(str(self.monday + timedelta(days=1)))
         manager.locator("dialog").get_by_role("button", name="Bloquear días").click()
-        expect(manager.get_by_text("Se bloquearon 2 días de Marco Rossi.")).to_be_visible()
-        manager.locator("dialog").get_by_role("button", name="Cerrar").click()
+        expect(manager.get_by_text("Vacaciones: 2 días de Marco Rossi.")).to_be_visible()
+        expect(manager.locator("dialog")).to_have_count(0)
         self.done("A manager gets access and records an absence", manager)
 
         self.demand(manager, branch)
@@ -570,6 +615,8 @@ class Restaurant:
         self.done("Management and what somebody prefers", manager)
         self.swap(manager, branch, people)
         self.done("Two people swap their shifts", manager)
+        self.absences(manager, branch, people)
+        self.done("Absences of several days and people at once", manager)
 
         self.go(owner, "/ajustes?seccion=reglas")
         owner.get_by_label("Turno más largo, en horas").fill("9")

@@ -15,7 +15,7 @@ function place(el, anchor, at) {
   el.style.top = `${Math.max(8, Math.min(top, innerHeight - height - 8))}px`;
 }
 
-function open(el, anchor, at) {
+function open(el, anchor, at, onClose) {
   const again = current?.anchor === anchor;
   closeMenu();
   if (again && !at) return null; // the button that opened it also closes it
@@ -49,6 +49,7 @@ function open(el, anchor, at) {
       anchor.setAttribute("aria-expanded", "false");
       el.remove();
       if (focus && anchor.isConnected) anchor.focus();
+      onClose?.();
     },
   };
   current = api;
@@ -57,9 +58,9 @@ function open(el, anchor, at) {
 
 /**
  * `items`: {label, icon, hint, href | run, checked, danger, disabled}, "-" for a line, or {note} for plain text.
- * `at`: {x, y} opens it where the pointer is, as a context menu.
+ * `at`: {x, y} opens it where the pointer is, as a context menu. `onClose` runs before the action that was chosen.
  */
-export function openMenu(anchor, items, { label, at } = {}) {
+export function openMenu(anchor, items, { label, at, onClose } = {}) {
   const entries = [];
   const el = h("div", { class: "menu", role: "menu", "aria-label": label }, items.filter(Boolean).map((item) => {
     if (item === "-") return h("div", { class: "menu-sep", role: "separator" });
@@ -76,7 +77,7 @@ export function openMenu(anchor, items, { label, at } = {}) {
     entries.push(entry);
     return entry;
   }));
-  const menu = open(el, anchor, at);
+  const menu = open(el, anchor, at, onClose);
   if (!menu) return;
   const step = (index) => entries[(index + entries.length) % entries.length]?.focus();
   el.addEventListener("keydown", (event) => {

@@ -5,10 +5,13 @@ import { DAYS_SHORT, addDays, dayNumber, fullDate, isIsoDate, lastOfMonth, month
 import { h, replace } from "../dom.js";
 import { byName, fold, plural } from "../format.js";
 import { icon } from "../icons.js";
+import { openMenu } from "../menu.js";
+import { selectable } from "../cell-select.js";
 import { link, rewrite } from "../router.js";
 import { isOwner, store } from "../store.js";
 import { dataTable } from "../table.js";
-import { avatar, button, createLoader, emptyState, iconButton, linkButton, monthPicker, pageHead, status, tabs, toast } from "../ui.js";
+import { avatar, button, createLoader, emptyState, iconButton, linkButton, monthPicker, pageHead, status, tabs } from "../ui.js";
+import { blockDays, countText, freeDays } from "./absences.js";
 import { withoutBranch } from "./common.js";
 import { fetchRequests, requestsView } from "./requests.js";
 import { openLockDialog } from "./shift-dialog.js";
@@ -36,16 +39,19 @@ export function mount(main, { params, signal }) {
   const tools = h("div", { class: "toolbar" }, picker, h("div", { class: "search-box" }, icon("search", 18), search), areaPick, reasonPick, whenPick);
   const body = h("div");
   const load = createLoader(body, { signal, rows: 9 });
+  const loadAffected = createLoader(body, { signal, rows: 4 });
   replace(main, pageHead("Disponibilidad", { lead: "Una ausencia cargada acá es un día confirmado: esa persona no recibe turnos, ni a mano ni al generar. El resto de los días está disponible.", actions: [add] }), tabSlot, tools, body);
 
   const fetchMonth = async (abort) => {
     const from = `${state.month}-01`;
     const [branch, shifts, requests] = await Promise.all([fetchBranch(branchId, abort, { since: since() }), fetchShifts(branchId, from, lastOfMonth(state.month), abort), fetchRequests(branchId, abort)]);
-    // Those on the days that somebody asks for may be in another month.
-    const asked = requests.filter((item) => item.status === "pending");
-    const [first, last] = [asked.map((item) => item.first_date).sort()[0], asked.map((item) => item.last_date).sort().at(-1)];
-    const affected = asked.length > 0 ? await fetchShifts(branchId, first, last, abort) : [];
+    const affected = state.tab === "pedidos" ? await fetchAffected(requests, abort) : null;
     return { ...branch, shifts, requests, affected, styles: styleAreas(branch.areas), roleOf: new Map(branch.roles.map((role) => [role.id, role])) };
+  };
+  /** The shifts on the days that somebody asks for, which may be in another month. Only the requests need them. */
+  const fetchAffected = async (requests, abort) => {
+    const asked = requests.filter((item) => item.status === "pending");
+    return asked.length === 0 ? [] : fetchShifts(branchId, asked.map((item) => item.first_date).sort()[0], asked.map((item) => item.last_date).sort().at(-1), abort);
   };
   const reload = (quiet = true) => { const asked = { month: state.month, since: since() }; return load(fetchMonth, (next) => { data = next; loaded = asked; draw(); }, { quiet }); };
 
@@ -87,6 +93,7 @@ export function mount(main, { params, signal }) {
     if (!data) return;
     areaPick.classList.toggle("is-set", Boolean(state.area));
     if (state.tab === "pedidos") {
+      if (!data.affected) return void loadAffected((abort) => fetchAffected(data.requests, abort), (affected) => { data.affected = affected; if (state.tab === "pedidos") drawBody(); });
       const byId = new Map([...data.employees, ...data.former].map((person) => [person.id, person]));
       return replace(body, requestsView({ requests: data.requests, reload, toneOf: (id) => (byId.has(id) ? toneOf(byId.get(id)) : "tone-0"), shiftsOn: (request) => data.affected.filter((shift) => shift.employee_id === request.employee.id && shift.date >= request.first_date && shift.date <= request.last_date) }));
     }
@@ -105,45 +112,50 @@ export function mount(main, { params, signal }) {
     const days = [];
     for (let day = `${state.month}-01`; day <= lastOfMonth(state.month); day = addDays(day, 1)) days.push(day);
     const locks = new Map(data.locks.map((lock) => [`${lock.employee_id}/${lock.locked_date}`, lock]));
-    const shifts = new Map(data.shifts.map((shift) => [`${shift.employee_id}/${shift.date}`, shift]));
-    const classOf = (day) => [weekday(day) > 4 && "is-weekend", weekday(day) === 0 && "is-monday", day === today() && "is-today"];
-    const context = { reload, model: { monday: null } };
+    const shifts = new Map();
+    for (const shift of data.shifts) shifts.set(`${shift.employee_id}/${shift.date}`, [...(shifts.get(`${shift.employee_id}/${shift.date}`) ?? []), shift]);
+    const about = days.map((day) => ({ day, name: fullDate(day), classes: [weekday(day) > 4 && "is-weekend", weekday(day) === 0 && "is-monday", day === today() && "is-today"] }));
+    const pickOf = (person, day) => ({ person, day, lock: locks.get(`${person.id}/${day}`), shifts: shifts.get(`${person.id}/${day}`) ?? [] });
 
-    const cell = (person, day) => {
-      const lock = locks.get(`${person.id}/${day}`);
-      const shift = shifts.get(`${person.id}/${day}`);
-      const same = (other) => other && other.lock_reason === lock?.lock_reason;
-      const ends = lock && [(!same(locks.get(`${person.id}/${addDays(day, -1)}`)) || dayNumber(day) === 1) && "from", (!same(locks.get(`${person.id}/${addDays(day, 1)}`)) || day === days.at(-1)) && "to"];
-      const spoken = `${person.name}, ${fullDate(day)}: ${lock ? lockText(lock.lock_reason) : "disponible"}${shift ? `, con turno de ${shift.start_date_time.slice(11, 16)} a ${shift.end_date_time.slice(11, 16)}` : ""}`;
-      return h("td", { class: [...classOf(day), lock && `is-off off-${lock.lock_reason ?? "none"}`, ...(ends || []), shift && "has-shift"] },
-        h("button", { type: "button", tabIndex: -1, data: { focusKey: `d-${person.id}-${day}` }, title: `${spoken}${lock?.note ? `. ${lock.note}` : ""}`, "aria-label": `${spoken}. ${lock ? "Ver" : "Bloquear"}`, on: { click: () => (lock ? openLockDialog(context, lock, person) : openAbsenceDialog({ people: data.employees, person, branchId, reload, from: day })) } }, icon(lock ? lock.lock_reason ?? "lock" : "plus", 15)));
+    const cell = (person, { day, name, classes }) => {
+      const { lock, shifts: own } = pickOf(person, day);
+      const same = (other) => other && other.lock_reason === lock.lock_reason;
+      const ends = lock ? [(!same(locks.get(`${person.id}/${addDays(day, -1)}`)) || day === days[0]) && "from", (!same(locks.get(`${person.id}/${addDays(day, 1)}`)) || day === days.at(-1)) && "to"] : [];
+      const spoken = `${person.name}, ${name}: ${lock ? lockText(lock.lock_reason) : "disponible"}${own.map((shift) => `, con turno de ${shift.start_date_time.slice(11, 16)} a ${shift.end_date_time.slice(11, 16)}`).join("")}`;
+      return h("td", { class: [...classes, lock && `is-off off-${lock.lock_reason ?? "none"}`, ...ends, own.length > 0 && "has-shift"] },
+        h("button", { type: "button", tabIndex: -1, data: { focusKey: `d-${person.id}-${day}` }, title: `${spoken}${lock?.note ? `. ${lock.note}` : ""}`, "aria-label": `${spoken}. ${lock ? "Ver" : "Bloquear"}` }, lock && icon(lock.lock_reason ?? "lock", 15)));
     };
 
-    const grid = h("table", { class: "avail", role: "grid", "aria-label": `Disponibilidad de ${monthLabel(state.month)}` },
-      h("thead", null, h("tr", null, h("th", { scope: "col" }, plural(people.length, "persona", "personas")), days.map((day) => h("th", { scope: "col", class: classOf(day), "aria-label": fullDate(day) }, DAYS_SHORT[weekday(day)].slice(0, 2), h("strong", null, dayNumber(day)))))),
-      h("tbody", null, people.map((person) => h("tr", null, h("th", { scope: "row" }, h("span", { class: "person" }, avatar(person.name, toneOf(person), "s"), h("a", { class: "row-link clip", href: link("/equipo/persona", { id: person.id, ver: "ausencias" }) }, person.name))), days.map((day) => cell(person, day))))),
-      h("tfoot", null, h("tr", null, h("th", { scope: "row" }, "Disponibles"), days.map((day) => h("td", { class: classOf(day) }, people.filter((person) => !locks.has(`${person.id}/${day}`)).length)))));
-    arrows(grid);
-    return h("div", null, h("div", { class: "avail-scroll" }, grid),
-      h("div", { class: "avail-key" }, Object.entries(LOCK_TEXT).map(([id, text]) => h("span", { class: `off-${id}` }, h("i", null, icon(id, 14)), text)), h("span", null, h("i", { class: "dot" }), "Tiene turno ese día"), h("span", null, "Elegí un día libre para cargar una ausencia, o uno bloqueado para cambiarlo.")));
-  }
+    const grid = h("table", { class: "avail", role: "grid", "aria-multiselectable": "true", "aria-label": `Disponibilidad de ${monthLabel(state.month)}` },
+      h("thead", null, h("tr", null, h("th", { scope: "col" }, plural(people.length, "persona", "personas")), about.map(({ day, name, classes }) => h("th", { scope: "col", class: classes, "aria-label": name }, DAYS_SHORT[weekday(day)].slice(0, 2), h("strong", null, dayNumber(day)))))),
+      h("tbody", null, people.map((person) => h("tr", null, h("th", { scope: "row" }, h("span", { class: "person" }, avatar(person.name, toneOf(person), "s"), h("a", { class: "row-link clip", href: link("/equipo/persona", { id: person.id, ver: "ausencias" }) }, person.name))), about.map((one) => cell(person, one))))),
+      h("tfoot", null, h("tr", null, h("th", { scope: "row" }, "Disponibles"), about.map(({ day, classes }) => h("td", { class: classes }, people.filter((person) => !locks.has(`${person.id}/${day}`)).length)))));
+    const rows = [...grid.tBodies[0].rows].map((row) => [...row.querySelectorAll("td button")]);
+    const scroller = h("div", { class: "avail-scroll" }, grid);
 
-  /** One tab stop for the whole month; the arrows move through it. */
-  function arrows(grid) {
-    const rows = [...grid.tBodies[0].rows].map((row) => [...row.querySelectorAll("button")]);
-    const start = Math.max(0, rows[0].findIndex((item) => item.dataset.focusKey.endsWith(today())));
-    let stop = rows[0][start];
-    stop.tabIndex = 0;
-    grid.addEventListener("focusin", (event) => { const item = event.target.closest("button"); if (item) { stop.tabIndex = -1; stop = item; stop.tabIndex = 0; } });
-    grid.addEventListener("keydown", (event) => {
-      const r = rows.findIndex((row) => row.includes(event.target));
+    grid.addEventListener("click", (event) => {
+      const item = event.target.closest("td button");
+      const r = rows.findIndex((row) => row.includes(item));
       if (r < 0) return;
-      const c = rows[r].indexOf(event.target);
-      const target = { ArrowRight: rows[r][c + 1], ArrowLeft: rows[r][c - 1], ArrowDown: rows[r + 1]?.[c], ArrowUp: rows[r - 1]?.[c], Home: rows[r][0], End: rows[r].at(-1) };
-      if (!(event.key in target)) return;
-      event.preventDefault();
-      target[event.key]?.focus();
+      const { person, day, lock } = pickOf(people[r], days[rows[r].indexOf(item)]);
+      if (lock) openLockDialog({ reload, model: { monday: null } }, lock, person);
+      else openAbsenceDialog({ people: data.employees, person, branchId, reload, from: day });
     });
+    const picksIn = ({ rows: [top, bottom], columns: [left, right] }) => people.slice(top, bottom + 1).flatMap((person) => days.slice(left, right + 1).map((day) => pickOf(person, day)));
+    selectable(grid, {
+      rows, scroller, start: rows[0][Math.max(0, days.indexOf(today()))], tell: (area) => countText(picksIn(area)),
+      choose(area, { anchor, at, done }) {
+        const picks = picksIn(area);
+        const blocked = picks.filter((pick) => pick.lock).length;
+        openMenu(anchor, [
+          { note: countText(picks) },
+          ...Object.entries(LOCK_TEXT).map(([reason, label]) => ({ label, icon: reason, run: () => blockDays({ branchId, picks, reason, reload }) })),
+          ...(blocked > 0 ? ["-", { label: blocked === 1 ? "Liberar el día bloqueado" : `Liberar ${blocked} días bloqueados`, icon: "trash", run: () => freeDays({ branchId, picks, reload }) }] : []),
+        ], { label: `Qué cargar: ${countText(picks)}`, at, onClose: done });
+      },
+    });
+    return h("div", null, scroller,
+      h("div", { class: "avail-key" }, Object.entries(LOCK_TEXT).map(([id, text]) => h("span", { class: `off-${id}` }, h("i", null, icon(id, 14)), text)), h("span", null, h("i", { class: "dot" }), "Tiene turno ese día"), h("span", null, "Elegí un día para cargar o cambiar una ausencia. Para varios días o personas, mantené apretado y arrastrá.")));
   }
 
   function absencesOf(people) {
@@ -158,7 +170,7 @@ export function mount(main, { params, signal }) {
       { key: "days", label: "Cantidad", num: true, sort: ({ range }) => range.locks.length, cell: ({ range }) => plural(range.locks.length, "día", "días") },
       { key: "stage", label: "Estado", sort: ({ range }) => stage(range)[1], cell: ({ range }) => status(...stage(range)) },
       { key: "note", label: "Nota", cell: ({ range }) => range.note || h("span", { class: "muted" }, "Sin nota") },
-      { key: "free", label: "Acciones", hidden: true, className: "row-actions", cell: ({ person, range }) => iconButton(`Liberar a ${person.name}, ${rangeText(range)}`, "trash", async () => { let freed = false; const done = await freeRange(person, range, () => { freed = true; }); if (done) toast(`Liberado: ${person.name}, ${rangeText(range)}.`); if (done || freed) reload(); }) },
+      { key: "free", label: "Acciones", hidden: true, className: "row-actions", cell: ({ person, range }) => iconButton(`Liberar a ${person.name}, ${rangeText(range)}`, "trash", () => freeRange({ person, range, branchId, reload })) },
     ] });
   }
 

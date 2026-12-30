@@ -15,7 +15,7 @@ from app.config import ROOT
 from app.crud import schedule, shift as shifts
 from app.db.migrate import BASELINE, MigrationError, migrate
 from app.db.db import Base, SessionLocal, engine
-from app.models import Account, Mail, ScheduleVersion, Shift
+from app.models import Account, Lock, Mail, ScheduleVersion, Shift
 from services.scheduler import solve_week
 from tests.conftest import only_postgres
 from tests.test_schedule import MONDAY, URL, branch, shift  # noqa: F401
@@ -136,6 +136,27 @@ def test_the_same_shifts_swapped_at_once_from_both_sides(branch, db):  # noqa: F
         assert people == ({1: 1, 2: 2} if round_ % 2 else {1: 2, 2: 1})
 
 
+def test_the_same_days_blocked_at_once(branch, db):  # noqa: F811
+    days = [f"2027-01-{day:02}" for day in range(4, 14)]
+    def block(reason, people):
+        return branch.put("/branch/1/absences", json={"days": [{"employee_id": person, "date": day, "absence": {"lock_reason": reason}} for person in people for day in days]})
+    assert at_once(lambda: block("vacation", (1, 2)), lambda: block("wish", (2, 1)), lambda: block("sick", (3, 2)), lambda: block("wish", (1,)))[0] == 200
+    saved = db.query(Lock).all()
+    # Whole operations, never a part of one
+    by_reason = {(lock.employee_id, lock.lock_reason.value) for lock in saved}
+    assert len(saved) == len(days) * len(by_reason) and len({person for person, _ in by_reason}) == len(by_reason)
+
+
+def test_a_shift_and_an_absence_at_once(branch, db):  # noqa: F811
+    for number in range(4, 14):
+        day = f"2027-01-{number:02}"
+        statuses = at_once(
+            lambda: branch.put("/branch/1/absences", json={"days": [{"employee_id": 1, "date": day, "absence": {"lock_reason": "sick"}}]}),
+            lambda: branch.post("/shift/", json=shift(day=day)),
+        )
+        assert statuses in ([200, 409], [201, 409]), day
+
+
 def test_while_a_schedule_is_being_generated(branch, monkeypatch):  # noqa: F811
     branch.post("/branch/", json={"address": "Street 2", "company_id": 1})
     branch.post("/shift/", json=shift(day="2027-02-01"))
@@ -155,7 +176,7 @@ def test_while_a_schedule_is_being_generated(branch, monkeypatch):  # noqa: F811
             for method, url, body in (
                 ("POST", URL, {"week_start": "2027-01-11"}), ("POST", "/shift/", shift()), ("PATCH", "/shift/1", {}), ("DELETE", "/shift/1", None),
                 ("POST", "/lock/", {"locked_date": MONDAY, "employee_id": 1}), ("DELETE", "/employee/1", None), ("PATCH", "/employee/1", {"monthly_hours": 1}),
-                ("POST", "/shift/1/swap", {"version": 1, "other_id": 2, "other_version": 1}), ("DELETE", "/employee/1/role/1", None), ("PATCH", "/area/1", {"minimum_staff": 2}), ("DELETE", "/area/1", None), ("DELETE", "/role/1", None),
+                ("POST", "/shift/1/swap", {"version": 1, "other_id": 2, "other_version": 1}), ("DELETE", "/employee/1/role/1", None), ("PUT", "/branch/1/absences", {"days": [{"employee_id": 1, "date": MONDAY}]}), ("PATCH", "/area/1", {"minimum_staff": 2}), ("DELETE", "/area/1", None), ("DELETE", "/role/1", None),
                 ("PATCH", "/branch/1/settings/1", {"is_closed": True}), ("DELETE", "/branch/1", None), ("PATCH", "/branch/1", {"address": "New street"}),
             ):
                 response = branch.request(method, url, json=body)

@@ -31,6 +31,7 @@ To work on it, start the application (see the main README), open http://localhos
 | `data.js`, `hours.js`, `alerts.js`, `pulse.js` | coverage, conflicts, hours, cost and alerts, worked out from what the API returns |
 | `demand.js` | the people that an area needs as a table of half hours, and back to its list of peaks |
 | `pay.js` | what each shift costs: by the hour, salaries shared out among the shifts of the week, and bonuses |
+| `cell-select.js` | a rectangle of cells with the mouse, a finger or the keyboard: the calendar of absences |
 | `drag.js`, `csv.js`, `dates.js`, `format.js`, `dom.js` | helpers |
 
 Colours, type and spacing are variables in `assets/css/tokens.css`. `dom.js` creates every element and writes text as text, so data never becomes HTML.

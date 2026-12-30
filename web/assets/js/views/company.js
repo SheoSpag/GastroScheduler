@@ -124,6 +124,7 @@ function detailOf({ action, entity_id: id, data }) {
   if (data.week_start) parts.push(`semana del ${numericDate(data.week_start)}`);
   if (data.number) parts.push(`versión ${data.number}`);
   if (data.date) parts.push(numericDate(data.date));
+  if (data.dates) parts.push(data.dates.length === 1 ? numericDate(data.dates[0]) : `${data.dates.length} días, entre el ${numericDate(data.dates[0])} y el ${numericDate(data.dates.at(-1))}`);
   const fields = data.fields ?? (action === "company.settings_updated" ? Object.keys(data.after ?? {}) : []);
   if (fields.length > 0) parts.push(list(fields.map((field) => FIELDS[field] ?? field)));
   if (data.accepted_errors > 0) parts.push(`con ${plural(data.accepted_errors, "conflicto aceptado", "conflictos aceptados")}`);

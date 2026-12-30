@@ -1,6 +1,6 @@
 // Dialogs of the team screen: a person with their roles, and their blocked days.
 import { del, listAll, patch, post } from "../api.js";
-import { DAYS, addDays, diffDays, isIsoDate, shortDate, numericDate, today } from "../dates.js";
+import { DAYS, addDays, diffDays, isIsoDate, numericDate, today } from "../dates.js";
 import { confirmDialog, openDialog } from "../dialogs.js";
 import { h, replace } from "../dom.js";
 import { changesOf, checkField, choiceField, createForm, daysField, integerError, nameError, selectField, textField } from "../forms.js";
@@ -9,6 +9,7 @@ import { weeklyHours } from "../hours.js";
 import { icon } from "../icons.js";
 import { isOwner, store } from "../store.js";
 import { areaMark, button, iconButton, notice, skeleton, toast } from "../ui.js";
+import { blockDays, freeDays } from "./absences.js";
 import { LOCK_OPTIONS } from "./shift-dialog.js";
 import { lockText } from "./week-parts.js";
 
@@ -144,13 +145,8 @@ export function rangesOf(locks) {
 export const rangeText = (range) => (range.from === range.to ? numericDate(range.from) : `${numericDate(range.from)} al ${numericDate(range.to)}`);
 const MAX_DAYS = 62;
 
-/**
- * Form that blocks a range of days. `people` adds the choice of person; otherwise `person` is fixed.
- * `onDone(changed)` runs after every attempt, once the report is on screen.
- */
-export function absenceForm({ person, people, branchId, from: first = "", reason: chosen = "vacation", onDone, onBusy = () => {}, foot, secondary = [] }) {
-  let working = false;
-  const report = h("div", { role: "status" });
+/** Form that blocks a range of days. `people` adds the choice of person; otherwise `person` is fixed. `onDone()` runs once it is saved, and `reload()` also when it is undone. */
+export function absenceForm({ person, people, branchId, from: first = "", reason: chosen = "vacation", onDone = () => {}, reload, foot }) {
   const who = people && selectField({ name: "person", label: "Persona", options: [{ value: "", label: "Elegí una persona" }, ...people.map((item) => ({ value: item.id, label: item.name }))], value: person?.id ?? "" });
   const reason = choiceField({ name: "lock_reason", legend: "Motivo", options: LOCK_OPTIONS, value: chosen, class: "inline-choices" });
   const from = textField({ name: "from", label: "Desde", type: "date", value: first, min: "2000-01-01", max: "2099-12-31" });
@@ -158,7 +154,7 @@ export function absenceForm({ person, people, branchId, from: first = "", reason
   const note = textField({ name: "note", label: "Nota", optional: true, maxlength: 500 });
 
   const form = createForm({
-    fields: [who, reason, from, to, note].filter(Boolean), submitLabel: "Bloquear días", busyLabel: "Bloqueando…", foot, secondary,
+    fields: [who, reason, from, to, note].filter(Boolean), submitLabel: "Bloquear días", busyLabel: "Bloqueando…", foot,
     layout: [who?.el, reason.el, h("div", { class: "field-row" }, from.el, to.el), h("p", { class: "field-hint" }, "Para un solo día, dejá Hasta vacío."), note.el],
     validate(values) {
       const end = values.to || values.from;
@@ -170,86 +166,31 @@ export function absenceForm({ person, people, branchId, from: first = "", reason
       };
     },
     async onSubmit(values) {
-      const end = values.to || values.from;
-      const days = Array.from({ length: diffDays(values.from, end) + 1 }, (_, i) => addDays(values.from, i));
-      await block(who ? people.find((item) => item.id === Number(values.person)) : person, days, { lock_reason: values.lock_reason, note: values.note.trim() || null });
+      const target = who ? people.find((item) => item.id === Number(values.person)) : person;
+      const [start, end] = [values.from, values.to || values.from];
+      const [locks, shifts] = await Promise.all(["locks", "shifts"].map((what) => listAll(`/branch/${branchId}/${what}?from=${start}&to=${end}`)));
+      const picks = Array.from({ length: diffDays(start, end) + 1 }, (_, i) => addDays(start, i)).map((day) => ({
+        person: target, day, lock: locks.find((lock) => lock.employee_id === target.id && lock.locked_date === day), shifts: shifts.filter((shift) => shift.employee_id === target.id && shift.date === day),
+      }));
+      if (!await blockDays({ branchId, picks, reason: values.lock_reason, note: values.note.trim() || null, reload })) return;
+      from.value = to.value = note.value = "";
+      form.markClean();
+      onDone();
     },
   });
-
-  /** One request per day: the report says exactly which days stayed blocked and which did not. */
-  async function block(target, days, details) {
-    const made = [];
-    const already = [];
-    const failed = [];
-    working = true;
-    onBusy(true);
-    try {
-      for (const [i, day] of days.entries()) {
-        if (days.length > 1) replace(report, h("p", { class: "muted" }, `Bloqueando ${i + 1} de ${days.length} días…`));
-        try {
-          await post("/lock/", { ...details, employee_id: target.id, locked_date: day });
-          made.push(day);
-        } catch (error) {
-          if (error.name !== "ApiError" || error.status === 401) throw error;
-          if (error.code === "There is already a block for that employee on that date") already.push(day);
-          else failed.push({ day, message: error.message });
-          if (error.status === 0 || error.status === 404) { failed.push(...days.slice(i + 1).map((rest) => ({ day: rest, message: error.message }))); break; }
-        }
-      }
-    } finally {
-      working = false;
-      onBusy(false);
-    }
-    const busy = await busyDays(target, made);
-    const messages = [...new Set(failed.map((item) => item.message))];
-    replace(report, notice(failed.length > 0 ? "bad" : already.length > 0 || busy.length > 0 ? "warn" : "good", h("div", { class: "stack" },
-      h("p", null, made.length === 0 ? "No se bloqueó ningún día nuevo." : `${made.length === 1 ? "Se bloqueó" : "Se bloquearon"} ${plural(made.length, "día", "días")} de ${target.name}.`),
-      already.length > 0 && h("p", null, `Ya estaba bloqueado: ${list(already.map(shortDate))}. Quedó como estaba.`),
-      failed.length > 0 && h("p", null, `No se pudo con ${list(failed.map((item) => shortDate(item.day)))}. ${messages.join(" ")}`),
-      busy.length > 0 && h("p", null, `Tiene turnos cargados el ${list(busy.map(shortDate))}. El bloqueo no los borra: cambialos en Turnos.`),
-      failed.length > 0 && h("div", null, button("Reintentar esos días", { onClick: () => { if (!working) block(target, failed.map((item) => item.day), details); } })))));
-    if (failed.length === 0) { from.value = to.value = note.value = ""; form.markClean(); }
-    await onDone?.(made.length > 0);
-  }
-
-  async function busyDays(target, days) {
-    if (days.length === 0) return [];
-    try {
-      const shifts = await listAll(`/branch/${branchId}/shifts?from=${days[0]}&to=${days.at(-1)}`);
-      const set = new Set(shifts.filter((shift) => shift.employee_id === target.id).map((shift) => shift.date));
-      return days.filter((day) => set.has(day));
-    } catch (error) {
-      if (error.name !== "ApiError") throw error;
-      return []; // Only a warning: the block itself is already saved.
-    }
-  }
-
-  return { el: form.el, report, isDirty: () => form.isDirty(), isBusy: () => form.busy || working };
+  return { el: form.el, isDirty: form.isDirty, isBusy: () => form.busy };
 }
 
-/** Frees every day of a period, one by one; a day somebody else already freed counts as done. */
-export async function freeRange(person, range, onFreed = () => {}) {
-  const left = [...range.locks];
-  return confirmDialog({
-    title: range.locks.length === 1 ? "¿Liberar este día?" : "¿Liberar estos días?", message: `${person.name} vuelve a estar disponible: ${rangeText(range)}.${range.locks.length > 1 ? " Para liberar uno solo, hacelo desde el calendario de Disponibilidad." : ""}`,
-    confirmLabel: "Liberar", busyLabel: "Liberando…",
-    async action() {
-      while (left.length > 0) {
-        await del(`/lock/${left[0].id}`).catch((error) => { if (error.status !== 404) throw error; });
-        left.shift();
-        onFreed();
-      }
-    },
-  });
-}
+/** Frees every day of a period in one operation. */
+export const freeRange = ({ person, range, branchId, reload }) => freeDays({ branchId, reload, picks: range.locks.map((lock) => ({ person, day: lock.locked_date, lock })) });
 
 /** The absences of one person: what is coming, a form for more, and the past. It lives in the profile and in a dialog. */
 export function locksPanel({ person, branchId, onChange = () => {} }) {
-  let changed = false;
   let working = false;
   const current = h("div", { class: "lock-list" }, skeleton(2));
   const past = h("div");
-  const form = absenceForm({ person, branchId, onDone: (made) => { if (made) { changed = true; onChange(); } return loadLocks(); } });
+  const reload = () => { loadLocks(); onChange(); };
+  const form = absenceForm({ person, branchId, reload });
 
   async function loadLocks() {
     try {
@@ -271,29 +212,24 @@ export function locksPanel({ person, branchId, onChange = () => {} }) {
   async function free(range) {
     if (working || form.isBusy()) return;
     working = true;
-    const before = changed;
-    const done = await freeRange(person, range, () => { changed = true; });
-    working = false;
-    if (done) toast(`Liberado: ${rangeText(range)}.`);
-    if (done || changed !== before) { onChange(); loadLocks(); }
+    try { await freeRange({ person, range, branchId, reload }); } finally { working = false; }
   }
 
   loadLocks();
   return {
-    el: h("div", { class: "stack-l" }, h("p", { class: "muted" }, "En estos días no recibe turnos, ni a mano ni al generar."), current, h("section", { class: "boxed" }, h("h3", null, "Bloquear más días"), form.el, form.report), past),
-    isDirty: form.isDirty, isBusy: () => form.isBusy() || working, wasChanged: () => changed,
+    el: h("div", { class: "stack-l" }, h("p", { class: "muted" }, "En estos días no recibe turnos, ni a mano ni al generar."), current, h("section", { class: "boxed" }, h("h3", null, "Bloquear más días"), form.el), past),
+    isDirty: form.isDirty, isBusy: () => form.isBusy() || working,
   };
 }
 
 export function openLocksDialog({ person, branchId, reload }) {
-  const panel = locksPanel({ person, branchId });
-  openDialog({ title: `Días bloqueados de ${person.name}`, isDirty: panel.isDirty, isBusy: panel.isBusy, onClose: () => { if (panel.wasChanged()) reload(); }, body: panel.el });
+  const panel = locksPanel({ person, branchId, onChange: reload });
+  openDialog({ title: `Días bloqueados de ${person.name}`, isDirty: panel.isDirty, isBusy: panel.isBusy, body: panel.el });
 }
 
 export function openAbsenceDialog({ people, person, branchId, reload, from, reason }) {
-  let changed = false;
-  const form = absenceForm({ people, person, branchId, from, reason, foot: "dialog-foot", onDone: (made) => { changed ||= made; } });
-  openDialog({ title: "Cargar ausencia", isDirty: form.isDirty, isBusy: form.isBusy, onClose: () => { if (changed) reload(); }, body: [h("p", { class: "muted" }, "Los días bloqueados no reciben turnos, ni a mano ni al generar."), form.el, form.report] });
+  const form = absenceForm({ people, person, branchId, from, reason, reload, foot: "dialog-foot", onDone: () => dialog.close({ force: true }) });
+  const dialog = openDialog({ title: "Cargar ausencia", isDirty: form.isDirty, isBusy: form.isBusy, body: [h("p", { class: "muted" }, "Los días bloqueados no reciben turnos, ni a mano ni al generar."), form.el] });
 }
 
 export async function removePerson(person) {
