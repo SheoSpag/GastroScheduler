@@ -85,6 +85,7 @@ REQUESTS = {
     ("PUT", "/branch/{branch_id}/guide"): ({"version": 0, "draft": {}}, 200, 403),
     ("POST", "/branch/{branch_id}/guide/preview"): ({"draft": {}, "complete": True}, 200, 403),
     ("POST", "/branch/{branch_id}/guide/apply"): (SETUP, 200, 403),
+    ("POST", "/branch/{branch_id}/guide/messages"): ({"version": 0, "text": "Hola"}, 503, 403),  # without a key there is no assistant
     ("GET", "/branch/{branch_id}/settings/"): (None, 200, 200),
     ("GET", "/branch/{branch_id}/settings/{week_day}"): (None, 200, 200),
     ("PATCH", "/branch/{branch_id}/settings/{week_day}"): ({"is_closed": True}, 200, 200),

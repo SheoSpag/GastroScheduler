@@ -4,7 +4,10 @@ A restaurant from its sign-up to a change in a week that was already published, 
     python e2e/restaurant.py --url http://localhost:8021 --log server.log [--browser firefox] [--shots folder]
 
 The server must be a throwaway one with MAIL_PROVIDER=log and ALLOW_SIGNUP=true: the links of the emails are read
-from its log. It creates two new companies each time, so it can be repeated on the same database.
+from its log. It creates new companies each time, so it can be repeated on the same database.
+
+With --claude 8099 it also goes through the chat of the guide, with e2e/claude.py in the place of Claude. That server
+needs ANTHROPIC_BASE_URL=http://127.0.0.1:8099 and ANTHROPIC_API_KEY=anything.
 """
 import csv
 import argparse
@@ -14,6 +17,8 @@ import time
 from datetime import date, timedelta
 
 from playwright.sync_api import expect, sync_playwright
+
+from claude import MANAGEMENT, RULES, Claude, on, place
 
 expect.set_options(timeout=15000)
 
@@ -61,6 +66,7 @@ class Restaurant:
         self.stamp = f"{int(time.time()):x}"
         self.monday = date.today() + timedelta(days=7 - date.today().weekday())
         self.faults, self.steps = [], []
+        self.claude = Claude(options.claude) if options.claude else None
 
     def page(self, who, **context):
         page = self.browser.new_context(**{"viewport": {"width": 1440, "height": 900}, "locale": "es-AR", **context}).new_page()
@@ -114,6 +120,12 @@ class Restaurant:
         expect(page.get_by_role("heading", name="Correo verificado")).to_be_visible()
         page.get_by_role("link", name="Entrar").click()
         self.sign_in(page, email)
+
+    def questions(self, page):
+        """The guide starts with the chat only if the server has an assistant."""
+        if self.claude:
+            page.get_by_role("button", name="Prefiero responder preguntas").click()
+        expect(page.get_by_role("heading", name="¿Qué días abrís y a qué hora?", level=2)).to_be_visible()
 
     def emojis(self, page):
         """They come from the name. The one chosen by hand stays when the name changes, and two that are equal get a number."""
@@ -437,7 +449,7 @@ class Restaurant:
 
         owner.get_by_label("¿Dónde queda?").fill("Schwetzinger Str. 10, Mannheim")
         owner.get_by_role("button", name="Empezar").click()
-        expect(owner.get_by_role("heading", name="¿Qué días abrís y a qué hora?")).to_be_visible()
+        self.questions(owner)
         # This one is set up by hand; the guide is walked through with another company
         owner.get_by_role("button", name="Saltear la guía").click()
         expect(owner.get_by_role("heading", name="Antes de generar la semana")).to_be_visible()
@@ -679,6 +691,8 @@ class Restaurant:
 
         self.neighbour(manager, first, branch, people, mine)
         self.guide()
+        if self.claude:
+            self.chat()
 
     def guide(self):
         """An account that has just been created, up to its first week, without looking for anything in the settings."""
@@ -688,7 +702,7 @@ class Restaurant:
         page.get_by_role("button", name="Empezar").click()
         title = lambda name, level=1: page.get_by_role("heading", name=name, level=level, exact=True)
         forward = lambda: page.get_by_role("button", name="Seguir", exact=True).click()
-        expect(title("¿Qué días abrís y a qué hora?", 2)).to_be_visible()
+        self.questions(page)
         for day in ("miércoles", "jueves", "viernes", "sábado", "domingo"):
             page.get_by_label(day, exact=True).check(force=True)
         page.get_by_label("Abre", exact=True).fill("17:00")
@@ -746,40 +760,16 @@ class Restaurant:
         base = self.api(page, "GET", f"/branch/{branch}/base?since={self.monday}")
         assert [area["name"] for area in base["areas"]] == ["Cocina", "Salón", "Terraza", "Management"]
         assert [day["is_closed"] for day in base["settings"]] == [True, True] + [False] * 5 and base["settings"][5]["level"] == 3
-        for _ in range(2):
-            tour.get_by_role("button", name="Siguiente").click()
-        tour.get_by_role("button", name="Abrir el formulario").click()
-        box = page.locator("dialog")
-        box.get_by_label("Nombre y apellido").fill("Persona 1")
-        box.get_by_label("Horas por mes").fill("170")
-        for role in base["roles"]:
-            box.get_by_label(role["name"]).first.check()
-        box.get_by_role("button", name="Agregar al equipo").click()
-        expect(tour.get_by_role("heading", name="Ya tenés 1 persona")).to_be_visible()
-        for number in range(2, 13):
-            person = self.api(page, "POST", "/employee/", {"name": f"Persona {number}", "monthly_hours": 170, "branch_id": branch})
-            for role in base["roles"]:
-                self.api(page, "POST", f"/employee/{person['id']}/role/{role['id']}")
-        page.reload()
-        expect(tour.get_by_role("heading", name="Ya tenés 12 personas")).to_be_visible()
-        tour.get_by_role("button", name="Siguiente").click()
-        expect(title("Planificador")).to_be_visible()
-        page.get_by_role("button", name="Generar y guardar").click()
-        expect(page.get_by_role("heading", name="Mirá cómo quedó")).to_be_visible(timeout=60000)
-        assert self.api(page, "GET", f"/branch/{branch}/schedule/{self.monday if date.today().weekday() else date.today()}")["shifts"]
-        tour.get_by_role("button", name="Terminar").click()
-        expect(tour).to_have_count(0)
-        page.reload()
-        expect(title("Planificador")).to_be_visible()
-        expect(tour).to_have_count(0)
+        self.first_week(page, branch, base["roles"])
         self.done("With what it set up, the tour goes from the first person to the first week", page)
 
         # Another branch opens it again, without asking for what belongs to the company. Skipped, it does not come back by itself
         self.go(page, "/ajustes?seccion=sucursales")
         page.get_by_role("button", name="Agregar sucursal").click()
+        box = page.locator("dialog")
         box.get_by_label("Dirección").fill("Marktplatz 1")
         box.get_by_role("button", name="Agregar sucursal").click()
-        expect(title("¿Qué días abrís y a qué hora?", 2)).to_be_visible()
+        self.questions(page)
         expect(page.get_by_text("Paso 1 de 5")).to_be_visible()
         page.get_by_role("button", name="Saltear la guía").click()
         expect(title("Antes de generar la semana", 2)).to_be_visible()
@@ -795,6 +785,119 @@ class Restaurant:
         after = self.api(page, "GET", f"/branch/{branch}/base?since={self.monday}")
         assert (after["areas"], after["roles"], after["settings"]) == (base["areas"], base["roles"], base["settings"])
         self.done("The guide opens for another branch, can be skipped, and never repeats what is there", page)
+
+    def first_week(self, page, branch, roles):
+        """What comes after confirming: the tour, up to a week with shifts."""
+        tour, box, title = page.locator(".tour"), page.locator("dialog"), page.get_by_role("heading", name="Planificador", level=1, exact=True)
+        for _ in range(2):
+            tour.get_by_role("button", name="Siguiente").click()
+        tour.get_by_role("button", name="Abrir el formulario").click()
+        box.get_by_label("Nombre y apellido").fill("Persona 1")
+        box.get_by_label("Horas por mes").fill("170")
+        for role in roles:
+            box.get_by_label(role["name"]).first.check()
+        box.get_by_role("button", name="Agregar al equipo").click()
+        expect(tour.get_by_role("heading", name="Ya tenés 1 persona")).to_be_visible()
+        for number in range(2, 13):
+            person = self.api(page, "POST", "/employee/", {"name": f"Persona {number}", "monthly_hours": 170, "branch_id": branch})
+            for role in roles:
+                self.api(page, "POST", f"/employee/{person['id']}/role/{role['id']}")
+        page.reload()
+        expect(tour.get_by_role("heading", name="Ya tenés 12 personas")).to_be_visible()
+        tour.get_by_role("button", name="Siguiente").click()
+        expect(title).to_be_visible()
+        page.get_by_role("button", name="Generar y guardar").click()
+        expect(page.get_by_role("heading", name="Mirá cómo quedó")).to_be_visible(timeout=60000)
+        assert self.api(page, "GET", f"/branch/{branch}/schedule/{self.monday if date.today().weekday() else date.today()}")["shifts"]
+        tour.get_by_role("button", name="Terminar").click()
+        expect(tour).to_have_count(0)
+        page.reload()
+        expect(title).to_be_visible()
+        expect(tour).to_have_count(0)
+
+    def chat(self):
+        """The same by talking, with everything that can go wrong on the way."""
+        page = self.page("chat")
+        self.sign_up(page, "El Fogón", f"fogon-{self.stamp}@example.com")
+        page.get_by_label("¿Dónde queda?").fill("Rheinstr. 8")
+        page.get_by_role("button", name="Empezar").click()
+        field, submit, log = page.get_by_label("Tu mensaje"), page.get_by_role("button", name="Enviar"), page.get_by_role("log")
+        side = lambda name: page.locator(".guide-parts li", has_text=name)
+        expect(log.get_by_text("Soy el asistente automático")).to_be_visible()
+        self.claude.asked.clear()
+
+        self.claude.next = [{
+            "wait": 1.5, "days": on("monday", state="closed") + on("tuesday wednesday thursday friday sunday", state="open", opens="17:00", closes="01:00") + on("saturday", state="open", opens="17:00", closes="01:00", level="busy"),
+            "reply": "Los sábados son los fuertes, entonces.\n¿Qué áreas tenés? <img src=x onerror=alert(1)>",
+        }]
+        field.fill("Abrimos de martes a domingo, de 17 a 1.")
+        field.press("Shift+Enter")
+        field.press_sequentially("Los sábados explota")
+        field.press("Enter")
+        expect(log.get_by_text("Pensando…")).to_be_visible()
+        expect(page.get_by_role("button", name="Prefiero responder preguntas")).to_have_attribute("aria-disabled", "true")
+        expect(log.get_by_text("<img src=x onerror=alert(1)>")).to_be_visible()  # it is only text
+        expect(field).to_have_value("")
+        expect(field).to_be_focused()
+        expect(side("Días y horarios")).to_contain_text("Lunes: cerrado")
+        assert self.claude.asked[-1]["messages"][0] == {"role": "user", "content": "Abrimos de martes a domingo, de 17 a 1.\nLos sábados explota"}
+
+        # It fails, twice because it is tried again: what was written is not lost, and it can be sent once more
+        self.claude.next = [500, 500]
+        field.fill("Cocina y salón")
+        submit.click()
+        expect(page.get_by_text("El asistente no está disponible en este momento.")).to_be_visible()
+        expect(field).to_have_value("Cocina y salón")
+        self.claude.next = [{"areas": [place("Cocina", roles=["Cocinero"], minimum=1, maximum=3), place("Salón", roles=["Mozo"], minimum=1, maximum=3, suggested=["staff"])], "reply": "Para el salón te sugiero de 1 a 3 personas."}]
+        submit.click()
+        expect(log.get_by_text("Para el salón te sugiero de 1 a 3 personas.")).to_be_visible()
+        expect(log.get_by_text("Cocina y salón", exact=True)).to_have_count(1)
+        expect(side("Áreas y puestos").get_by_text("Sugerido")).to_be_visible()
+
+        # Left halfway, it goes on where it was. The questions and the chat write the same answers
+        page.reload()
+        expect(log.get_by_text("Para el salón te sugiero de 1 a 3 personas.")).to_be_visible()
+        side("Áreas y puestos").get_by_role("button").click()
+        page.get_by_label("Máximo de personas a la vez en Salón").fill("4")
+        page.get_by_role("button", name="Volver a la charla").click()
+        self.claude.next = [{"days": on("tuesday wednesday thursday friday sunday", level="normal"), "management": {**MANAGEMENT, "needed": "yes", "roles": ["Encargado"], "minimum": 1, "maximum": 1}, "unclear": ["Si el domingo cierran antes"], "reply": "¿El domingo cierran antes?"}]
+        field.fill("Los demás normales. Siempre hay un encargado")
+        submit.click()
+        expect(log.get_by_text("¿El domingo cierran antes?")).to_be_visible()
+        assert '"maximum": 4' in self.claude.asked[-1]["messages"][-1]["content"]
+        self.claude.next = [{"rules": {**RULES, "change": "set", "agreed": True}, "ready": True, "reply": "Ya está todo. Mirá el resumen."}]
+        field.fill("No, igual. Las reglas de siempre")
+        submit.click()
+        expect(log.get_by_text("Ya está todo. Mirá el resumen.")).to_be_visible()
+        branch = self.api(page, "GET", "/branch/")[0]["id"]
+        assert not self.api(page, "GET", f"/branch/{branch}/areas")  # talking sets up nothing
+        self.done("The same guide by chatting: it fills in the same summary, and a failure loses nothing", page)
+
+        page.locator(".chat").get_by_role("button", name="Ver el resumen").click()
+        expect(page.get_by_role("heading", name="Resumen", level=1)).to_be_visible()
+        page.get_by_role("button", name="Confirmar y configurar").click()
+        expect(page.locator(".tour").get_by_role("heading", name="Listo: así quedó tu sucursal")).to_be_visible()
+        base = self.api(page, "GET", f"/branch/{branch}/base?since={self.monday}")
+        assert [(area["name"], area["minimum_staff"], area["maximum_staff"]) for area in base["areas"]] == [("Cocina", 1, 3), ("Salón", 1, 4), ("Management", 1, 1)]
+        assert [day["is_closed"] for day in base["settings"]] == [True] + [False] * 6 and base["settings"][5]["level"] == 3
+        self.first_week(page, branch, base["roles"])
+        self.done("What was said in the chat is enough to generate the first week", page)
+
+        # In another branch it knows nothing of the team. When the company has spent its share, it goes on with the questions
+        other = self.api(page, "POST", "/branch/", {"address": "Seestr. 4", "company_id": self.api(page, "GET", "/auth/me")["company"]["id"]})["id"]
+        self.go(page, f"/guia?sucursal={other}")
+        page.reload()
+        expect(log.get_by_text("Soy el asistente automático")).to_be_visible()
+        self.claude.next = [{"days": on("monday", state="closed"), "tokens": 1_200_000, "reply": "Los lunes no, entonces."}]
+        field.fill("Los lunes cerramos")
+        submit.click()
+        expect(page.get_by_text("Por ahora no se puede seguir charlando.")).to_be_visible()
+        assert "Persona" not in str(self.claude.asked[-1])
+        expect(field).to_be_hidden()
+        page.get_by_role("button", name="Seguir con las preguntas").click()
+        expect(page.get_by_role("heading", name="¿Qué días abrís y a qué hora?", level=2)).to_be_visible()
+        expect(side("Días y horarios")).to_contain_text("Lunes: cerrado")
+        self.done("At its limit, the chat hands over to the questions with what it already knows", page)
 
     def neighbour(self, manager, employee, branch, people, shift):
         """Another company at the same time: nothing of the first one can be reached from it."""
@@ -839,6 +942,7 @@ def main():
     parser.add_argument("--log", required=True, help="the output of the server, in UTF-8")
     parser.add_argument("--browser", choices=("chromium", "firefox", "webkit"), default="chromium")
     parser.add_argument("--channel", help="for example chrome, to use the one that is installed")
+    parser.add_argument("--claude", type=int, metavar="PORT", help="where the server looks for the API of Anthropic, to go through the chat too")
     parser.add_argument("--shots", help="a folder for one screenshot of each step")
     options = parser.parse_args()
     with sync_playwright() as play:

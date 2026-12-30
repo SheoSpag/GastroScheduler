@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 from app.exceptions.customError import CustomError
 
 MAX_BRANCHES, MAX_AREAS, MAX_ROLES, MAX_EMPLOYEES, MAX_MANAGERS = 100, 30, 30, 200, 200
+MAX_MESSAGES, MESSAGE_LENGTH = 40, 1000  # to the assistant, in the guide of a branch
 
 
 def check_room(db: Session, model, condition, limit: int):

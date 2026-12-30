@@ -13,6 +13,7 @@ Two independent audits: one of the code as it was, and one of the new version, w
 | A manager | another branch, or to become owner | the branch comes from the account and not from the request |
 | Somebody from outside | to guess passwords, take somebody's account | limits, same answer for everything, links that work once |
 | Another web page | to act in the name of somebody with an open session | header, origin and `SameSite` |
+| Whoever writes to the assistant of the guide | other instructions, data of others, or to spend your money | it has no tools and is sent nothing but that guide; its answer is checked like a form; limits of messages, length and dollars |
 | Whoever steals a backup | everybody's data | encrypted with a key that is not on the server |
 | Whoever enters the server | everything | **they can read it.** It only limits the damage: it cannot read the old copies, nor delete the off-site ones. **Nor overwrite them, only if the bucket keeps versions** |
 
@@ -46,7 +47,7 @@ Two independent audits: one of the code as it was, and one of the new version, w
 | A07 Authentication | 12 characters at least, common ones refused, limits. **No second factor** |
 | A08 Integrity | images by digest and actions by commit. Versions of the application are not signed |
 | A09 Logging | record of activity, JSON log without personal data, alerts |
-| A10 Requests from the server | it only calls the mail provider, whose address is in the settings |
+| A10 Requests from the server | it only calls the mail provider and Anthropic, whose addresses do not come from the user |
 
 Sessions: `HttpOnly`, `Secure`, `SameSite=Lax`, `__Host-`; 12 hours for whoever plans and 30 days for employees. There is no CORS: only its own page can use the API from a browser. No files are uploaded.
 
@@ -74,6 +75,6 @@ Caddy, Docker and the firewall running; the production mode behind HTTPS; a real
 
 1. A new route goes in the private router, and in the list of `tests/test_permissions.py` (it fails without it).
 2. Never read data of customers without starting in `visible()`.
-3. Never write emails, names, links or passwords in the log or in the record of activity.
+3. Never write emails, names, links, passwords or messages of the assistant in the log or in the record of activity.
 4. Every change calls `record()`.
 5. Never put a value of `.env.production` in the repository, an issue or a message.

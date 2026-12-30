@@ -6,7 +6,7 @@ Administration from the server's console, for whoever has access to it:
     python -m app.cli reset-password                  a new password for an owner who forgot it
 
     python -m app.cli companies                       every company, its size and its subscription
-    python -m app.cli diagnostics                     emails that wait or failed, and the version of the database
+    python -m app.cli diagnostics                     emails that wait or failed, what the assistant spent, and the version of the database
     python -m app.cli activity --company-id 1         the last things that were done in a company
     python -m app.cli subscription --company-id 1 --status active --paid-until 2027-01-31
     python -m app.cli suspend --company-id 1          nobody of the company can log in (reactivate undoes it)
@@ -19,7 +19,7 @@ With --password-stdin they are read from the standard input, one on each line.
 import argparse
 import json
 import sys
-from datetime import date
+from datetime import date, timedelta
 from getpass import getpass
 
 from fastapi.encoders import jsonable_encoder
@@ -27,16 +27,18 @@ from pydantic import TypeAdapter, ValidationError
 from sqlalchemy import func, text
 
 from app.auth.security import hash_password
+from app.config import settings
 from app.crud.account import EMAIL_IN_USE, get_account_by_email, set_password
 from app.crud.audit import record_as_support
 from app.crud.export import export_company
 from app.db.db import SessionLocal
 from app.db.errors import commit_unique
 from app.exceptions.customError import CustomError
-from app.models import Account, AuditEntry, Branch, Company, Employee, Mail
+from app.models import Account, AssistantUsage, AuditEntry, Branch, Company, Employee, Mail
 from app.models.account import OWNER
 from app.models.company import SUBSCRIPTIONS
 from app.schemas.common import Email, Name, NewPassword
+from app.utils.clock import utcnow
 
 
 def _ask(from_stdin: bool):
@@ -111,6 +113,9 @@ def diagnostics(db, options):
     lines = [f"emails {status}: {count}" for status, count in db.query(Mail.status, func.count(Mail.id)).group_by(Mail.status).order_by(Mail.status)]
     for kind, count in db.query(Mail.kind, func.count(Mail.id)).filter(Mail.status == "failed").group_by(Mail.kind):
         lines.append(f"  failed {kind}: {count}")
+    if settings.anthropic_api_key:
+        answers, cost = db.query(func.count(AssistantUsage.id), func.coalesce(func.sum(AssistantUsage.cost), 0)).filter(AssistantUsage.created_at > utcnow() - timedelta(days=30)).one()
+        lines.append(f"assistant, last 30 days: {answers} answers, US$ {cost / 1_000_000:.2f} of {settings.assistant_total_limit / 1_000_000:.2f}")
     if db.get_bind().dialect.name == "postgresql":
         lines.append(f"database version: {db.execute(text('SELECT version_num FROM alembic_version')).scalar()}")  # noqa: S608
         lines.append(f"database size: {db.execute(text('SELECT pg_size_pretty(pg_database_size(current_database()))')).scalar()}")

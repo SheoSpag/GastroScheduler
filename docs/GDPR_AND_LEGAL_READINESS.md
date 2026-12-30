@@ -10,6 +10,7 @@
 - **You are the processor**: you keep and process that data by its order. That needs a **written contract (article 28)** with each restaurant, before they load the first real name.
 - For the accounts of the owners (their email, invoices) you are the controller.
 - The hosting, email and backup providers are your **subprocessors**: a contract with each one, and the restaurants have to know the list.
+- **Anthropic is one more, only if you set `ANTHROPIC_API_KEY`.** See [The assistant of the guide](#the-assistant-of-the-guide).
 
 ## Which data there is
 
@@ -22,6 +23,8 @@
 | Absences: wish, holiday, **sick** | not to plan them | the same, and each person theirs | the same |
 | "16 or 17 years old" | rules for minors | owner, manager | until they are erased |
 | Email, language | access and notices | owner, manager, themselves | until access is removed |
+| Chat with the assistant of the guide (optional) | to set up a branch | owner | until the guide is confirmed or skipped, or 7 days after the last answer |
+| What the assistant cost: company, model, tokens, amount | its limits | you | 90 days |
 | Record of activity | who did what | owner | 2 years |
 | Emails sent | delivery | nobody: kind and account, and the content is deleted once sent | 30 days |
 | Log of the server | faults | you. Without names, emails nor addresses | 50 MB |
@@ -46,6 +49,18 @@ Not collected: date of birth, address, telephone, identity number, bank account,
 | Links to privacy, imprint and terms | `PRIVACY_URL`, `IMPRINT_URL`, `TERMS_URL`, on the login page |
 
 **Erasing and backups.** What is erased stays in the encrypted backups until they expire (30 days by default). After a restore, the erasures have to be [repeated](DISASTER_RECOVERY.md#restore-on-the-same-server). Keep a list with date and number, without names, of the companies that were deleted.
+
+## The assistant of the guide
+
+It is switched off without a key, and then nothing goes out of the server. With one, whoever sets up a branch can do it by chatting with Claude, of Anthropic (United States), and next to the field it says that an artificial intelligence answers.
+
+- **What is sent**: what the owner writes in that chat, and the draft of the branch: hours, names of areas and jobs, how many people, rules. The application never adds people, wages, absences, emails, nor the name of the company or its address.
+- **It is a free text**, so the owner could write a name anyway. The screen asks not to, and the assistant says that it is not needed and is told not to repeat it. That does not prevent it from having been sent.
+- **How long**: here, what the table says; it can also stay in the backups until they expire. According to the commercial documentation of Anthropic (read on 30 December 2026), it deletes what is sent and answered within 30 days, keeps up to 2 years what its systems mark as a violation of its rules, and up to 7 the marks themselves, and does not train models with it without an express permission. **Check it again in the contract that you sign.**
+- **Where**: its API cannot be limited to the European Union, only to the United States or without a limit. So it is a transfer outside the EU (articles 44 to 49).
+- It decides nothing about people: it proposes hours, areas and numbers, which the owner reviews and confirms.
+
+**Before setting the key in production**: accept the processing contract of Anthropic, add it to the list of subprocessors and to the privacy notice, and have the lawyer look at the transfer and at whether the notice on the screen is enough (AI Act, article 50). Until then leave the key empty: the guide does the same with its questions.
 
 ## A breach
 
@@ -83,6 +98,8 @@ The application **checks some rules and does not guarantee that a plan is legal*
 7. Whether the copy that an employee downloads may leave out their pay and their preferences and say where to ask for it (article 15), as it does now.
 8. What a restaurant has to know when it plans fewer hours than a contract says: they may have to be paid all the same (BGB §615, and TzBfG §12 for work on call). The planner looks for the fewest hours, and the review before publishing only says "Según el contrato, estas horas pueden tener que pagarse igual". Check that text, and whether the terms have to mention it.
 
-**You decide:** the legal form of the business; the providers, all of them in the EU with a signed contract; how long the backups are kept; which `retention_months` is recommended.
+9. Whether the assistant of the guide can be used with customers, with a provider in the United States ([above](#the-assistant-of-the-guide)).
+
+**You decide:** the legal form of the business; the providers, all of them in the EU with a signed contract, except Anthropic if you use the assistant; how long the backups are kept; which `retention_months` is recommended.
 
 **Licence.** The repository is public with the MIT licence: anybody may copy, host and sell it, this work included. See [SAAS_READINESS.md](SAAS_READINESS.md#decisions-that-only-you-can-take).

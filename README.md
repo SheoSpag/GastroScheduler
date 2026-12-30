@@ -27,7 +27,11 @@ On other systems: `python -m app.db.migrate`, then `python -m uvicorn main:app -
 
 ## Accounts
 
-In development anyone can create a company from the login page. A new owner starts with a guide: it asks how the restaurant works, proposes what they do not know, and saves everything at the end, once they confirm it. From the console:
+In development anyone can create a company from the login page. A new owner starts with a guide: it asks how the restaurant works, proposes what they do not know, and saves everything at the end, once they confirm it.
+
+With an `ANTHROPIC_API_KEY` (of [Claude Console](https://platform.claude.com), never of a subscription) the guide can also be a chat with an assistant that fills in the same draft. Without it, or if it fails or reaches its limits, there are the questions. `.env.example` has its settings: the model, and the most that it can cost in 30 days.
+
+From the console:
 
 ```
 python -m app.cli create-owner --company-name "La Esquina"    a new company and its owner
@@ -108,13 +112,14 @@ Manual shifts follow the same rules, except the staffing, minimum length, weekly
 | | |
 |---|---|
 | `services/scheduler.py` | the planner: it knows nothing about the database or the web |
+| `services/assistant.py` | the assistant of the guide: its instructions and the call to Claude. It only proposes; `app/crud/assistant.py` checks and limits it |
 | `app/auth/` | sessions, limits of attempts, and `scope.py`, what each account can see |
 | `app/crud/`, `app/routes/`, `app/schemas/` | rules, endpoints and validation of each resource |
 | `migrations/` | versions of the database |
 | `web/` | the interface; its [README](web/README.md) lists screens, modules and what is missing |
 | `app/worker.py`, `app/mail/` | emails, retries and cleaning |
 | `deploy/` | update, restore and backups of the server |
-| `e2e/restaurant.py` | a restaurant from its sign-up to a change in a published week, in a real browser |
+| `e2e/restaurant.py` | a restaurant from its sign-up to a change in a published week, in a real browser. `e2e/claude.py` takes the place of Claude |
 | `scripts/smoke.py`, `.github/workflows/ci.yml` | checks of a complete deployment |
 | `docs/` | [architecture](docs/ARCHITECTURE.md), [decisions](docs/ARCHITECTURAL_DECISIONS.md), [operation](docs/OPERATIONS.md), [recovery](docs/DISASTER_RECOVERY.md), [tests](docs/TESTING_REPORT.md), [legal](docs/GDPR_AND_LEGAL_READINESS.md), [business](docs/SAAS_READINESS.md), [audit](docs/PRODUCTION_AUDIT.md) |
 

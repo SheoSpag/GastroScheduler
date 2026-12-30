@@ -58,6 +58,7 @@ The page is the only thing that the browser asks for again each time. The server
 - `preferredRole(person, roles)` says which role somebody would rather have: management first unless they are *Sin preferencia*, then the one written in their preferences.
 - The level of a day (*tranquilo, normal, intenso*) only proposes numbers. What counts is what is written in the table, which the server keeps as the minimum of the area and its peaks.
 - The guide writes a draft on the server after each answer and nothing else. What it proposed without anybody saying it is in `draft.suggested`, and is shown as *Sugerido* until somebody looks at it. It has no fields of its own where another screen already has an editor.
+- The chat of the guide only sends text and draws what the server answers: the draft, what is missing, and whether it can go on. While it waits nothing else may change the draft. If it fails, the message goes back to its field, and the questions are always one button away.
 - A number that cannot be calculated says so; it is never shown as zero.
 - Preferences of one device (theme, sidebar, which alerts to show) live in `localStorage`. Everything else is in the API.
 

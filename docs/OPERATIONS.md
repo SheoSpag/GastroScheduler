@@ -69,6 +69,14 @@ It also deletes the image of the previous version if it is older than 30 days, s
 4. They leave but do not arrive: SPF, DKIM and DMARC of the domain, and the list of blocked addresses at the provider.
 5. **Nobody is stuck meanwhile.** Managers see "No le llega el correo" next to the person and can hand over a link themselves. Published shifts are in the portal without any email. For an owner: `app.cli reset-password`.
 
+## The assistant of the guide does not answer
+
+Nobody is stuck: the screen offers the questions, which end in the same summary.
+
+1. `logs app | grep "The assistant"`. 401: the key is wrong or was revoked. 429: the limit of the account at Claude Console, or no credit left. 5xx or "did not answer": Anthropic, look at its status page.
+2. "Por ahora no se puede seguir charlando": that company, or all of them, reached `ASSISTANT_*_LIMIT_USD` in the last 30 days. `diagnostics` shows how much was spent.
+3. To switch it off, leave `ANTHROPIC_API_KEY` empty and `sh deploy/compose.sh up -d --no-build --wait`.
+
 ## Security incident
 
 Somebody has seen or changed what they should not, or it seems so.
@@ -79,7 +87,7 @@ Somebody has seen or changed what they should not, or it seems so.
    - one company: `app.cli suspend --company-id N`;
    - everything: `sh deploy/compose.sh stop caddy`.
 3. **Keep the evidence:** a snapshot at the provider, `logs --no-color > incident.log` for every container, and `app.cli activity --company-id N --limit 1000`.
-4. **Change what could be known.** `SECRET_KEY` closes every session. If somebody entered the server: also `DB_PASSWORD`, `DB_ADMIN_PASSWORD`, SMTP and bucket keys, and a **new server**, because the old one cannot be trusted.
+4. **Change what could be known.** `SECRET_KEY` closes every session. If somebody entered the server: also `DB_PASSWORD`, `DB_ADMIN_PASSWORD`, SMTP, bucket and Anthropic keys, and a **new server**, because the old one cannot be trusted.
 5. Correct the cause, with a test that fails without the correction.
 6. Tell the customers what happened, which data, what you did and what they have to do. Write everything down, even if nobody had to be notified.
 

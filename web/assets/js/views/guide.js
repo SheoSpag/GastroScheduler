@@ -1,6 +1,6 @@
 // The guide that sets up a branch: a few questions, or a chat, that fill in a draft; its summary, always in sight; and
 // one button that saves all of it. The draft is kept on the server after each answer, so it can be left and resumed.
-import { get, isStale, post, put } from "../api.js";
+import { ApiError, get, isStale, post, put } from "../api.js";
 import { fetchBranch } from "../data.js";
 import { h, replace } from "../dom.js";
 import { createForm, required, textField } from "../forms.js";
@@ -39,6 +39,7 @@ export function mount(main, { params, signal }) {
   let view = null; // what the step on screen offers: {el, check()}
   let chat = null;
   let talking = false;
+  let waiting = false; // for the assistant: nobody else writes the draft meanwhile
   let base = null; // what the branch already has
   let wanted = params.paso ?? null;
 
@@ -64,7 +65,7 @@ export function mount(main, { params, signal }) {
     while (saving) await saving;
     if (!dirty || stopped) return !stopped;
     dirty = false;
-    saving = put(path, { version: guide.version, step, status: "open", draft }, { silent: true }).then((answer) => {
+    saving = put(path, { version: guide.version, step: talking ? null : step, status: "open", draft }, { silent: true }).then((answer) => {
       guide = { ...guide, version: answer.version, status: answer.status, problems: answer.problems, assistant: answer.assistant };
       state.textContent = "Tus respuestas quedan guardadas.";
       if (!dirty) setLeaveGuard(null);
@@ -86,6 +87,26 @@ export function mount(main, { params, signal }) {
     setLeaveGuard(null);
     if (!signal.aborted) replace(body, emptyState({ level: "h1", title: "La guía cambió en otro lado", text: "Alguien siguió con ella en otra pestaña u otro dispositivo. Abrila de nuevo para ver las últimas respuestas.", actions: [button("Abrir de nuevo", { kind: "primary", onClick: refreshScreen })] }));
     return false;
+  }
+
+  /** What the owner says to the assistant. The answer brings the draft with what it understood. */
+  async function send(text) {
+    if (!(await flush())) throw new ApiError(0, null);
+    waiting = true;
+    drawFrame();
+    drawSide();
+    try {
+      guide = await post(`${path}/messages`, { version: guide.version, text }, { silent: true, signal });
+      draft = guide.draft;
+    } catch (error) {
+      if (error.name === "ApiError" && isStale(error)) conflict();
+      // It may have reached a limit
+      else if (error.name === "ApiError" && error.status) guide = { ...guide, assistant: (await get(path, { signal }).catch(() => guide)).assistant };
+      throw error;
+    } finally {
+      waiting = false;
+      if (!signal.aborted && !stopped) { drawFrame(); drawSide(); }
+    }
   }
 
   // --- What the steps use ---
@@ -151,12 +172,13 @@ export function mount(main, { params, signal }) {
     store.drafts.delete(draftKey);
     // Written just before the session ended, if nobody went on with it meanwhile
     if (kept && kept.version === guide.version) { draft = kept.draft; dirty = true; }
-    rescueWith(body, () => { if (dirty) store.drafts.set(draftKey, { version: guide.version, draft }); });
+    rescueWith(body, () => { const text = chat?.unsent(); if (dirty || text) store.drafts.set(draftKey, { version: guide.version, draft, text }); });
     steps = STEPS.filter((item) => item.id === "review" || item.applies(guide.existing));
-    chat = guide.assistant.available || guide.messages.length > 0 ? createChat({ context, guide: () => guide, flush, onAnswer, onSteps: () => talk(false) }) : null;
+    chat = guide.assistant.available || guide.messages.length > 0 ? createChat({ guide: () => guide, text: kept?.text, send, onSteps: () => go(guide.problems[0]?.section ?? "review"), onReview: () => go("review") }) : null;
     replace(body, h("header", { class: "guide-head" }, h("div", null, heading, lead), switcher), h("div", { class: "guide-columns" }, pane, side));
     const first = steps.some((item) => item.id === wanted) ? wanted : steps.some((item) => item.id === guide.step) ? guide.step : steps[0].id;
-    talking = Boolean(chat) && guide.assistant.available && !steps.some((item) => item.id === wanted);
+    // Whoever was answering the questions goes on with them
+    talking = Boolean(chat) && guide.assistant.available && !steps.some((item) => item.id === wanted) && guide.step === null;
     show(first, { push: false });
     if (guide.status === "new") dirty = true; // from now on it has been seen
     if (dirty) flush();
@@ -180,6 +202,7 @@ export function mount(main, { params, signal }) {
   }
 
   async function go(id) {
+    if (waiting) return;
     talking = false;
     show(id);
     keepPlace();
@@ -187,22 +210,28 @@ export function mount(main, { params, signal }) {
     heading.focus({ preventScroll: true });
   }
 
-  function talk(on) {
-    talking = on;
+  function talk() {
+    talking = true;
+    chat.draw();
     show(step);
-    if (on) chat.focus(); else heading.focus({ preventScroll: true });
+    keepPlace();
+    window.scrollTo(0, 0);
+    chat.focus();
+    chat.toEnd();
   }
 
   function drawFrame() {
     const named = `Preparemos ${store.me.company.name}`;
     const position = steps.findIndex((item) => item.id === step);
     replace(heading, talking || position === 0 ? named : steps[position].title);
-    replace(lead, talking ? "Contale al asistente cómo funciona y va armando la configuración. No se guarda nada hasta que lo confirmes."
+    replace(lead, talking ? "Contalo con tus palabras. No se guarda nada en la app hasta que confirmes el resumen."
       : position === 0 ? `Son ${steps.length} pasos cortos. No se guarda nada en la app hasta que confirmes el resumen, y si algo no lo sabés te proponemos un valor.` : `Paso ${position + 1} de ${steps.length}. ${currentBranch().address}.`);
+    const key = switcher.contains(document.activeElement) ? document.activeElement.dataset.focusKey : null;
     replace(switcher,
-      chat && !talking && guide.assistant.available && button("Volver a la charla", { iconName: "team", "data-focus-key": "talk", onClick: () => talk(true) }),
-      talking && button("Prefiero responder preguntas", { "data-focus-key": "steps", onClick: () => talk(false) }),
-      guide.status !== "done" && button("Saltear la guía", { kind: "quiet", "data-focus-key": "skip", onClick: skip }));
+      chat && !talking && guide.assistant.available && button("Volver a la charla", { "data-focus-key": "talk", onClick: talk }),
+      talking && button("Prefiero responder preguntas", { "data-focus-key": "steps", "aria-disabled": waiting, onClick: () => go(step) }),
+      guide.status !== "done" && button("Saltear la guía", { kind: "quiet", "data-focus-key": "skip", "aria-disabled": waiting, onClick: skip }));
+    if (key) switcher.querySelector(`[data-focus-key="${CSS.escape(key)}"]`)?.focus({ preventScroll: true });
   }
 
   function drawStep() {
@@ -258,30 +287,27 @@ export function mount(main, { params, signal }) {
     side.hidden = !talking && step === "review";
     const position = steps.findIndex((item) => item.id === step);
     const parts = STEPS.filter((item) => item.id !== "review").map((item) => ({ item, ...summaryOf(item.id, context) }));
-    const ready = parts.every((part) => part.state !== "missing");
-    replace(side, h("summary", null, h("strong", null, "Así va quedando"), !talking && h("span", { class: "muted" }, `Paso ${position + 1} de ${steps.length}`), icon("down", 16)),
+    const known = parts.filter((part) => part.state !== "missing").length;
+    const ready = known === parts.length;
+    const key = side.contains(document.activeElement) ? document.activeElement.dataset.focusKey : null;
+    replace(side, h("summary", null, h("strong", null, "Así va quedando"), h("span", { class: "muted" }, talking ? `${known} de ${parts.length}` : `Paso ${position + 1} de ${steps.length}`), icon("down", 16)),
       h("ol", { class: "guide-parts" }, parts.map(({ item, text, state: how }) => {
         const own = steps.includes(item);
         const inside = [h("span", { class: ["guide-dot", `is-${how}`], "aria-hidden": "true" }, how === "ready" && icon("check", 14)), h("span", { class: "guide-part" }, h("strong", null, item.title, how === "suggested" && status("info", "Sugerido")), h("span", null, text))];
-        return h("li", null, own ? h("button", { type: "button", "aria-current": !talking && item.id === step ? "step" : undefined, data: { focusKey: `part-${item.id}` }, on: { click: () => go(item.id) } }, inside) : h("div", null, inside));
+        return h("li", null, own ? h("button", { type: "button", "aria-disabled": waiting ? "true" : undefined, "aria-current": !talking && item.id === step ? "step" : undefined, data: { focusKey: `part-${item.id}` }, on: { click: () => go(item.id) } }, inside) : h("div", null, inside));
       })),
-      (talking || ready) && h("div", { class: "guide-end" }, button("Ver el resumen", { kind: ready ? "primary" : "plain", "data-focus-key": "review", onClick: () => go("review") })));
-  }
-
-  /** The assistant has changed the draft. */
-  function onAnswer(answer) {
-    guide = { ...guide, ...answer };
-    draft = guide.draft;
-    drawSide();
+      (talking || ready) && h("div", { class: "guide-end" }, button("Ver el resumen", { kind: ready ? "primary" : "plain", "data-focus-key": "review", "aria-disabled": waiting, onClick: () => go("review") })));
+    if (key) side.querySelector(`[data-focus-key="${CSS.escape(key)}"]`)?.focus({ preventScroll: true });
   }
 
   // --- The end ---
   async function skip() {
+    if (waiting) return;
     clearTimeout(timer);
     while (saving) await saving;
     if (stopped) return;
     try {
-      await put(path, { version: guide.version, step, status: "skipped", draft }, { silent: true });
+      await put(path, { version: guide.version, step: talking ? null : step, status: "skipped", draft }, { silent: true });
     } catch (error) {
       if (error.name !== "ApiError") throw error;
       if (isStale(error)) return void conflict();
@@ -311,7 +337,7 @@ export function mount(main, { params, signal }) {
   return {
     onParams(next) {
       wanted = next.paso ?? null;
-      if (!guide || stopped) return;
+      if (!guide || stopped || waiting) return;
       talking = Boolean(chat) && !wanted && guide.assistant.available;
       show(steps.some((item) => item.id === wanted) ? wanted : talking ? step : steps[0].id, { push: false });
       keepPlace();

@@ -37,7 +37,7 @@ def test_signup_creates_the_company_and_logs_in(browser, db):
     me = {
         "id": 1, "email": "ana@example.com", "role": "owner", "company": {"id": 1, "name": "La Esquina"},
         "branch_id": None, "must_change_password": False, "is_verified": False,
-        "employee_id": None, "employee_name": None, "language": "es", "email_notifications": True,
+        "employee_id": None, "employee_name": None, "language": "es", "email_notifications": True, "tour_pending": False,
         "settings": {
             "time_zone": "Europe/Berlin", "currency": "EUR", "min_shift_minutes": 240, "max_shift_minutes": 480, "min_rest_minutes": 660,
             "max_days_per_week": 6, "max_week_minutes": 2880, "notice_days": 4, "breaks_paid": True, "retention_months": None,

@@ -1,6 +1,7 @@
 import pytest
 
-from app.config import ConfigError, load_settings
+from app.config import ASSISTANT_MODELS, ConfigError, load_settings
+from services.assistant import PRICES
 
 KEY = "9f2c4b7e1a6d8053c4e7f1b2a9d60357"
 DB = {"DB_USER": "u", "DB_PASSWORD": "p", "DB_NAME": "n"}
@@ -57,6 +58,9 @@ def test_production_defaults():
     ({"DATABASE_URL": "nonsense"}, "DATABASE_URL"),
     ({"SESSION_MINUTES": "0"}, "SESSION_MINUTES"),
     ({"TRUSTED_PROXIES": "proxy"}, "TRUSTED_PROXIES"),
+    ({"ASSISTANT_MODEL": "another-one"}, "ASSISTANT_MODEL"),
+    ({"ASSISTANT_COMPANY_LIMIT_USD": "nan"}, "ASSISTANT_COMPANY_LIMIT_USD"),
+    ({"ASSISTANT_TOTAL_LIMIT_USD": "-1"}, "ASSISTANT_TOTAL_LIMIT_USD"),
 ])
 def test_production_does_not_start(env, name):
     assert name in problem(**{**PRODUCTION, **env})
@@ -85,7 +89,16 @@ def test_support_and_legal_links():
     assert "SUPPORT_EMAIL" in problem(**{**PRODUCTION, "SUPPORT_EMAIL": "ayuda"})
 
 
+def test_the_assistant():
+    settings = load_settings(PRODUCTION)
+    assert (settings.anthropic_api_key, settings.assistant_model) == ("", "claude-haiku-5-5")
+    assert (settings.assistant_company_limit, settings.assistant_total_limit) == (500_000, 20_000_000)
+    assert load_settings({**PRODUCTION, "ASSISTANT_COMPANY_LIMIT_USD": "0"}).assistant_company_limit == 0
+    # What each answer costs has to be known, or the limits would be worth nothing
+    assert set(ASSISTANT_MODELS) == set(PRICES)
+
+
 def test_empty_values_are_the_defaults():
     """This is how docker compose passes what is not set."""
-    names = ("MAIL_PROVIDER", "SMTP_HOST", "SMTP_PORT", "SMTP_SECURITY", "OPS_EMAIL", "SUPPORT_EMAIL", "PRIVACY_URL", "TERMS_URL")
+    names = ("MAIL_PROVIDER", "SMTP_HOST", "SMTP_PORT", "SMTP_SECURITY", "OPS_EMAIL", "SUPPORT_EMAIL", "PRIVACY_URL", "TERMS_URL", "ANTHROPIC_API_KEY", "ASSISTANT_MODEL", "ASSISTANT_COMPANY_LIMIT_USD")
     assert load_settings({**PRODUCTION, **dict.fromkeys(names, "")}) == load_settings(PRODUCTION)

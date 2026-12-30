@@ -103,6 +103,8 @@ Before writing one: make the model and the migration together (a test compares t
 | `TRIAL_DAYS` | only for whoever signs up alone; 0 is without a limit |
 | `BACKUP_REMOTE`, `BACKUP_PING_URL` | mandatory. `none` is accepted, and means backups that are lost with the server and failures that nobody sees |
 | `OPS_EMAIL` | who gets the alerts |
+| `ANTHROPIC_API_KEY` | the chat of the guide. Leave it empty until you have read [what it means](GDPR_AND_LEGAL_READINESS.md#the-assistant-of-the-guide). The server needs to reach `api.anthropic.com` |
+| `ASSISTANT_COMPANY_LIMIT_USD`, `ASSISTANT_TOTAL_LIMIT_USD` | the most that the chat can cost in 30 days. Put a limit of spending in Claude Console too |
 | `PRIVACY_URL`, `IMPRINT_URL` | the application starts without them, but they are needed before a customer in Germany |
 
 After changing `.env.production`: `sh deploy/compose.sh up -d --no-build --wait`. Changing `SECRET_KEY` closes every session and cancels every link that was sent.

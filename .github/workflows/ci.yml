@@ -83,6 +83,9 @@ jobs:
       MAIL_PROVIDER: log
       SENDER_EMAIL: nobody@example.com
       ALLOW_SIGNUP: "true"
+      # e2e/claude.py, in the place of the real one
+      ANTHROPIC_BASE_URL: http://127.0.0.1:8099
+      ANTHROPIC_API_KEY: only-for-this-run
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09  # v5
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1  # v6.3.0
@@ -99,7 +102,7 @@ jobs:
           python -m uvicorn main:app --port 8000 --no-proxy-headers > server.log 2>&1 &
           curl -sS --retry 20 --retry-all-errors --retry-delay 1 http://localhost:8000/health
           mkdir shots
-          python e2e/restaurant.py --url http://localhost:8000 --log server.log --browser ${{ matrix.browser }} --shots shots
+          python e2e/restaurant.py --url http://localhost:8000 --log server.log --browser ${{ matrix.browser }} --claude 8099 --shots shots
       - if: failure()
         uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4  # v5
         with: {name: "${{ matrix.browser }}", path: shots}

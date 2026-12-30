@@ -171,6 +171,11 @@ def limit_generation(company_id: int):
     limiter.hit((("generate", company_id), 40, HOUR))
 
 
+def limit_assistant(company_id: int):
+    """Somebody who talks does not write faster than this."""
+    limiter.hit((("assistant", company_id), 10, 60), (("assistant hour", company_id), 80, HOUR))
+
+
 def limit_password_change(account_id: int):
     """Returns what to call when the current password was right."""
     key = ("change password", account_id)

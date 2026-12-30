@@ -1,12 +1,13 @@
 # Architecture
 
-One Python process and one PostgreSQL. There are no queues, caches nor other services: one person operates this, and the size of the first customers does not need them.
+One Python process and one PostgreSQL. There are no queues nor caches, and the only other service, Claude, is optional: one person operates this, and the size of the first customers does not need them.
 
 ```
 browser ── HTTPS ── Caddy ── app (FastAPI, one process) ── PostgreSQL 17
                               ├─ requests, in threads          ▲
                               ├─ planner (OR-Tools), 2 at once │
-                              └─ background thread: emails ────┘ ── SMTP
+                              ├─ background thread: emails ────┘ ── SMTP
+                              └─ chat of the guide, with a key ─── API of Anthropic
                     backup (every night) ── PostgreSQL, off-site bucket, external monitor
 ```
 
@@ -20,6 +21,7 @@ browser ── HTTPS ── Caddy ── app (FastAPI, one process) ── Postg
 | `app/crud/` | the rules of each thing, with its transaction |
 | `app/auth/` | sessions, links by email, limits of attempts, and `scope.py`: **what each account can see** |
 | `services/scheduler.py` | the planner. It knows nothing about the database or the web |
+| `services/assistant.py` | the assistant of the guide: instructions, shape of its answer, call to Claude. It knows nothing about the database either |
 | `app/utils/shift_rules.py` | the working-time rules, shared by the planner and by manual shifts |
 | `app/utils/demand.py` | the first guess of how many people each hour of a day needs |
 | `app/utils/setup.py` | the usual areas, roles and hours that the guide suggests |
@@ -58,6 +60,16 @@ A test goes through **every** route as nobody, employee, manager and owner of an
 - Swapping two shifts (`app/crud/swap.py`) is one operation with both versions: the rules are checked on how the two end up, and either both change, together with the roles that were missing, or nothing does. Rows are always locked in the same order.
 - Absences of several days and people (`app/crud/absence.py`, `PUT /branch/{id}/absences`) are one operation too. The request says which absence and which shifts it knew of on those days: if there is another one, it answers 409 and saves nothing, so nothing is ever covered without having been seen. The answer carries the request that undoes it, with the reason, the note and the request of the employee that each absence came from.
 - The guide of a branch (`app/crud/guide.py`) keeps its answers in a draft with a version, so two tabs do not overwrite each other. The draft configures nothing. Confirming it holds the branch alone and creates hours, areas, roles, peaks and rules in one transaction, with the same functions as the forms; what the branch already has is left as it is.
+
+## The assistant of the guide
+
+It is a second way of filling in the same draft, on top of the questions, never instead of them.
+
+- **It cannot do anything.** It has no tools. It answers with a fixed structure (what changes in the days, areas, management and rules, what it did not understand, and its reply), and `app/crud/assistant.py` checks each change with the limits of the forms. What does not fit is not saved: it goes to the list of what is still to be asked. Only the owner sets up the branch, by confirming the summary.
+- **What it is sent**: the instructions, that chat, and the draft of that branch with the names of its areas. Never people, wages, absences or other companies. What the app knows goes in a separate message of the system, so nobody can write in its place.
+- **What it can cost**: 40 messages of 1,000 characters for each guide, 10 a minute for each company, and a limit in dollars for each company and for all of them in 30 days. The most that an answer can cost is counted *before* asking for it, and corrected afterwards, so several at once cannot go over the limit. If there is no answer in time, the highest cost stays: it may have been charged.
+- **While it thinks** it holds no row, no transaction and no connection, and at most eight wait at once. If somebody changed the guide meanwhile, 409. An answer takes some seconds and up to 40; if Claude is busy it is tried once more.
+- The log says that it failed and with which code, never what was written.
 
 ## Emails
 

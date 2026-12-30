@@ -29,6 +29,19 @@
 .guide-end { padding-top: 0.9rem; }
 .guide-end .btn { width: 100%; }
 
+/* The chat fills the window, so that what was said and the field to answer are both in sight. */
+.chat { display: flex; flex-direction: column; gap: 0.9rem; min-height: min(34rem, calc(100dvh - var(--top) - 11rem)); }
+.chat-log { display: flex; flex: 1; flex-direction: column; gap: 0.75rem; max-height: max(15rem, calc(100dvh - var(--top) - 24rem)); overflow-y: auto; overscroll-behavior: contain; }
+.chat-line { max-width: min(38rem, 88%); padding: 0.65rem 0.9rem; border-radius: var(--r-l); background: var(--sunk); overflow-wrap: anywhere; }
+.chat-line p:not(.sr-only) { white-space: pre-line; }
+.chat-line.is-user { align-self: flex-end; background: var(--action-soft); }
+.chat-line.is-assistant { align-self: flex-start; }
+.chat-line.is-waiting { color: var(--ink-2); }
+.chat-form { display: flex; align-items: flex-end; gap: 0.6rem; scroll-margin-block: 5rem; }
+.chat-form[hidden] { display: none; }
+.chat-form textarea { flex: 1; min-height: 3.75rem; }
+.chat-notes { display: grid; gap: 0.25rem; }
+
 .chips { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
 .chip { display: inline-flex; align-items: center; min-height: 2.25rem; padding-left: 0.75rem; border-radius: 7px; background: var(--sunk); overflow-wrap: anywhere; }
 .chip .icon-btn { width: 2.25rem; min-height: 2.25rem; height: 2.25rem; }
@@ -74,6 +87,9 @@
 }
 @media (min-width: 760px) and (max-width: 1599px) { .guide .demand-days { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 @media (max-width: 759px) {
+  .chat { min-height: 0; padding: 0.9rem; }
+  .chat-log { max-height: max(13rem, calc(100dvh - var(--top) - 27rem)); }
+  .chat-line { max-width: 92%; }
   .guide-area-row { grid-template-columns: minmax(0, 1fr); }
   .guide-area { padding: 0.9rem; }
   .guide-staff input { width: 4.25rem; }

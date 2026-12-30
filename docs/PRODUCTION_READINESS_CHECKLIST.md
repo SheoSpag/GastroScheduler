@@ -54,6 +54,7 @@ Last review: 30 December 2026, branch `saas-produccion`.
 - [ ] Email provider in the EU, with its contract, SPF, DKIM and DMARC
 - [ ] Bucket at another provider, with a key that cannot delete, and Object Lock or versions
 - [ ] Monitors of the site and of the backups
+- [ ] Only if the guide is going to have its chat: a key of Claude Console with a limit of spending, its processing contract, and the [opinion of the lawyer](GDPR_AND_LEGAL_READINESS.md#the-assistant-of-the-guide)
 
 **It is tried** ([how](DEPLOYMENT.md#rehearsal-before-the-first-customer))
 

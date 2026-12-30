@@ -1,4 +1,5 @@
 """What only exists in PostgreSQL: the migrations and what happens when two requests coincide."""
+import time
 from concurrent.futures import ThreadPoolExecutor
 from threading import Barrier, Event
 
@@ -11,13 +12,16 @@ from sqlalchemy import text
 
 from app import worker
 from app.auth.scope import lock_branch
-from app.config import ROOT
-from app.crud import schedule, shift as shifts
+from app.config import ROOT, settings
+from app.crud import assistant as chat, guide as guides, schedule, shift as shifts
 from app.db.migrate import BASELINE, MigrationError, migrate
 from app.db.db import Base, SessionLocal, engine
-from app.models import Account, Area, Lock, Mail, ScheduleVersion, Shift
+from app.models import Account, Area, AssistantUsage, Branch, Lock, Mail, ScheduleVersion, Shift
+from app.schemas.guide import GuideDraft
+from services import assistant
 from services.scheduler import solve_week
 from tests.conftest import only_postgres
+from tests.test_assistant import provider  # noqa: F401
 from tests.test_schedule import MONDAY, URL, branch, shift  # noqa: F401
 
 pytestmark = only_postgres
@@ -144,6 +148,31 @@ def test_the_guide_confirmed_at_once(client, db):
     confirm = lambda: client.post("/branch/1/guide/apply", json={"version": 1, "draft": complete})
     assert at_once(*[confirm] * 4) == [200, 409, 409, 409]
     assert db.query(Area).count() == len(complete["areas"])
+
+
+def test_the_assistant_cannot_be_made_to_spend_more_at_once(client, db, provider, monkeypatch):  # noqa: F811
+    """Many tabs of the same company, when there is only room for two answers."""
+    for number in range(8):
+        client.post("/branch/", json={"address": f"Fake Street {number}", "company_id": 1})
+    client.post("/branch/1/guide/messages", json={"version": 0, "text": "Hola"})
+    highest = assistant.highest_cost([{"text": "Hola"}], chat.state_of(GuideDraft(), guides.existing(db, db.get(Branch, 2)), 39))
+    db.commit()
+    monkeypatch.setattr(settings, "assistant_company_limit", db.query(AssistantUsage).one().cost + highest * 2)
+    db.commit()
+    thinking, most = [], []
+    def think():
+        thinking.append(1)
+        most.append(len(thinking))
+        time.sleep(1)
+        thinking.pop()
+    provider.during = think
+    statuses = at_once(*[lambda number=number: client.post(f"/branch/{number}/guide/messages", json={"version": 0, "text": "Hola"}) for number in range(2, 9)])
+    # As soon as one ends, what it did not use is free for another
+    assert set(statuses) == {200, 409} and max(most) <= 2
+    # The same one twice: the second answer does not replace the first
+    monkeypatch.setattr(settings, "assistant_company_limit", 10_000_000)
+    version = client.get("/branch/1/guide").json()["version"]
+    assert at_once(*[lambda: client.post("/branch/1/guide/messages", json={"version": version, "text": "Hola"})] * 2) == [200, 409]
 
 
 def test_the_same_days_blocked_at_once(branch, db):  # noqa: F811

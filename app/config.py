@@ -10,6 +10,7 @@ from sqlalchemy.engine import URL, make_url
 from sqlalchemy.exc import ArgumentError
 
 ROOT = Path(__file__).resolve().parent.parent
+ASSISTANT_MODELS = ("claude-haiku-5-5", "claude-sonnet-5-6")  # those whose price is in services/assistant.py
 PLACEHOLDERS = ("changeme", "change-me", "change_me", "replace", "placeholder", "example", "secret", "password", "your-", "your_")
 
 
@@ -42,6 +43,10 @@ class Settings:
     trial_days: int = 0
     run_worker: bool = True
     json_logs: bool = False
+    anthropic_api_key: str = ""  # without it, the guide is only the questions
+    assistant_model: str = "claude-haiku-5-5"
+    assistant_company_limit: int = 500_000  # millionths of a dollar in 30 days
+    assistant_total_limit: int = 20_000_000
 
     @property
     def mail_enabled(self) -> bool:
@@ -134,6 +139,21 @@ def load_settings(env) -> Settings:
         except ValueError:
             problems.append("TRUSTED_PROXIES must be a comma-separated list of IP addresses or networks")
 
+    def dollars(name, default):
+        text = value(name, default)
+        try:
+            amount = float(text)
+        except ValueError:
+            amount = -1
+        if not 0 <= amount <= 10_000:  # false for "nan" too
+            problems.append(f"{name} must be a number of dollars, such as {default}")
+            return 0
+        return round(amount * 1_000_000)
+
+    model = value("ASSISTANT_MODEL", ASSISTANT_MODELS[0])
+    if model not in ASSISTANT_MODELS:
+        problems.append(f"ASSISTANT_MODEL must be one of {', '.join(ASSISTANT_MODELS)}")
+
     support = value("SUPPORT_EMAIL")
     if support and ("@" not in support or any(char.isspace() for char in support)):
         problems.append("SUPPORT_EMAIL must be an email address")
@@ -169,6 +189,10 @@ def load_settings(env) -> Settings:
         trial_days=number("TRIAL_DAYS", 0, 0, 365, "a number of days, or 0 without a trial"),
         run_worker=flag("RUN_WORKER", "true"),
         json_logs=flag("JSON_LOGS", "true" if production else "false"),
+        anthropic_api_key=value("ANTHROPIC_API_KEY"),
+        assistant_model=model,
+        assistant_company_limit=dollars("ASSISTANT_COMPANY_LIMIT_USD", "0.50"),
+        assistant_total_limit=dollars("ASSISTANT_TOTAL_LIMIT_USD", "20"),
     )
     if problems:
         raise ConfigError("Invalid configuration: " + "; ".join(problems))

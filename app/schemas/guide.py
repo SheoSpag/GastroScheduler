@@ -6,9 +6,9 @@ from typing import Annotated, List, Literal, Optional
 
 from pydantic import AfterValidator, BaseModel, Field, StringConstraints
 
-from app.crud.limits import MAX_AREAS, MAX_ROLES
+from app.crud.limits import MAX_AREAS, MAX_ROLES, MESSAGE_LENGTH
 from app.schemas.area import Peaks
-from app.schemas.common import ClockTime, Emoji, _single_line
+from app.schemas.common import ClockTime, Emoji, _printable, _single_line
 
 Step = Literal["days", "areas", "management", "demand", "rules", "review"]
 Draft = Annotated[str, StringConstraints(strip_whitespace=True, max_length=120), AfterValidator(_single_line)]  # it can be empty
@@ -71,6 +71,10 @@ class GuideApply(BaseModel):
 class GuidePreviewRequest(BaseModel):
     draft: GuideDraft
     complete: bool = False  # fill in what is missing with usual values
+
+class GuideMessage(BaseModel):
+    version: int
+    text: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=MESSAGE_LENGTH), AfterValidator(_printable)]
 
 class Problem(BaseModel):
     section: Literal["days", "areas", "management", "demand", "rules"]

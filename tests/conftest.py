@@ -36,6 +36,10 @@ os.environ.update({
     "RUN_WORKER": "false",
     "JSON_LOGS": "false",
     "EMPLOYEE_SESSION_DAYS": "30",
+    "ANTHROPIC_API_KEY": "",
+    "ASSISTANT_MODEL": "",
+    "ASSISTANT_COMPANY_LIMIT_USD": "",
+    "ASSISTANT_TOTAL_LIMIT_USD": "",
 })
 
 import requests
