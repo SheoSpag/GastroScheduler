@@ -68,4 +68,4 @@ The change and its email are written in the same transaction, so there is not on
 | Some seconds without service in each update | contracts with a guaranteed availability | two processes behind Caddy |
 | Some rules are written twice: Python decides and JavaScript warns earlier (`hours.js`) | when a rule changes | change both. If they differ, the server's answer wins |
 
-Measured with 60 people, 52 weeks and 15,600 shifts: [TESTING_REPORT.md](TESTING_REPORT.md#speed).
+Measured with 60 people, 52 weeks and 15,600 shifts: [TESTING_REPORT.md](TESTING_REPORT.md#speed). How the interface loads fast without a build step: [its README](../web/README.md#loading-fast-without-a-build-step).

@@ -4,33 +4,35 @@ import { NO_AREA, styleAreas } from "./area-style.js";
 import { DAY_MINUTES, addDays, clock, diffDays, mondayOf, now, today } from "./dates.js";
 import { byName, fold, num } from "./format.js";
 import { analyseWeek, merge, openIntervals, paidHours, rulesFor, weeklyHours } from "./hours.js";
+import { share } from "./recent.js";
 import { lockText } from "./views/week-parts.js";
 
 /** The API gives up to 62 days of shifts at a time. */
 const MAX_DAYS = 62;
 
-export async function fetchBranch(branchId, signal) {
-  const base = `/branch/${branchId}`;
-  const [areas, roles, employees, locks, settings] = await Promise.all([
-    ...["areas", "roles", "employees", "locks"].map((name) => listAll(`${base}/${name}`, { signal })), get(`${base}/settings/`, { signal }),
-  ]);
-  employees.sort(byName);
+/** `since`: the first day of the absences. Those that are still to come are always there; the history can be years long. */
+export async function fetchBranch(branchId, signal, { since = today() } = {}) {
+  const from = since < today() ? since : today();
+  const base = await share({ key: `/branch/${branchId}/base`, from, to: "9999", read: () => get(`/branch/${branchId}/base?since=${from}`), signal });
+  const employees = [...base.employees].sort(byName);
   // `former` are not active: they only appear in the weeks they worked and in the list of the team.
-  return { areas, roles, employees: employees.filter((person) => person.is_active), former: employees.filter((person) => !person.is_active), locks, settings: settings ?? [] };
+  return { ...base, employees: employees.filter((person) => person.is_active), former: employees.filter((person) => !person.is_active) };
 }
 
 export async function fetchShifts(branchId, from, to, signal) {
   const parts = [];
   for (let start = from; start <= to; start = addDays(start, MAX_DAYS)) {
     const end = addDays(start, MAX_DAYS - 1);
-    parts.push(listAll(`/branch/${branchId}/shifts?from=${start}&to=${end < to ? end : to}`, { signal }));
+    const last = end < to ? end : to;
+    parts.push(share({ key: `/branch/${branchId}/shifts`, from: start, to: last, read: () => listAll(`/branch/${branchId}/shifts?from=${start}&to=${last}`), signal })
+      .then((shifts) => shifts.filter((shift) => shift.date >= start && shift.date <= last)));
   }
   return (await Promise.all(parts)).flat();
 }
 
 /** The branch and its shifts for some weeks, plus the day before and the day after, which can overlap them. */
 export async function fetchWeeks(branchId, monday, weeks, signal) {
-  const [branch, shifts] = await Promise.all([fetchBranch(branchId, signal), fetchShifts(branchId, addDays(monday, -1), addDays(monday, 7 * weeks), signal)]);
+  const [branch, shifts] = await Promise.all([fetchBranch(branchId, signal, { since: addDays(monday, -1) }), fetchShifts(branchId, addDays(monday, -1), addDays(monday, 7 * weeks), signal)]);
   return { ...branch, shifts };
 }
 

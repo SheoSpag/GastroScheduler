@@ -1,13 +1,16 @@
 """Security headers, safe answers to unexpected errors, and the files of the interface."""
+import hashlib
 import logging
 import mimetypes
+import re
 from html import escape
 from time import perf_counter
 from uuid import uuid4
 
 from fastapi import FastAPI, Request
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 from starlette.datastructures import MutableHeaders
+from starlette.exceptions import HTTPException
 from starlette.staticfiles import StaticFiles
 
 from app.alerts import alert
@@ -73,7 +76,9 @@ class SecurityMiddleware:
             nonlocal started, status
             if message["type"] == "http.response.start":
                 started, status = True, message["status"]
-                MutableHeaders(scope=message).update({**_headers_for(scope["path"]), "X-Request-ID": name})
+                headers = MutableHeaders(scope=message)
+                kept = headers.get("Cache-Control")  # only _Files says how long something can be kept
+                headers.update({**_headers_for(scope["path"]), "X-Request-ID": name, **({"Cache-Control": kept} if kept else {})})
             await send(message)
 
         try:
@@ -98,15 +103,54 @@ def _route(scope) -> str:
 
 
 class _Files(StaticFiles):
+    """
+    The files of the interface. The page asks for them with the mark of this version, /assets/v-<mark>/js/main.js,
+    and browsers keep those for ever: a new version has other addresses. The imports between modules are relative,
+    so they carry the mark too. Without the mark, or with an old one, the file is the same but it is not kept.
+    """
+
+    def __init__(self, directory):
+        super().__init__(directory=directory, check_dir=False)
+        self.look()
+
     async def check_config(self):
         """The API also works without the interface: a missing folder is a 404."""
 
+    def look(self):
+        """The mark changes when any file does. It takes some milliseconds, and only the page does it."""
+        web = self.directory.parent
+        files = sorted((path.relative_to(web).as_posix(), path.stat().st_size, path.stat().st_mtime_ns) for path in web.rglob("*") if path.is_file())
+        self.modules = [name for name, *_ in files if name.startswith("assets/js/") and name != "assets/js/theme.js"]
+        self.mark = hashlib.sha256(repr(files).encode()).hexdigest()[:12]
+
+    async def get_response(self, path: str, scope):
+        mark, rest = MARKED.fullmatch(path).groups()
+        response = await super().get_response(rest, scope)
+        if mark == self.mark and response.status_code in (200, 304):
+            response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+        return response
+
+
+MARKED = re.compile(r"(?:v-([0-9a-f]{12})[\\/])?(.*)", re.S)
+
 
 def add_interface(app: FastAPI):
-    pages = _Files(directory=ROOT / "web", check_dir=False)
+    folder = ROOT / "web"
+    files = _Files(folder / "assets")
 
     @app.get("/", include_in_schema=False)
-    async def get_interface(request: Request):
-        return await pages.get_response("index.html", request.scope)
+    def get_interface(request: Request):
+        """The page, with the addresses of this version and every module announced: the browser asks for all of them at once."""
+        try:
+            page = (folder / "index.html").read_text(encoding="utf-8")
+        except FileNotFoundError:
+            raise HTTPException(404) from None
+        files.look()
+        headers = {"ETag": f'"{files.mark}"'}
+        if files.mark in request.headers.get("if-none-match", ""):
+            return Response(status_code=304, headers=headers)
+        links = "".join(f'  <link rel="modulepreload" href="/{name}">\n' for name in files.modules)
+        page = page.replace("</head>", f"{links}</head>").replace('"/assets/', f'"/assets/v-{files.mark}/')
+        return Response(page, media_type="text/html", headers=headers)
 
-    app.mount("/assets", _Files(directory=ROOT / "web" / "assets", check_dir=False), name="assets")
+    app.mount("/assets", files, name="assets")

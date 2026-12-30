@@ -1,4 +1,6 @@
 """Headers, protection against CSRF, errors, and the files of the interface."""
+import re
+
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.exc import OperationalError
@@ -146,10 +148,44 @@ def test_interface(folder):
         assert response.status_code == 200
         assert response.headers["content-type"].startswith(content_type)
         assert response.headers["cache-control"] == "no-cache"
+        assert response.headers["x-content-type-options"] == "nosniff"
         assert response.headers["content-security-policy"] == CSP
         assert browser.get(path, headers={"If-None-Match": response.headers["etag"]}).status_code == 304
     for path in ("/assets/../private.txt", "/assets/%2e%2e/private.txt", "/assets/..%5cprivate.txt", "/private.txt", "/assets/", "/assets/nul", "/assets/a%00b"):
         assert browser.get(path).status_code == 404, path
+
+
+def test_files_are_kept_until_the_version_changes(folder):
+    (folder / "web" / "assets" / "js" / "views").mkdir(parents=True)
+    (folder / "web" / "index.html").write_text('<head><link href="/assets/a.css"></head><script type="module" src="/assets/js/main.js"></script>')
+    (folder / "web" / "assets" / "js" / "main.js").write_text('import "./views/week.js"')
+    (folder / "web" / "assets" / "js" / "theme.js").write_text("")  # it is not a module
+    (folder / "web" / "assets" / "js" / "views" / "week.js").write_text("export {}")
+    browser = TestClient(create_app())
+
+    def links():
+        page = browser.get("/")
+        assert page.headers["cache-control"] == "no-cache" and 'rel="modulepreload"' in page.text and "theme.js" not in page.text
+        return re.findall(r'(?:href|src)="([^"]+)"', page.text), page.headers["etag"]
+    addresses, etag = links()
+    base = addresses[0].removesuffix("a.css")
+    assert re.fullmatch(r"/assets/v-[0-9a-f]{12}/", base)
+    assert addresses == [base + name for name in ("a.css", "js/main.js", "js/views/week.js", "js/main.js")]
+
+    kept = browser.get(base + "js/views/week.js")
+    assert (kept.status_code, kept.headers["cache-control"]) == (200, "public, max-age=31536000, immutable")
+    assert kept.headers["content-security-policy"] == CSP
+    # What does not exist, or belongs to another version, is not kept
+    assert (browser.get(base + "js/nothing.js").status_code, browser.get(base + "js/nothing.js").headers["cache-control"]) == (404, "no-cache")
+    assert browser.get("/assets/v-0123456789ab/js/main.js").headers["cache-control"] == "no-cache"
+    assert browser.get(base + "../index.html").status_code == 404
+
+    (folder / "web" / "assets" / "js" / "views" / "week.js").write_text("export const changed = true")
+    assert browser.get("/", headers={"If-None-Match": etag}).status_code == 200
+    changed, _ = links()
+    assert changed[0] != addresses[0]
+    assert browser.get(base + "js/main.js").headers["cache-control"] == "no-cache"
+    assert browser.get(changed[1]).headers["cache-control"].endswith("immutable")
 
 
 def test_the_api_works_without_the_interface(folder):

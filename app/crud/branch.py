@@ -28,8 +28,24 @@ def get_branch_employees(db: Session, account: Account, branch_id: int, skip: in
     query = _inside(db, account, Employee, branch_id).options(selectinload(Employee.roles), selectinload(Employee.account))
     return query.order_by(Employee.id).offset(skip).limit(limit).all()
 
-def get_branch_locks(db: Session, account: Account, branch_id: int, skip: int, limit: int):
-    return _inside(db, account, Lock, branch_id).order_by(Lock.id).offset(skip).limit(limit).all()
+def get_branch_base(db: Session, account: Account, branch_id: int, since: date):
+    """What every screen needs, in one answer. The absences are those since that day: the history can be years long."""
+    get_branch(db, account, branch_id)
+    def all_of(model, order, *options):
+        return visible(db, account, model).filter(Branch.id == branch_id).options(*options).order_by(order).all()
+    return {
+        "areas": all_of(Area, Area.id), "roles": all_of(Role, Role.id), "settings": all_of(DaySettings, DaySettings.week_day),
+        "employees": all_of(Employee, Employee.id, selectinload(Employee.roles), selectinload(Employee.account)),
+        "locks": visible(db, account, Lock).filter(Branch.id == branch_id, Lock.locked_date >= since).order_by(Lock.id).all(),
+    }
+
+def get_branch_locks(db: Session, account: Account, branch_id: int, first: date | None, last: date | None, skip: int, limit: int):
+    query = _inside(db, account, Lock, branch_id)
+    if first:
+        query = query.filter(Lock.locked_date >= first)
+    if last:
+        query = query.filter(Lock.locked_date <= last)
+    return query.order_by(Lock.id).offset(skip).limit(limit).all()
 
 def get_branch_areas(db: Session, account: Account, branch_id: int, skip: int, limit: int):
     return _inside(db, account, Area, branch_id).order_by(Area.id).offset(skip).limit(limit).all()

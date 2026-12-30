@@ -65,6 +65,7 @@ REQUESTS = {
     ("GET", "/branch/{branch_id}"): (None, 200, 200),
     ("PATCH", "/branch/{branch_id}"): ({"address": "New street 1"}, 200, 403),
     ("DELETE", "/branch/{branch_id}"): (None, 200, 403),
+    ("GET", "/branch/{branch_id}/base"): (None, 200, 200),
     ("GET", "/branch/{branch_id}/employees"): (None, 200, 200),
     ("GET", "/branch/{branch_id}/locks"): (None, 200, 200),
     ("GET", "/branch/{branch_id}/areas"): (None, 200, 200),
@@ -193,7 +194,7 @@ def send(client, route, body, number=1):
     method, path = route
     path = path.replace("{month_number}", "7").replace("{year_number}", "2025").replace("{week_start}", WEEK)
     path = "/".join(str(number) if part.startswith("{") else part for part in path.split("/"))
-    params = {"from": "2025-07-01", "to": "2025-07-31"} if path.endswith(("/shifts", "/weeks", "/absences")) else None
+    params = {"from": "2025-07-01", "to": "2025-07-31"} if path.endswith(("/shifts", "/weeks", "/absences")) else {"since": "2025-07-01"} if path.endswith("/base") else None
     headers = {"X-Requested-With": "GastroScheduler"}
     return client.request(method, path, json=body, params=params, headers=headers)
 
@@ -285,6 +286,17 @@ def test_employees_only_see_what_is_theirs(world):
         assert "hashed" not in repr(export)
     me = world["employee"].get("/auth/me").json()
     assert (me["role"], me["settings"], me["branch_id"], me["employee_name"]) == ("employee", None, None, "Employee 1")
+
+
+def test_the_base_of_a_branch_only_has_that_branch(world, db):
+    """The same as its lists, one by one."""
+    for name, number in (("owner", 1), ("owner", 2), ("manager", 1), ("other owner", 3)):
+        base = world[name].get(f"/branch/{number}/base", params={"since": "2025-12-15"}).json()
+        for key, path in (("areas", "areas"), ("roles", "roles"), ("employees", "employees"), ("locks", "locks"), ("settings", "settings/")):
+            assert base[key] == world[name].get(f"/branch/{number}/{path}").json(), (name, key)
+        assert [row["id"] for row in base["employees"]] == [number]
+    assert world["owner"].get("/branch/1/base", params={"since": "2025-12-16"}).json()["locks"] == []
+    assert world["owner"].get("/branch/1/base").status_code == 422
 
 
 def test_the_gateway_to_the_data_rejects_other_roles(world, db):

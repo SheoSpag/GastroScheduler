@@ -162,9 +162,16 @@ def test_get_branch_locks(client):
     
     assert len(branch_locks) == 2
 
-    
-    
-    
-    
-    
-    
+def test_locks_by_date(client):
+    client.post("/branch/", json={"address": "Fake Street 123", "company_id": 1})
+    client.post("/employee/", json={"name": "Test Employee", "monthly_hours": 120, "branch_id": 1})
+    for day in ("2025-12-14", "2025-12-15", "2025-12-16"):
+        client.post("/lock/", json={"locked_date": day, "employee_id": 1})
+
+    def days(query):
+        return [lock["locked_date"] for lock in client.get(f"/branch/1/locks?{query}").json()]
+    assert days("from=2025-12-15") == ["2025-12-15", "2025-12-16"]
+    assert days("to=2025-12-15") == ["2025-12-14", "2025-12-15"]
+    assert days("from=2025-12-15&to=2025-12-15") == ["2025-12-15"]
+    assert client.get("/branch/1/locks?from=2025-12-17").status_code == 204
+    assert client.get("/branch/1/locks?from=x").status_code == 422

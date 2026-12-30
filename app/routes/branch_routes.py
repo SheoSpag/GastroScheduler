@@ -1,11 +1,11 @@
 from fastapi import APIRouter, Query, status, Response
-from typing import Annotated, List
+from typing import Annotated, List, Optional
 from datetime import date
 
 from app.auth.sessions import DB, CurrentAccount, CurrentOwner
 from app.crud import branch as branches
 from app.schemas.area import AreaOut
-from app.schemas.branch import BranchCreate, BranchOut, BranchUpdate
+from app.schemas.branch import BranchBase, BranchCreate, BranchOut, BranchUpdate
 from app.schemas.common import Limit, PathId, Skip
 from app.schemas.employee import BranchEmployeeOut
 from app.schemas.lock import LockOut
@@ -26,13 +26,20 @@ def get_branches(account: CurrentAccount, db: DB, skip: Skip = 0, limit: Limit =
 def get_branch(branch_id: PathId, account: CurrentAccount, db: DB):
     return branches.get_branch(db, account, branch_id)
 
+@router.get("/{branch_id}/base", response_model=BranchBase)
+def get_branch_base(branch_id: PathId, since: date, account: CurrentAccount, db: DB):
+    return branches.get_branch_base(db, account, branch_id, since)
+
 @router.get("/{branch_id}/employees", response_model=List[BranchEmployeeOut])
 def get_branch_employees(branch_id: PathId, account: CurrentAccount, db: DB, skip: Skip = 0, limit: Limit = 100):
     return branches.get_branch_employees(db, account, branch_id, skip, limit) or Response(status_code=status.HTTP_204_NO_CONTENT)
 
 @router.get("/{branch_id}/locks", response_model=List[LockOut])
-def get_branch_locks(branch_id: PathId, account: CurrentAccount, db: DB, skip: Skip = 0, limit: Limit = 100):
-    return branches.get_branch_locks(db, account, branch_id, skip, limit) or Response(status_code=status.HTTP_204_NO_CONTENT)
+def get_branch_locks(
+    branch_id: PathId, account: CurrentAccount, db: DB, first: Annotated[Optional[date], Query(alias="from")] = None,
+    last: Annotated[Optional[date], Query(alias="to")] = None, skip: Skip = 0, limit: Limit = 100,
+):
+    return branches.get_branch_locks(db, account, branch_id, first, last, skip, limit) or Response(status_code=status.HTTP_204_NO_CONTENT)
 
 @router.get("/{branch_id}/areas", response_model=List[AreaOut])
 def get_branch_areas(branch_id: PathId, account: CurrentAccount, db: DB, skip: Skip = 0, limit: Limit = 100):

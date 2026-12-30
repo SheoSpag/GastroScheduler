@@ -1,4 +1,5 @@
 import { describe } from "./errors.js";
+import { forgetRecent } from "./recent.js";
 
 export class ApiError extends Error {
   constructor(status, body, retryAfter) {
@@ -26,9 +27,11 @@ export const onSessionProblem = (handlers) => Object.assign(listeners, handlers)
  */
 export async function request(method, path, { body, signal, quiet401 = false } = {}) {
   const headers = { Accept: "application/json" };
-  if (method !== "GET") headers["X-Requested-With"] = "GastroScheduler";
+  const writes = method !== "GET";
+  if (writes) headers["X-Requested-With"] = "GastroScheduler";
   if (body !== undefined) headers["Content-Type"] = "application/json";
 
+  if (writes) forgetRecent();
   let response;
   let data = null;
   try {
@@ -40,10 +43,12 @@ export async function request(method, path, { body, signal, quiet401 = false } =
   } catch (error) {
     if (isAbort(error)) throw error;
     throw new ApiError(0, null);
+  } finally {
+    if (writes) forgetRecent(); // what was read meanwhile may be from before the change
   }
 
   if (response.ok) {
-    if (method !== "GET" && !path.startsWith("/auth/")) listeners.written();
+    if (writes && !path.startsWith("/auth/")) listeners.written();
     return data;
   }
   const error = new ApiError(response.status, data, response.headers.get("Retry-After"));

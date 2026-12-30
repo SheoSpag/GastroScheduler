@@ -1,5 +1,6 @@
 import { setTimeZone, today } from "./dates.js";
 import { setCurrency } from "./format.js";
+import { forgetRecent } from "./recent.js";
 
 // Session state shared by the views. It is emptied on logout so that nothing survives a change of account.
 export const store = {
@@ -40,6 +41,7 @@ export function setBranches(branches) {
 }
 
 export function clearSession() {
+  forgetRecent();
   store.draftsOwner = store.me?.id ?? store.draftsOwner;
   store.me = null;
   store.branches = [];
@@ -60,6 +62,7 @@ export function rescueDrafts() {
 }
 
 export function startSession(me) {
+  if (store.me?.id !== me.id) forgetRecent();
   if (store.draftsOwner !== null && store.draftsOwner !== me.id) store.drafts.clear();
   store.me = me;
   setTimeZone(me.time_zone);

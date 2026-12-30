@@ -25,12 +25,21 @@ To work on it, start the application (see the main README), open http://localhos
 |---|---|
 | `main.js`, `router.js`, `store.js` | start, session guard, hash routes, chosen branch and week |
 | `api.js`, `errors.js`, `retry.js` | requests, and the server's errors in Spanish |
+| `recent.js` | what was read in the last ten seconds, shared by the screen, the bell and the next screen. Any change empties it |
 | `shell.js`, `search.js`, `menu.js`, `theme.js` | sidebar, top bar, search (Ctrl K), menus, light and dark |
 | `ui.js`, `forms.js`, `dialogs.js`, `table.js`, `charts.js` | buttons, status, empty/loading/error states, forms, dialogs, sortable tables, SVG charts |
 | `data.js`, `hours.js`, `alerts.js`, `pulse.js` | coverage, conflicts, hours, cost and alerts, worked out from what the API returns |
 | `drag.js`, `csv.js`, `dates.js`, `format.js`, `dom.js` | helpers |
 
 Colours, type and spacing are variables in `assets/css/tokens.css`. `dom.js` creates every element and writes text as text, so data never becomes HTML.
+
+## Loading fast without a build step
+
+The page is the only thing that the browser asks for again each time. The server writes in it the mark of this version (`/assets/v-<mark>/…`), so the files are kept for a year, and announces every module (`modulepreload`), so they arrive together and not one import after another. For that:
+
+- Imports and `url()` are **relative**. An absolute `/assets/…` inside a module or a style sheet works, but is asked for every time.
+- `GET /branch/{id}/base` brings areas, jobs, team, hours and absences in one answer. Ask for old absences only where they are shown (`since`).
+- Whoever reads through `share()` must not change what it receives: others have the same object.
 
 ## Rules worth keeping
 

@@ -4,6 +4,7 @@ import { closeAllDialogs, dialogGuard } from "./dialogs.js";
 import { h, replace } from "./dom.js";
 import { setLanguage, t } from "./i18n.js";
 import { closeMenu } from "./menu.js";
+import { forgetRecent } from "./recent.js";
 import { pulseSoon, refreshPulse, stopPulse } from "./pulse.js";
 import { hasUnsavedWork, link, navigate, parseHash, rewrite, setDialogGuard, setLeaveGuard, startRouter } from "./router.js";
 import { buildShell } from "./shell.js";
@@ -72,7 +73,13 @@ function drawFrame() {
   frame = { ...shell, owner: store.me.id };
 }
 
-const fetchBranches = async (me) => (me.role === "employee" ? [] : me.role === "owner" ? listAll("/branch/") : [await get(`/branch/${me.branch_id}`)]);
+const fetchBranches = async (me) => (me.role === "employee" ? [] : listAll("/branch/"));
+/** This browser is of somebody who plans: when it starts, it can ask for the branches together with the session. */
+const PLANS = "gs-plans";
+const plansHere = () => { try { return localStorage.getItem(PLANS) !== null; } catch { return false; } };
+function rememberPlans(plans) {
+  try { if (plans) localStorage.setItem(PLANS, "1"); else localStorage.removeItem(PLANS); } catch { /* private mode */ }
+}
 
 /** The list after creating, editing or deleting a branch here: no new request that could fail. */
 export function updateBranches(branches) {
@@ -84,14 +91,16 @@ export function updateBranches(branches) {
   if (store.pulse?.branchId !== store.branchId) refreshPulse();
 }
 
-export async function enter(me) {
+export async function enter(me, asked = null) {
   startSession(me);
   setLanguage(me.role === "employee" ? me.language : "es");
-  if (!me.must_change_password) updateBranches(await fetchBranches(me));
+  rememberPlans(me.role !== "employee");
+  if (!me.must_change_password) updateBranches((me.role !== "employee" && await asked) || await fetchBranches(me));
 }
 
 /** Mounts the current screen again from scratch. */
 export function refreshScreen() {
+  forgetRecent();
   current?.controller.abort();
   if (current) current.path = null;
   onRoute(parseHash());
@@ -244,13 +253,14 @@ function focusHeading(main) {
 
 async function boot() {
   replace(app, h("main", { class: "bare" }, skeleton(4)));
+  const asked = plansHere() ? listAll("/branch/", { quiet401: true }).catch(() => null) : null;
   try {
     const [config, me] = await Promise.all([
       get("/auth/config"),
       get("/auth/me", { quiet401: true }).catch((error) => { if (error instanceof ApiError && error.status === 401) return null; throw error; }),
     ]);
     store.config = config;
-    if (me) await enter(me);
+    if (me) await enter(me, asked);
   } catch (error) {
     if (error.status !== 401) {
       if (error.name !== "ApiError") throw error;

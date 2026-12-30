@@ -22,7 +22,9 @@ export function mount(main, { params, signal }) {
   const state = { month: null, tab: "calendario", area: null, query: "", reason: "", when: "proximas" };
   const table = { sort: "from", descending: false, page: 0, size: 25 };
   let data = null;
-  let loaded = "";
+  let loaded = {};
+  /** The list also shows old absences; the calendar only needs its month. */
+  const since = () => (state.tab === "ausencias" ? "2000-01-01" : `${state.month}-01`);
 
   const add = button("Cargar ausencia", { kind: "primary", iconName: "plus", "data-focus-key": "add", disabled: true, onClick: () => openAbsenceDialog({ people: data.employees, branchId, reload }) });
   const search = h("input", { type: "search", placeholder: "Buscar persona", "aria-label": "Buscar persona", autocomplete: "off", on: { input: () => { state.query = search.value; table.page = 0; drawBody(); } } });
@@ -38,14 +40,14 @@ export function mount(main, { params, signal }) {
 
   const fetchMonth = async (abort) => {
     const from = `${state.month}-01`;
-    const [branch, shifts, requests] = await Promise.all([fetchBranch(branchId, abort), fetchShifts(branchId, from, lastOfMonth(state.month), abort), fetchRequests(branchId, abort)]);
+    const [branch, shifts, requests] = await Promise.all([fetchBranch(branchId, abort, { since: since() }), fetchShifts(branchId, from, lastOfMonth(state.month), abort), fetchRequests(branchId, abort)]);
     // Those on the days that somebody asks for may be in another month.
     const asked = requests.filter((item) => item.status === "pending");
     const [first, last] = [asked.map((item) => item.first_date).sort()[0], asked.map((item) => item.last_date).sort().at(-1)];
     const affected = asked.length > 0 ? await fetchShifts(branchId, first, last, abort) : [];
     return { ...branch, shifts, requests, affected, styles: styleAreas(branch.areas), roleOf: new Map(branch.roles.map((role) => [role.id, role])) };
   };
-  const reload = (quiet = true) => { const { month } = state; return load(fetchMonth, (next) => { data = next; loaded = month; draw(); }, { quiet }); };
+  const reload = (quiet = true) => { const asked = { month: state.month, since: since() }; return load(fetchMonth, (next) => { data = next; loaded = asked; draw(); }, { quiet }); };
 
   const addressOf = (next) => ({ sucursal: isOwner() && store.branches.length > 1 ? branchId : null, mes: next.month === monthOf(today()) ? null : next.month, ver: next.tab === "calendario" ? null : next.tab });
 
@@ -56,7 +58,9 @@ export function mount(main, { params, signal }) {
     const key = document.activeElement?.dataset?.focusKey;
     replace(picker, monthPicker(state.month, (month) => { rewrite("/disponibilidad", addressOf({ ...state, month }), { push: true }); apply({ mes: month }); }));
     if (key && document.activeElement === document.body) main.querySelector(`[data-focus-key="${CSS.escape(key)}"]`)?.focus();
-    if (data && loaded === state.month) draw(); else reload(Boolean(data));
+    const ready = data && loaded.month === state.month;
+    if (ready) draw();
+    if (!ready || loaded.since > since()) reload(Boolean(data));
   }
 
   function draw() {
