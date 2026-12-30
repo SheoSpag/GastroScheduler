@@ -4,8 +4,8 @@ Results of 30 December 2026, on Windows 11, Python 3.12 and PostgreSQL 17. GitHu
 
 | | Result |
 |---|---|
-| Automatic tests with PostgreSQL | **771 passed**, 0 failed |
-| The same with SQLite | 744 passed, 27 skipped (they need PostgreSQL) |
+| Automatic tests with PostgreSQL | **772 passed**, 0 failed |
+| The same with SQLite | 745 passed, 27 skipped (they need PostgreSQL) |
 | A restaurant from beginning to end | 30 of 30 steps, on Chrome, Firefox and WebKit (the engine of Safari) |
 | 29 screens, on a computer and a telephone | none wider than the screen, no errors in the page |
 | `ruff`, `pip-audit` | nothing. `shellcheck`, on the previous version: no script has changed since |
@@ -31,7 +31,7 @@ Nothing was removed from the 383 tests that existed at the beginning. Those that
 | Settings of production, headers, CSRF, errors (60) | `test_config.py`, `test_web.py` |
 | Update, going back and restore, with a simulated `docker` (12) | `test_deploy_scripts.py` |
 | How many people are needed, absences of several days, swaps, preferences (50) | `test_demand.py`, `test_absences.py`, `test_swap.py`, `test_preferences.py` |
-| The guide and its assistant: what it understands, what it refuses, limits, failures (39) | `test_guide.py`, `test_assistant.py` |
+| The guide and its assistant: what it understands, what it refuses, limits, failures (40) | `test_guide.py`, `test_assistant.py` |
 | Companies, branches, areas, jobs, people, pay, console (107) | the others |
 | Imports of the interface and translations (16) | `test_interface.py` |
 
