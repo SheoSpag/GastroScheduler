@@ -99,13 +99,21 @@ export function buildModel(monday, data, { areaId = null, roleId = null, query =
   return model;
 }
 
-/** Shifts that broke a rule after being saved: a day blocked later, new opening hours, a role taken away. */
+/** Minutes from Monday 00:00 of the week of the model. */
+const minuteNow = (model) => { const moment = now(); return diffDays(model.monday, moment.date) * DAY_MINUTES + moment.minutes; };
+
+/** Shifts that broke a rule after being saved: a day blocked later, new opening hours, a role taken away. What was already worked is only a record, as for the server. */
 function problemsOf(model) {
   const problems = new Map();
+  const moment = minuteNow(model);
   const add = (item, text) => problems.set(item.shift.id, [...(problems.get(item.shift.id) ?? []), text]);
   const openings = new Map(model.data.areas.map((area) => [area.id, merge(openIntervals(area, model.data.settings, [-1, 0, 1, 2, 3, 4, 5, 6, 7]).map((item) => [item.start, item.end]))]));
   for (const item of model.placed) {
+    if (item.end <= moment) continue;
     const person = model.employees.get(item.shift.employee_id);
+    const longest = rulesFor(person).max_shift_minutes;
+    if (item.end - item.start > longest) add(item, `dura más de ${num(longest / 60)} horas`);
+    if (person.is_minor && (item.start < item.day * DAY_MINUTES + 6 * 60 || item.end > item.day * DAY_MINUTES + 22 * 60)) add(item, "con 16 o 17 años solo se puede trabajar entre las 6 y las 22");
     const lock = model.locks.get(`${person.id}/${item.shift.date}`);
     if (lock) add(item, `tiene el día bloqueado: ${lockText(lock.lock_reason).toLowerCase()}`);
     if (model.isClosed(item.day)) add(item, "la sucursal está cerrada ese día");
@@ -117,7 +125,7 @@ function problemsOf(model) {
   for (const item of [...model.around].sort((a, b) => a.start - b.start)) {
     const previous = byPerson.get(item.shift.employee_id);
     const rest = rulesFor(model.employees.get(item.shift.employee_id)).min_rest_minutes;
-    if (previous && item.start - previous.end < rest && item.day >= 0 && item.day < 7) add(item, `no llega a descansar ${num(rest / 60)} horas desde el turno anterior, que termina a las ${clock(previous.end)}`);
+    if (previous && item.end > moment && item.start - previous.end < rest && item.day >= 0 && item.day < 7) add(item, `no llega a descansar ${num(rest / 60)} horas desde el turno anterior, que termina a las ${clock(previous.end)}`);
     byPerson.set(item.shift.employee_id, item);
   }
   return problems;
@@ -158,8 +166,7 @@ export const overContract = (model, person) => (person.gone ? 0 : Math.max(0, (m
 /** Where a shift is in time: {id, text, kind, icon}. */
 export function stageOf(model, item) {
   if (model.problems.has(item.shift.id)) return { id: "problem", text: "Con conflicto", kind: "bad", icon: "alert" };
-  const moment = now();
-  const minutes = diffDays(model.monday, moment.date) * DAY_MINUTES + moment.minutes;
+  const minutes = minuteNow(model);
   if (item.end <= minutes) return { id: "done", text: "Terminado", kind: "plain", icon: "check" };
   if (item.start <= minutes) return { id: "now", text: "En curso", kind: "good", icon: "clock" };
   return { id: "next", text: "Programado", kind: "info", icon: "calendar" };

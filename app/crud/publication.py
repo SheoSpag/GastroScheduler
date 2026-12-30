@@ -14,10 +14,10 @@ from app.auth.scope import get_visible, lock_branch, visible
 from app.crud.audit import record
 from app.crud.notification import notify
 from app.crud.schedule import build_areas, check_monday
-from app.crud.shift import find_problem, openings_of
+from app.crud.shift import find_problems, openings_of
 from app.exceptions.customError import CustomError
 from app.models import Account, Area, Branch, Employee, Lock, PublishedShift, Role, ScheduleVersion, Shift
-from app.utils.clock import elapsed_minutes, today
+from app.utils.clock import elapsed_minutes, now as local_now, today
 from app.utils.shift_rules import MINOR_REST_MINUTES, MINUTES_PER_DAY, break_minutes, weekly_minutes
 from services.scheduler import Assignment, uncovered
 
@@ -27,6 +27,9 @@ ERROR, WARNING = "error", "warning"
 
 def _minutes(shift) -> int:
     return round((shift.end_date_time - shift.start_date_time).total_seconds() / 60)
+
+def _break(shift) -> int:
+    return break_minutes(_minutes(shift), shift.employee.is_minor) if isinstance(shift, Shift) else shift.break_minutes
 
 def _draft(db: Session, branch_id: int, week_start: date):
     query = db.query(Shift).join(Shift.role).join(Role.area).filter(Area.branch_id == branch_id, Shift.date >= week_start, Shift.date < week_start + WEEK)
@@ -46,7 +49,7 @@ def _revision(shifts, issues) -> str:
     Changes whenever the week does, whatever changed it: another manager, the planner or a deleted job. Also if
     there is an error that was not there, such as a day blocked meanwhile: nobody accepts what they have not seen.
     """
-    lines = sorted(f"{s.employee_id}|{s.role_id}|{s.start_date_time.isoformat()}|{s.end_date_time.isoformat()}" for s in shifts)
+    lines = sorted(f"{s.employee_id}|{s.role_id}|{s.start_date_time.isoformat()}|{s.end_date_time.isoformat()}|{_break(s)}" for s in shifts)
     lines += sorted(f"{issue['shift_id']}|{issue['detail']}" for issue in issues if issue["level"] == ERROR)
     return hashlib.sha256("\n".join(lines).encode()).hexdigest()[:32]
 
@@ -56,10 +59,14 @@ def _summary(shift):
     return {
         "start_date_time": shift.start_date_time, "end_date_time": shift.end_date_time,
         "area": shift.role.area.name if is_draft else shift.area_name, "role": shift.role.name if is_draft else shift.role_name,
+        "break_minutes": _break(shift),
     }
 
-def compare(before, after):
-    """What is different between two versions of a week, by person and day. Who was erased is not mentioned."""
+def compare(before, after, moment: datetime | None = None):
+    """
+    What is different between two versions of a week, by person and day. Who was erased is not mentioned. The
+    break of what ended before `moment` is the one that it had, although that person would have another one today.
+    """
     days = defaultdict(lambda: ([], []))
     names = {}
     for side, shifts in enumerate((before, after)):
@@ -71,7 +78,8 @@ def compare(before, after):
     changes = []
     for (day, employee_id), sides in sorted(days.items()):
         def content(shift):
-            return shift.start_date_time, shift.end_date_time, shift.role_id
+            ended = moment and shift.end_date_time <= moment
+            return shift.start_date_time, shift.end_date_time, shift.role_id, 0 if ended else _break(shift)
         old, new = (sorted(side, key=content) for side in sides)
         for was, now in zip_longest(old, new):
             if was and now and content(was) == content(now):
@@ -104,17 +112,18 @@ def _issues(db: Session, account: Account, branch: Branch, week_start: date, shi
     settings = {day.week_day: day for day in branch.days_settings}
     openings = {}
 
-    now = today(account.company)
+    moment = local_now(account.company)
     for shift in shifts:
-        if shift.date < now:
+        if shift.end_date_time <= moment:
             continue  # it is a record of what happened, and who worked may not be there any more
         key = shift.role.area_id, shift.date
         if key not in openings:
             openings[key] = openings_of(shift.role.area, settings, shift.date)
         others = [other for other in by_employee[shift.employee_id] if other.id != shift.id and abs((other.date - shift.date).days) <= 1]
-        problem = find_problem(shift.employee, shift.role, shift.start_date_time, shift.end_date_time, openings[key], (shift.employee_id, shift.date) in blocked, others, rules)
-        if problem:
-            add(ERROR, problem[1], employee_id=shift.employee_id, name=shift.employee.name, shift_id=shift.id, start=shift.start_date_time, end=shift.end_date_time)
+        problems = find_problems(shift.employee, shift.role, shift.start_date_time, shift.end_date_time, openings[key], (shift.employee_id, shift.date) in blocked, others, rules)
+        # All of them: one that was accepted must not hide another one that came later.
+        for detail in dict.fromkeys(detail for _, detail in problems):
+            add(ERROR, detail, employee_id=shift.employee_id, name=shift.employee.name, shift_id=shift.id, start=shift.start_date_time, end=shift.end_date_time)
 
     for employee in {shift.employee_id: shift.employee for shift in shifts}.values():
         own = [shift for shift in by_employee[employee.id] if week_start <= shift.date < week_start + WEEK]
@@ -153,6 +162,7 @@ def _issues(db: Session, account: Account, branch: Branch, week_start: date, shi
         add(WARNING, "There is less staff than the minimum", area=names[area_id], start=midnight + timedelta(minutes=start), end=midnight + timedelta(minutes=end), count=count)
         last = issues[-1]
 
+    now = moment.date()
     if any(now <= change["date"] < now + timedelta(days=account.company.notice_days) for change in changes):
         add(WARNING, "Some shifts change with less notice than you set", count=account.company.notice_days)
     return sorted(issues, key=lambda issue: issue["level"] != ERROR)
@@ -161,7 +171,7 @@ def _issues(db: Session, account: Account, branch: Branch, week_start: date, shi
 def _week(db: Session, account: Account, branch: Branch, week_start: date):
     shifts = _draft(db, branch.id, week_start)
     current = _with_shifts(_versions(db, branch.id, week_start)).filter(ScheduleVersion.is_current).first()
-    changes = compare(current.shifts if current else [], shifts)
+    changes = compare(current.shifts if current else [], shifts, local_now(account.company))
     issues = _issues(db, account, branch, week_start, shifts, changes)
     return shifts, current, {
         "week_start": week_start, "revision": _revision(shifts, issues), "published": current, "shifts": len(shifts),
@@ -198,7 +208,7 @@ def publish(db: Session, account: Account, branch_id: int, week_start: date, rev
         branch_id=branch_id, week_start=week_start, number=last.number + 1 if last else 1, published_by_id=account.id, changes=counts,
         shifts=[
             PublishedShift(
-                start_date_time=shift.start_date_time, end_date_time=shift.end_date_time, date=shift.date, break_minutes=break_minutes(_minutes(shift), shift.employee.is_minor),
+                start_date_time=shift.start_date_time, end_date_time=shift.end_date_time, date=shift.date, break_minutes=_break(shift),
                 area_name=shift.role.area.name, role_name=shift.role.name or "", role_id=shift.role_id, employee_id=shift.employee_id,
             )
             for shift in shifts
@@ -241,7 +251,7 @@ def restore(db: Session, account: Account, branch_id: int, week_start: date):
         employee = shift.employee
         possible = employee and employee.is_active and employee.branch_id == branch_id and shift.role_id in employee.role_ids
         # What was already worked stays, also if that person has left or changed jobs.
-        was_worked = employee and shift.role_id and shift.date < today(account.company)
+        was_worked = employee and shift.role_id and shift.end_date_time <= local_now(account.company)
         if not (possible or was_worked) or (shift.employee_id, shift.date) in busy:
             lost += 1
             continue

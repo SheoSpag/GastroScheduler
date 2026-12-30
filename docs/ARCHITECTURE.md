@@ -51,7 +51,7 @@ A test goes through **every** route as nobody, employee, manager and owner of an
 ## Two people at once
 
 - Whoever generates or publishes holds the branch alone (`FOR NO KEY UPDATE`), and whoever edits holds it together with others (`FOR SHARE`). Nobody waits: they get a 409 at once.
-- Publishing sends the mark of what was reviewed: the shifts and the errors. If anything has changed, 409 and it is reviewed again.
+- Publishing sends the mark of what was reviewed: the shifts, their breaks and every error. If one of them has changed, 409 and it is reviewed again. A new *warning*, such as an hour with too few people, does not stop it.
 - A shift has a version, which the interface always sends: whoever saves over another person's change gets a 409.
 
 ## Emails

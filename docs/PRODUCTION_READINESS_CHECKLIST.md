@@ -12,7 +12,7 @@ Last review: 30 December 2026, branch `saas-produccion`.
 |---|---|---|
 | **Technical** | | |
 | No P0 or P1 open in the code | ✔ verified | [audit](PRODUCTION_AUDIT.md) |
-| Critical tests pass | ✔ verified | [612 of 612](TESTING_REPORT.md) |
+| Critical tests pass | ✔ verified | [618 of 618](TESTING_REPORT.md) |
 | What existed still works | ✔ verified | the 383 earlier tests, and the scenario on three browsers |
 | Migrations | ✔ verified | on PostgreSQL 17, also from an old database and going back one version |
 | Reproducible builds | ◐ not verified outside | versions with hashes and images by digest. The image has never been built |
@@ -52,7 +52,7 @@ Last review: 30 December 2026, branch `saas-produccion`.
 - [ ] Domain
 - [ ] Server in the EU, with its processing contract signed
 - [ ] Email provider in the EU, with its contract, SPF, DKIM and DMARC
-- [ ] Bucket at another provider, with a key that cannot delete
+- [ ] Bucket at another provider, with a key that cannot delete, and Object Lock or versions
 - [ ] Monitors of the site and of the backups
 
 **It is tried** ([how](DEPLOYMENT.md#rehearsal-before-the-first-customer))
@@ -60,7 +60,7 @@ Last review: 30 December 2026, branch `saas-produccion`.
 - [ ] The four checks of GitHub Actions are green
 - [ ] First installation on a staging server — date:
 - [ ] Update, and one that fails — date:
-- [ ] Restore from the off-site copy with the stored private key — date, and how long it took:
+- [ ] Restore from the off-site copy, with the stored private key, on an **empty new server** — date, and how long it took:
 - [ ] A real email arrives in three different providers — date:
 - [ ] The monitors warn when it is stopped — date:
 - [ ] The portal on a real iPhone and a real Android — date:
@@ -86,7 +86,7 @@ Last review: 30 December 2026, branch `saas-produccion`.
 
 | Stage | What was done | Reviewed by |
 |---|---|---|
-| A. Audit | two rounds, 46 findings | product, independent reviewer, security |
+| A. Audit | three rounds, 59 findings | product, independent reviewer, security, QA |
 | B. Foundations | accounts, links, limits, backups, containers | security, QA |
 | C. Product | publication, portal, requests, rules, rush hours | independent reviewer, QA |
 | D. Infrastructure | update, going back, restore, CI, log, runbooks | independent reviewer, QA |

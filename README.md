@@ -1,6 +1,6 @@
 # GastroScheduler
 
-Weekly shift planning for restaurants. The owner or the manager of a branch describes who works there, in which jobs and when each area is open, and the application plans the whole week with a constraint solver. No planned shift breaks the rules that were set, and when a week is impossible it says exactly which hours cannot be covered and how many people are missing. The manager corrects the draft, publishes it, and each employee sees their shifts on their phone.
+Weekly shift planning for restaurants. The owner or the manager of a branch describes who works there, in which jobs and when each area is open, and the application plans the whole week with a constraint solver. The plan follows the rules that were set, and when a week is impossible it says which hours cannot be covered and how many people are missing. The manager corrects the draft, publishes it, and each employee sees their shifts on their phone.
 
 - **Planner:** OR-Tools CP-SAT, no AI model involved. The same data always meets the same rules.
 - **API:** FastAPI, SQLAlchemy 2, PostgreSQL, Alembic.
@@ -70,6 +70,7 @@ In production the application refuses to start with a weak `SECRET_KEY` or witho
 - Shifts of 4 to 8 hours (10 at most), 11 hours of rest between shifts, and at most 6 working days per week. An area that opens for less than 4 hours gets shifts as long as its opening.
 - Never more than the contracted hours (`monthly_hours * 12 / 52` per week). It gets as close to them as it can, in whole-hour steps. If breaks are not paid, they do not count.
 - A shift belongs to the calendar day on which it starts, also for blocked days. Shifts start from Monday to Sunday of that week, so an area with minimum staff cannot stay open from Sunday until 08:00 or later on Monday.
+- The rest is counted with the times on the clock. On the night of March when the clocks go forward it is really one hour less: the review before publishing warns of it.
 
 They are defined in `app/utils/shift_rules.py`. People who are 16 or 17 are not planned: their shifts are written by hand, with their own limits. If the minimum staff cannot be covered, not even with shifts that start or end every half hour, nothing is saved and the response (422) lists the uncovered hours. `replace_existing` deletes the shifts of the branch in that week, except the pinned ones. What employees see does not change until it is published.
 
@@ -79,7 +80,7 @@ The minimum staff is per area, not per role: a job that must always be covered, 
 
 An area works during its own hours, limited by the branch's hours for that day (`week_day` 0 is Monday). Equal opening and closing times mean "no restriction", a closing time earlier than the opening one means the next day, and `is_closed` closes the branch that day.
 
-Manual shifts follow the same rules, except the staffing, minimum length, weekly days and contracted hours limits, which are shown as warnings before publishing.
+Manual shifts follow the same rules, except the staffing, minimum length, weekly days and contracted hours limits. Before publishing there is a warning if there are too few people, too many days or more hours than the contract; not if a shift is very short or if there are more people than the maximum.
 
 **It does not guarantee that a week is legal.** What is not checked is listed in the interface and in [docs/GDPR_AND_LEGAL_READINESS.md](docs/GDPR_AND_LEGAL_READINESS.md#working-time). It is a plan, not a record of the hours worked.
 

@@ -36,8 +36,10 @@ function changeLine(change) {
   const { before, after } = change;
   const place = (part) => [part.role, part.area].filter(Boolean).join(", ");
   const samePlace = before && after && place(before) === place(after);
+  const onlyBreak = samePlace && rangeOf(before) === rangeOf(after);
   return h("li", { class: "line change-line" }, h("div", { class: "grow" }, h("strong", null, change.name), h("span", { class: "muted" }, ` ${shortDate(change.date)}`),
-    h("span", { class: "cell-sub" }, before && h("del", null, rangeOf(before), !samePlace && ` ${place(before)}`), before && after && " ahora ", after && h("ins", null, `${rangeOf(after)} ${place(after)}`))),
+    h("span", { class: "cell-sub" }, before && !onlyBreak && h("del", null, rangeOf(before), !samePlace && ` ${place(before)}`), before && after && !onlyBreak && " ahora ", after && h("ins", null, `${rangeOf(after)} ${place(after)}`),
+      before && after && before.break_minutes !== after.break_minutes && `, con ${after.break_minutes} minutos de pausa en vez de ${before.break_minutes}`)),
   h("span", { class: `status status-${{ added: "good", changed: "warn", removed: "bad" }[change.kind]}` }, { added: "Nuevo", changed: "Cambia", removed: "Se quita" }[change.kind]));
 }
 

@@ -11,6 +11,14 @@ cd "$(dirname "$0")/.."
 
 compose() { sh deploy/compose.sh "$@"; }
 fail() { echo "$1" >&2; exit 1; }
+# Before the change. The version that runs is checked out again, so that its files and the next commands agree.
+leave() {
+    if [ -n "$old" ] && [ "$old" != "$new" ]; then
+        git checkout --quiet --detach "$old"
+        fail "$1 Version $old still runs and is checked out again. To repeat it: git checkout $new"
+    fi
+    fail "$1"
+}
 save() { printf 'APP_VERSION=%s\nALLOW_NEWER_SCHEMA=%s\n' "$1" "$2" > .deployed; }
 start() { compose up -d --no-build --wait --wait-timeout 240 app caddy; }
 
@@ -22,24 +30,29 @@ update() {
         *) sed -n '2,8p' deploy/update.sh; exit 2 ;;
     esac
     [ -z "$(git status --porcelain --untracked-files=no)" ] || fail "There are changes that are not in any version. Nothing was done."
-    engine=$(docker version --format '{{.Server.Version}}')
-    [ "${engine%%.*}" -ge 28 ] || fail "Docker Engine 28 or newer is needed, and this is $engine. Nothing was done."
-
     new=$(git rev-parse --short=12 HEAD)
     old=$(sed -n 's/^APP_VERSION=//p' .deployed 2>/dev/null || true)
+    engine=$(docker version --format '{{.Server.Version}}')
+    [ "${engine%%.*}" -ge 28 ] || leave "Docker Engine 28 or newer is needed, and this is $engine."
+
     # Only a version that was made from an older one needs it: see docs/DEPLOYMENT.md
     newer=${ALLOW_NEWER_SCHEMA:-false}
+    # Repeating the version to which it went back: it still needs it.
+    if [ "$old" = "$new" ]; then newer=${ALLOW_NEWER_SCHEMA:-$(sed -n 's/^ALLOW_NEWER_SCHEMA=//p' .deployed)}; fi
     export APP_VERSION="$new" ALLOW_NEWER_SCHEMA="$newer"
 
-    compose build --pull app backup
-    compose run --rm --no-deps -T caddy caddy validate --config /etc/caddy/Caddyfile >/dev/null
+    compose build --pull app backup || leave "It could not be built."
+    compose run --rm --no-deps -T caddy caddy validate --config /etc/caddy/Caddyfile >/dev/null || leave "The Caddyfile is not valid."
 
-    # The database says if there is something to lose, not the file .deployed, which can be missing.
-    [ -n "$(compose ps --status running -q db)" ] || compose up -d --wait db
-    if [ "$(compose exec -T db psql -XU postgres -d gastro -Atc "SELECT to_regclass('alembic_version') IS NOT NULL" </dev/null)" = t ]; then
+    # The database says if there is something to lose, not the file .deployed, which can be missing. If it does not
+    # answer, that is not a no.
+    compose up -d --no-recreate --wait db || leave "The database does not start."
+    tables=$(compose exec -T db psql -XU postgres -d gastro -Atc "SELECT to_regclass('alembic_version') IS NOT NULL" </dev/null) || tables=
+    case "$tables" in t|f) ;; *) leave "The database does not say if it has data." ;; esac
+    if [ "$tables" = t ]; then
         if [ "$backup" = yes ]; then
             echo "Backup before the change"
-            compose run --rm --no-deps -T backup now || fail "Without a backup nothing changes. In an emergency: sh deploy/update.sh --without-backup"
+            compose run --rm --no-deps -T backup now || leave "Without a backup nothing changes. In an emergency, --without-backup."
         else
             echo "WARNING: without a backup before the change" >&2
         fi

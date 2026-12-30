@@ -57,7 +57,7 @@ The application **checks some rules and does not guarantee that a plan is legal*
 |---|---|
 | Shifts of 8 h at most, breaks included. A company can raise it to 10, and then has to watch the average itself | ArbZG §3 |
 | Breaks: 30 min over 6 h, 45 over 9 h | ArbZG §4 |
-| Rest of 11 h between shifts, also when the clock changes | ArbZG §5 |
+| Rest of 11 h between shifts. On the night when the clocks go forward it is only a **warning**: the planner itself can leave 10 real hours | ArbZG §5 |
 | Up to 48 h a week by default: a warning | ArbZG §3 |
 | 16 and 17 years: from 6 to 22, up to 8 h, 12 h of rest, their breaks | JArbSchG §§8, 11, 13, 14 |
 | Notice of 4 days: a warning | TzBfG §12 (on-call work) |

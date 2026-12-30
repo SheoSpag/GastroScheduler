@@ -29,7 +29,7 @@ Facts that limit every decision: one operator with no on-call team, no customers
 
 **From the reviewer.** Publish with the branch locked for oneself. Check everything again on publishing, because an absence can arrive after the review. Store the names of area and job as text, so that deleting an area does not delete history. Do not invent versions for old weeks. All accepted.
 
-**Changed from the proposal.** The counter of changes became a hash of the content of the week (`_revision`). A counter has to be raised in every place that touches a shift, cascades included, and one that is forgotten publishes something nobody saw. The later audit added the errors to it: before, accepting one error also accepted a second one that had just appeared.
+**Changed from the proposal.** The counter of changes became a hash of the content of the week (`_revision`). A counter has to be raised in every place that touches a shift, cascades included, and one that is forgotten publishes something nobody saw. The later audits added the errors and the breaks to it: before, accepting one error also accepted a second one that had just appeared.
 
 **Disagreement.** The reviewer wanted to remove `shift.version`, because an optional check protects nobody. It was kept, because the interface **always** sends it. Without it, two managers with the same shift open overwrite each other without knowing.
 
@@ -110,7 +110,7 @@ What is not checked is written in the interface: averages, free Sundays, night w
 
 ## D13. Time zone
 
-**Decision.** Each company has one, and it decides what "today" is. Shifts keep the local time. On the two nights when the clock changes, the review measures the real rest and the real length.
+**Decision.** Each company has one, and it decides what "today" is. Shifts keep the local time. On the two nights when the clock changes, the review measures the real rest and the real length, and warns. The planner does not leave the extra hour: demanding it could make a whole week impossible for one night a year.
 
 ## Decided during the audits
 

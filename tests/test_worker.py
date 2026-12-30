@@ -72,6 +72,7 @@ def test_one_broken_email_does_not_stop_the_others(db, account, emails, monkeypa
         worker.deliver_pending()
     db.expire_all()
     assert (good.status, broken.status, broken.attempts, len(emails)) == ("sent", "failed", len(worker.RETRIES) + 1, 1)
+    assert good.account.mail_failed  # the manager finds out
 
 
 def test_the_emails_about_an_account_go_first(db, account, emails, monkeypatch):
@@ -131,7 +132,7 @@ def test_every_text_in_every_language(db, account):
             subject, plain, html = render(kind, account, data)
             assert "{" not in subject + plain + html and "\n" not in subject
             assert "<script>" not in html and "http://evil" not in plain and "www.evil" not in plain
-            assert settings.public_base_url in plain or kind == "email_changed"
+            assert settings.public_base_url in plain or kind in ("email_changed", "access_removed")
         assert set(TEXTS[kind]) == {"es", "en", "de"}
 
 

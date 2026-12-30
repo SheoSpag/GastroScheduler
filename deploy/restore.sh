@@ -24,11 +24,19 @@ admin -d postgres -c "DROP DATABASE IF EXISTS gastro_restoring" -c "CREATE DATAB
 # From the standard input, as the user of the application: a file can bring code, and that user can do nothing else.
 # If it fails, the application has not even stopped.
 compose exec -T db pg_restore --exit-on-error --single-transaction --no-owner --no-privileges -U gastro -d gastro_restoring
-echo "The backup has $(admin -d gastro_restoring -c "SELECT count(*) FROM company") companies and shifts until $(admin -d gastro_restoring -c "SELECT coalesce(max(date)::text, 'never') FROM shift")."
+companies=$(admin -d gastro_restoring -c "SELECT count(*) FROM company")
+# A new server makes a backup of its empty database the first day: it is newer than the one that is wanted.
+[ "$companies" -gt 0 ] || { echo "That backup is empty: look for an older one. Nothing was done." >&2; exit 1; }
+echo "The backup has $companies companies and shifts until $(admin -d gastro_restoring -c "SELECT coalesce(max(date)::text, 'never') FROM shift")."
 
 compose stop app backup
 admin -d postgres -c "SELECT count(pg_terminate_backend(pid)) FROM pg_stat_activity WHERE datname IN ('gastro', 'gastro_restoring')" >/dev/null
-admin -d postgres -c "ALTER DATABASE gastro RENAME TO $before" -c "ALTER DATABASE gastro_restoring RENAME TO gastro"
+# Both names or none
+if ! admin -1 -d postgres -c "ALTER DATABASE gastro RENAME TO $before" -c "ALTER DATABASE gastro_restoring RENAME TO gastro"; then
+    compose up -d --no-build --wait --wait-timeout 240 || true
+    echo "The database could not be changed, and the application runs again with the one it had." >&2
+    exit 1
+fi
 status=0
 if ! compose up -d --no-build --wait --wait-timeout 240 app caddy; then
     echo "The application does not start with the backup: sh deploy/compose.sh logs app" >&2
@@ -39,7 +47,7 @@ cat <<TEXT
 
 The previous database is now $before. To go back to it:
   sh deploy/compose.sh stop app backup
-  sh deploy/compose.sh exec db psql -U postgres -c 'ALTER DATABASE gastro RENAME TO gastro_discarded' -c 'ALTER DATABASE $before RENAME TO gastro'
+  sh deploy/compose.sh exec db psql -1 -U postgres -c 'ALTER DATABASE gastro RENAME TO gastro_discarded' -c 'ALTER DATABASE $before RENAME TO gastro'
   sh deploy/compose.sh up -d --no-build --wait
 
 Still to do, from docs/DISASTER_RECOVERY.md: change SECRET_KEY, repeat the deletions that were asked for after

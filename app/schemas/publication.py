@@ -31,6 +31,7 @@ class ShiftSummary(BaseModel):
     end_date_time: datetime
     area: str
     role: Optional[str]
+    break_minutes: int
 
 class Change(BaseModel):
     employee_id: int

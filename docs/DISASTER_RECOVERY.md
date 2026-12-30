@@ -70,13 +70,14 @@ The new database is prepared apart. If the file is damaged, the application has 
 
 ## The server is lost
 
-1. A new server, prepared as in [DEPLOYMENT.md](DEPLOYMENT.md#what-is-needed).
-2. Clone the repository and check out **the same version or a newer one** than the backup.
-3. Put back `.env.production` from the password manager with a **new** `SECRET_KEY`, and `deploy/backup-key.asc`.
-4. `sh deploy/update.sh`. It starts empty.
-5. Change the DNS records to the new address.
-6. Download the last copy from the off-site bucket with your own account, not with the key of the server, and restore it as above.
-7. If somebody could have entered the old server, follow *Security incident* in [OPERATIONS.md](OPERATIONS.md#security-incident) too.
+1. **First download the last copy** from the off-site bucket, with your own account and not with the key of the server. The new server will soon upload one of its empty database, with a later date.
+2. A new server, prepared as in [DEPLOYMENT.md](DEPLOYMENT.md#what-is-needed).
+3. Clone the repository and check out **the same version or a newer one** than the backup.
+4. Put back `.env.production` from the password manager with a **new** `SECRET_KEY`, and `deploy/backup-key.asc`.
+5. Change the DNS records to the new address, so that Caddy can obtain the certificate.
+6. `sh deploy/update.sh`. It starts empty.
+7. Restore the copy as above. `restore.sh` refuses one without companies.
+8. If somebody could have entered the old server, follow *Security incident* in [OPERATIONS.md](OPERATIONS.md#security-incident) too.
 
 ## What can happen
 
@@ -89,7 +90,7 @@ The new database is prepared apart. If the file is damaged, the application has 
 | Somebody deletes a person or a branch | restore in another place and copy by hand | up to 24 h |
 | The database is damaged | restore | up to 24 h |
 | The server or the provider is lost | new server and the off-site copy | up to 24 h |
-| An intruder deletes the server and its copies | the key of the server cannot delete the off-site copies | up to 24 h |
+| An intruder deletes the server and its copies | the key of the server cannot delete the off-site copies, and Object Lock or the versions of the bucket keep them from being overwritten. **Without either of these, they can be lost** | up to 24 h |
 | The private key is lost | **nothing.** Make a new one the same day, and a backup with it | every old backup |
 
 ## Rehearsal

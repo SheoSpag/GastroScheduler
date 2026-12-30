@@ -86,6 +86,8 @@ insist() {
 
 loop() {
     hour=${BACKUP_HOUR:-3}
+    case "$hour" in 0[0-9]) hour=${hour#0} ;; esac  # with the zero it would be octal
+    case "$hour" in [0-9]|1[0-9]|2[0-3]) ;; *) say WARNING "BACKUP_HOUR is not an hour from 0 to 23: 3 is used"; hour=3 ;; esac
     [ -n "${BACKUP_REMOTE:-}" ] || say WARNING "BACKUP_REMOTE is none: if this server is lost, so are its backups"
     [ -n "${BACKUP_PING_URL:-}" ] || say WARNING "BACKUP_PING_URL is none: nobody will know if the backups stop"
     [ "$(age)" -lt 86400 ] || insist

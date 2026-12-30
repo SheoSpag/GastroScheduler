@@ -85,7 +85,7 @@ Somebody has seen or changed what they should not, or it seems so.
 
 ## An update failed
 
-`update.sh` already went back, or did not change anything, and says which. Look at the last lines it printed. The number of the version that runs is in `.deployed`.
+`update.sh` already went back, and the version that runs is the one that is checked out. Look at the last lines it printed. Its number is in `.deployed`.
 
 - **"Version … does not work either":** the cause is probably not the code. Look at the disk, the settings and `logs db`.
 - **"its BACKUPS DO NOT":** the site works. See *A backup failed*, today.

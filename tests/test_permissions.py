@@ -27,7 +27,7 @@ BEFORE_CHANGING_PASSWORD = {("GET", "/auth/me"), ("POST", "/auth/logout"), ("POS
 
 NEW_AREA = {"opening_time": "10:00", "closing_time": "18:00", "minimum_staff": 0, "maximum_staff": 2, "name": "New", "branch_id": 1}
 WEEK = "2025-07-07"
-REVISION = _revision([Shift(employee_id=1, role_id=1, start_date_time=datetime(2025, 7, 9, 10), end_date_time=datetime(2025, 7, 9, 15))], [])
+REVISION = _revision([Shift(employee_id=1, employee=Employee(is_minor=False), role_id=1, start_date_time=datetime(2025, 7, 9, 10), end_date_time=datetime(2025, 7, 9, 15))], [])
 NEW_SHIFT = {"start_date_time": "2025-07-14T10:00:00", "end_date_time": "2025-07-14T15:00:00", "date": "2025-07-14", "role_id": 1, "employee_id": 1}
 
 # Every route that needs an account, used on the branch 1 of the company 1 (all its rows have the id 1).

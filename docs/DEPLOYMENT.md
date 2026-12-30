@@ -23,7 +23,7 @@ Never copy passwords, keys or data between them. Staging runs exactly the same f
 | Docker | Engine **28 or newer** with the Compose plugin, from Docker's own repository. `update.sh` refuses older ones |
 | Domain | an A record, and an AAAA one only if the server has IPv6 |
 | Email | an SMTP account of an EU provider, with SPF, DKIM and DMARC set up for the domain |
-| Off-site copies | an S3 bucket at **another provider**, with a key that can write but not delete, and a rule that deletes objects after the chosen days |
+| Off-site copies | an S3 bucket at **another provider**, with a key that can write but not delete, **Object Lock or versions turned on** (a key that writes can also overwrite), and a rule that deletes objects after the chosen days |
 | Watching | a free account at a service like healthchecks.io (backups) and an uptime monitor |
 
 Protect the server first: SSH only with keys, automatic security updates, and the provider's firewall open for 22, 80 and 443 only.
@@ -62,11 +62,11 @@ Only a version whose checks are green in GitHub Actions. Protect the branch `mai
 git fetch --tags && git checkout v1.1.0 && sh deploy/update.sh
 ```
 
-It does this, and stops at the first thing that fails:
+It does this. If something fails before step 4, the old version keeps running and is checked out again, and it says how to repeat the update.
 
 1. Refuses files that were changed by hand and old versions of Docker.
 2. Builds the images and checks Caddy's file. The old version keeps running.
-3. If the database has tables, makes a backup, restores it on trial and encrypts it. **Without a backup nothing changes.** In an emergency: `--without-backup`.
+3. If the database has tables, makes a backup, restores it on trial and encrypts it. **Without a backup, or if the database does not answer, nothing changes.** In an emergency: `--without-backup`.
 4. Starts the new version, which updates the database in a single transaction.
 5. If it is not healthy within four minutes, **goes back by itself**: checks out the previous version, starts it and writes it in `.deployed`.
 6. Starts the backups again, and keeps the images of the last two versions.
@@ -81,7 +81,7 @@ The new version started but has a mistake:
 git checkout v1.0.0 && ALLOW_NEWER_SCHEMA=true sh deploy/update.sh
 ```
 
-`ALLOW_NEWER_SCHEMA=true` lets the older code use tables that a newer version made. It is written in `.deployed`, so restarts keep it, and disappears with the next normal update.
+`ALLOW_NEWER_SCHEMA=true` lets the older code use tables that a newer version made. It is written in `.deployed`, so restarts keep it, and disappears with the next update to another version.
 
 - This only works while migrations add things. A migration that removes or renames must be split in two releases: stop using it, and remove it in the next one.
 - **It works from this release onwards.** The versions before migration `0003` cannot use its tables, so there is no way back to them without restoring a backup.

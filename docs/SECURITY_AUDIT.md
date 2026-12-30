@@ -14,7 +14,7 @@ Two independent audits: one of the code as it was, and one of the new version, w
 | Somebody from outside | to guess passwords, take somebody's account | limits, same answer for everything, links that work once |
 | Another web page | to act in the name of somebody with an open session | header, origin and `SameSite` |
 | Whoever steals a backup | everybody's data | encrypted with a key that is not on the server |
-| Whoever enters the server | everything | **they can read it.** It only limits the damage: it cannot delete the off-site copies nor read the old ones |
+| Whoever enters the server | everything | **they can read it.** It only limits the damage: it cannot read the old copies, nor delete the off-site ones. **Nor overwrite them, only if the bucket keeps versions** |
 
 ## What was tried
 
@@ -41,7 +41,7 @@ Two independent audits: one of the code as it was, and one of the new version, w
 | A02 Cryptography | bcrypt; HTTPS with HSTS; encrypted backups. **The disk of the server is not encrypted by us**: ask the provider for it |
 | A03 Injection | SQLAlchemy with parameters; the interface writes text as text; strict CSP without inline code |
 | A04 Design | limits of attempts and size, drafts apart, links that work once |
-| A05 Configuration | it does not start in production with a weak key or without HTTPS; `/docs` disabled; containers without privileges and read-only |
+| A05 Configuration | it does not start in production with a weak key or without HTTPS; `/docs` disabled; the application, Caddy and the backups run without privileges and read-only; the database, without new privileges |
 | A06 Components | versions and hashes fixed, Dependabot, `pip-audit` |
 | A07 Authentication | 12 characters at least, common ones refused, limits. **No second factor** |
 | A08 Integrity | images by digest and actions by commit. Versions of the application are not signed |
@@ -55,6 +55,7 @@ Sessions: `HttpOnly`, `Secure`, `SameSite=Lax`, `__Host-`; 12 hours for whoever 
 | Sev. | | Recommendation |
 |---|---|---|
 | P2 | **An old `SECRET_KEY` is in the public history** (`app/auth/jwt_auth.py`, commit `48afd09`) | production does not accept it, because it is too short. **If you ever used it anywhere, change it there.** Deleting it from the history does not help: it has already been public |
+| P2 | Whoever controls the server can overwrite the off-site copies if the bucket allows it | Object Lock or versions, in the [requirements](DEPLOYMENT.md#what-is-needed) |
 | P2 | No second factor for owners | before opening the sign-up, or if a customer asks |
 | P2 | An address can be reserved by another company for 8 days with an invitation | table of memberships ([D2](ARCHITECTURAL_DECISIONS.md#d2-access-of-employees)) |
 | P3 | `test_db.sqlite3`, an old test database, is in the public history | its 15 versions were looked at: invented employees, in one of them two first names without surnames. No accounts |

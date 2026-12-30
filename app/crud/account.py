@@ -216,7 +216,12 @@ def invite_employee(db: Session, account: Account, employee_id: int, email: str 
 
 def remove_employee_access(db: Session, account: Account, employee_id: int):
     get_visible(db, account, Employee, employee_id)
-    db.query(Account).filter(Account.employee_id == employee_id).delete(synchronize_session=False)
+    removed = db.query(Account).filter(Account.employee_id == employee_id).first()
+    if removed:
+        if removed.has_email and removed.is_verified:
+            # In the name of whoever removes it, because the emails of an account are deleted with it.
+            queue_mail(db, account, "access_removed", to_email=removed.email, language=removed.language)
+        db.query(Account).filter(Account.id == removed.id).delete(synchronize_session=False)
     record(db, account, "employee.access_removed", employee_id)
     db.commit()
 

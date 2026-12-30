@@ -4,8 +4,8 @@ Results of 30 December 2026, on Windows 11, Python 3.12 and PostgreSQL 17. GitHu
 
 | | Result |
 |---|---|
-| Automatic tests with PostgreSQL | **612 passed**, 0 failed |
-| The same with SQLite | 591 passed, 21 skipped (they need PostgreSQL) |
+| Automatic tests with PostgreSQL | **618 passed**, 0 failed |
+| The same with SQLite | 597 passed, 21 skipped (they need PostgreSQL) |
 | A restaurant from beginning to end | 19 of 19 steps, on Chrome, Firefox and WebKit (the engine of Safari) |
 | 29 screens, on a computer and a telephone | none wider than the screen, no errors in the page |
 | `ruff`, `shellcheck`, `pip-audit` | nothing |
@@ -19,14 +19,14 @@ Nothing was removed from the 383 tests that existed. Those that changed did so b
 | Tests | Files |
 |---|---|
 | Every route as nobody, employee, manager, owner and another company; ids in the body; the record of activity (218) | `test_permissions.py` |
-| Login, links by email, sessions, invitations, end of the subscription (48) | `test_auth.py`, `test_accounts.py` |
+| Login, links by email, sessions, invitations, end of the subscription (49) | `test_auth.py`, `test_accounts.py` |
 | Limits of attempts (18) | `test_rate_limit.py` |
 | Planner: rules, nights, rush hours, breaks, impossible weeks and their explanation, large teams (70) | `test_scheduler.py`, `test_schedule.py` |
-| Publication, versions, changes, requests, announcements, minors, clock changes (31) | `test_publication.py` |
+| Publication, versions, changes, requests, announcements, minors, clock changes (34) | `test_publication.py` |
 | Simultaneous requests, migrations and going back one version, only with PostgreSQL (21) | `test_postgres.py` |
 | Queue of emails, retries, cleaning, alerts, health (22) | `test_worker.py` |
 | Settings of production, headers, CSRF, errors (55) | `test_config.py`, `test_web.py` |
-| Update, going back and restore, with a simulated `docker` (10) | `test_deploy_scripts.py` |
+| Update, going back and restore, with a simulated `docker` (12) | `test_deploy_scripts.py` |
 | Companies, branches, areas, jobs, people, absences, console (103) | the others |
 | Imports of the interface and translations (16) | `test_interface.py` |
 

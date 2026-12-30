@@ -171,6 +171,17 @@ def test_an_invitation_handed_over_does_not_verify_the_email(branch, browser, db
     assert db.query(AuditEntry).filter(AuditEntry.action == "employee.invited").one().data == {"by": "link"}
 
 
+def test_removing_the_access_is_told(branch, browser, emails, db):  # noqa: F811
+    """Otherwise a manager could take the account of an employee without them knowing, by removing it and inviting another address."""
+    branch.post("/employee/1/invite", json={"email": "ana@example.com", "language": "de"})
+    branch.delete("/employee/1/access")
+    assert [email["data"]["to"] for email in emails] == ["ana@example.com"]  # only the invitation: nobody had accepted it
+    branch.post("/employee/1/invite", json={"email": "ana@example.com", "language": "de"})
+    browser.post("/auth/accept-invitation", json={"token": token_in(emails[-1]), "password": NEW_PASSWORD, "language": "de"})
+    assert branch.delete("/employee/1/access").status_code == 204
+    assert (emails[-1]["data"]["to"], emails[-1]["data"]["subject"]) == ("ana@example.com", "Du hast keinen Zugriff mehr auf deine Schichten")
+
+
 def test_when_an_employee_leaves(branch, browser, db):  # noqa: F811
     token = branch.post("/employee/1/invite", json={}).json()["link"].split("token=")[1]
     browser.post("/auth/accept-invitation", json={"token": token, "password": NEW_PASSWORD})

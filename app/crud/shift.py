@@ -9,6 +9,7 @@ from app.crud.audit import record
 from app.exceptions.customError import CustomError
 from app.models import Account, DaySettings, Employee, Lock, Role, Shift
 from app.schemas.shift import ShiftCreate, ShiftUpdate
+from app.utils.clock import now
 from app.utils.shift_rules import MINOR_EARLIEST, MINOR_LATEST, MINOR_REST_MINUTES, MINOR_SHIFT_MINUTES, SchedulingRules, merge, open_intervals
 
 
@@ -27,58 +28,60 @@ def get_employee_shifts_by_month_number(db: Session, account: Account, month_num
 def _hours(minutes: int) -> str:
     return f"{minutes / 60:g}"
 
-def find_problem(employee, role, start: datetime, end: datetime, openings, is_blocked: bool, others, rules: SchedulingRules):
+def find_problems(employee, role, start: datetime, end: datetime, openings, is_blocked: bool, others, rules: SchedulingRules, is_record: bool = False):
     """
-    The first rule that a shift does not meet, as (status code, text), or None. The weekly generator applies
-    the same ones in its model. `openings` are minutes from the midnight of its day and `others` the shifts
-    of that person from the day before to the day after.
+    The rules that a shift does not meet, as (status code, text). The weekly generator applies the same ones in
+    its model. `openings` are minutes from the midnight of its day and `others` the shifts of that person from
+    the day before to the day after. If it `is_record` of what that person already worked, it does not matter
+    that they have left since, or changed jobs.
     """
     conflict, invalid = status.HTTP_409_CONFLICT, status.HTTP_422_UNPROCESSABLE_CONTENT
     midnight = datetime.combine(start.date(), time())
 
-    if not employee.is_active:
-        return conflict, "The employee is not active"
-    if role not in employee.roles:
-        return conflict, "The employee does not have the role assigned"
-    if role.area.branch_id != employee.branch_id:
-        return conflict, "The role must belong to the same branch as the employee"
+    if not is_record:
+        if not employee.is_active:
+            yield conflict, "The employee is not active"
+        if role not in employee.roles:
+            yield conflict, "The employee does not have the role assigned"
+        if role.area.branch_id != employee.branch_id:
+            yield conflict, "The role must belong to the same branch as the employee"
     if start >= end:
-        return invalid, "Shift end time must be after start time"
+        yield invalid, "Shift end time must be after start time"
+        return
 
     longest, rest = rules.max_shift_minutes, rules.min_rest_minutes
     if employee.is_minor:
         longest, rest = min(longest, MINOR_SHIFT_MINUTES), max(rest, MINOR_REST_MINUTES)
         if start < midnight + timedelta(minutes=MINOR_EARLIEST) or end > midnight + timedelta(minutes=MINOR_LATEST):
-            return conflict, "Someone under 18 can only work between 6:00 and 22:00"
+            yield conflict, "Someone under 18 can only work between 6:00 and 22:00"
     if end - start > timedelta(minutes=longest):
-        return invalid, f"A shift cannot be longer than {_hours(longest)} hours"
+        yield invalid, f"A shift cannot be longer than {_hours(longest)} hours"
     if not any(midnight + timedelta(minutes=opening) <= start and end <= midnight + timedelta(minutes=closing) for opening, closing in openings):
-        return invalid, "The shift is outside the working hours of the area"
+        yield invalid, "The shift is outside the working hours of the area"
     if is_blocked:
-        return conflict, "The employee has that day blocked"
+        yield conflict, "The employee has that day blocked"
 
     for other in others:
         if other.date == start.date():
-            return conflict, "The employee already has a shift for that day"
-        if start < other.end_date_time + timedelta(minutes=rest) and other.start_date_time < end + timedelta(minutes=rest):
-            return conflict, f"The employee must rest {_hours(rest)} hours between shifts"
-    return None
+            yield conflict, "The employee already has a shift for that day"
+        elif start < other.end_date_time + timedelta(minutes=rest) and other.start_date_time < end + timedelta(minutes=rest):
+            yield conflict, f"The employee must rest {_hours(rest)} hours between shifts"
 
 def openings_of(area, settings, day):
     """When the area is open around a day. A shift may belong to the previous day's opening, if it closes after midnight."""
     return merge(open_intervals(area, settings, range(-1, 2), day.weekday()))
 
-def validate_shift(db: Session, account: Account, employee, role, start: datetime, end: datetime, shift_id: int | None = None):
+def validate_shift(db: Session, account: Account, employee, role, start: datetime, end: datetime, shift_id: int | None = None, is_record: bool = False):
     """The employee's row must be locked: otherwise two shifts saved at once would not see each other."""
     day = start.date()
     settings = {item.week_day: item for item in db.query(DaySettings).filter(DaySettings.branch_id == role.area.branch_id)}
     nearby = db.query(Shift).filter(Shift.employee_id == employee.id, Shift.date >= day - timedelta(days=1), Shift.date <= day + timedelta(days=1))
-    problem = find_problem(
+    problems = find_problems(
         employee, role, start, end, openings_of(role.area, settings, day),
         is_blocked=db.query(Lock.id).filter(Lock.employee_id == employee.id, Lock.locked_date == day).first() is not None,
-        others=[other for other in nearby if other.id != shift_id], rules=account.company.rules,
+        others=[other for other in nearby if other.id != shift_id], rules=account.company.rules, is_record=is_record,
     )
-    if problem:
+    if problem := next(problems, None):
         raise CustomError(*problem)
 
 def _in_audit(shift: Shift):
@@ -120,7 +123,10 @@ def update_shift(db: Session, account: Account, shift_id: int, shift: ShiftUpdat
     lock_branch(db, employee.branch_id)
     lock_row(db, employee)
     if updated_data.keys() - {"is_pinned"}:  # pinning changes nothing of the shift itself
-        validate_shift(db, account, employee, role, start, end, shift_id=shift_id)
+        same = (employee.id, role.id) == (searched_shift.employee_id, searched_shift.role_id)
+        moment = now(account.company)
+        is_record = same and searched_shift.end_date_time <= moment and end <= moment
+        validate_shift(db, account, employee, role, start, end, shift_id=shift_id, is_record=is_record)
 
     for key, value in updated_data.items():
         setattr(searched_shift, key, value)

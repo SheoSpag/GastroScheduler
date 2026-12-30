@@ -52,7 +52,7 @@ def deliver_pending():
             except Exception:
                 # Only this one: the others are of other people. It stays waiting, with its attempts counted.
                 logger.exception("The email %s could not be made", mail_id)
-                _give_up_if_it_was_the_last(mail_id)
+                _note_that_it_failed(mail_id)
 
 def _take() -> list:
     with SessionLocal() as db:
@@ -91,11 +91,16 @@ def _deliver(mail_id: int):
 def _finish(db: Session, mail_id: int, status: str):
     db.query(Mail).filter(Mail.id == mail_id).update({"status": status, "data": {}, "to_email": None})
 
-def _give_up_if_it_was_the_last(mail_id: int):
+def _note_that_it_failed(mail_id: int):
     with SessionLocal() as db:
-        if db.query(Mail.id).filter(Mail.id == mail_id, Mail.attempts > len(RETRIES)).first():
+        mail = db.get(Mail, mail_id)
+        if not mail:
+            return
+        if not mail.to_email:
+            db.query(Account).filter(Account.id == mail.account_id).update({"mail_failed": True})
+        if mail.attempts > len(RETRIES):
             _finish(db, mail_id, "failed")
-            db.commit()
+        db.commit()
 
 def _is_wanted(mail: Mail) -> bool:
     account = mail.account

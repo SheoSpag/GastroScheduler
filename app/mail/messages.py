@@ -10,7 +10,7 @@ from app.config import settings
 from app.models import Account
 
 # These go out even if the account has not verified its address or does not want notifications.
-ABOUT_THE_ACCOUNT = ("verify_email", "reset_password", "invitation", "change_email", "email_changed", "password_changed")
+ABOUT_THE_ACCOUNT = ("verify_email", "reset_password", "invitation", "change_email", "email_changed", "access_removed", "password_changed")
 
 HELLO = {"es": "Hola:", "en": "Hello,", "de": "Hallo,"}
 
@@ -79,6 +79,19 @@ TEXTS = {
     ), "de": (
         "Die E-Mail-Adresse deines Kontos wurde geändert",
         "Das GastroScheduler-Konto mit dieser Adresse verwendet jetzt eine andere. Wenn du das nicht warst, melde dich sofort bei der Verwaltung deines Betriebs.",
+        None,
+    )},
+    "access_removed": {"es": (
+        "Ya no tenés acceso a tus turnos",
+        "{company} quitó el acceso de esta dirección a GastroScheduler. Si seguís trabajando ahí y no te avisaron, preguntale a tu encargado.",
+        None,
+    ), "en": (
+        "You no longer have access to your shifts",
+        "{company} removed the access of this address to GastroScheduler. If you still work there and nobody told you, ask your manager.",
+        None,
+    ), "de": (
+        "Du hast keinen Zugriff mehr auf deine Schichten",
+        "{company} hat den Zugriff dieser Adresse auf GastroScheduler entfernt. Wenn du dort noch arbeitest und nichts davon weißt, frag deine Vorgesetzten.",
         None,
     )},
     "password_changed": {"es": (
@@ -165,7 +178,8 @@ def link_for(kind: str, account: Account, data: dict) -> str:
 
 def render(kind: str, account: Account, data: dict):
     """(subject, plain text, HTML)."""
-    language = account.language if account.language in TEXTS[kind] else "es"
+    wanted = data.get("language", account.language)
+    language = wanted if wanted in TEXTS[kind] else "es"
     subject, text, button = TEXTS[kind][language]
 
     def day(value):

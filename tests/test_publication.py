@@ -157,6 +157,57 @@ def test_the_past_does_not_need_whoever_left(branch):  # noqa: F811
     assert branch.get(past).json()["changes"] == []
 
 
+def test_what_ended_today_is_also_a_record(branch, monkeypatch):  # noqa: F811
+    """Someone works from 10 to 16 and leaves at 18: that shift is as good as those of yesterday."""
+    from app.crud import employee, publication, shift as shifts
+    moment = datetime(2027, 1, 4, 12)
+    for module, name in ((employee, "now"), (publication, "local_now"), (shifts, "now")):
+        monkeypatch.setattr(module, name, lambda company: moment)
+    branch.post("/shift/", json=shift())
+    publish(branch)
+    leave = {"is_active": False}
+    assert branch.patch("/employee/1", json=leave).status_code == 409
+    moment = datetime(2027, 1, 4, 18)
+    assert branch.patch("/employee/1", json=leave).status_code == 200
+    assert details(branch.get(WEEK).json(), "error") == []
+    assert branch.post(f"{WEEK}/restore").json() == {"left_out": 0}
+    # Their hours can still be corrected, but not moved to what has not happened yet
+    [saved] = branch.get(f"/branch/1/shifts?from={MONDAY}&to={MONDAY}").json()
+    def change(end):
+        return branch.patch(f"/shift/{saved['id']}", json={"start_date_time": saved["start_date_time"], "end_date_time": end}).status_code
+    assert change("2027-01-04T15:30:00") == 200
+    assert change("2027-01-04T18:30:00") == 409
+
+
+def test_an_error_does_not_hide_another_one(branch):  # noqa: F811
+    branch.post("/shift/", json=shift())
+    branch.patch("/employee/1", json={"is_minor": True})
+    branch.patch("/company/1/settings", json={"min_shift_minutes": 60, "max_shift_minutes": 300})
+    seen = branch.get(WEEK).json()
+    assert details(seen, "error") == ["A shift cannot be longer than 5 hours"]
+    branch.post("/lock/", json={"locked_date": MONDAY, "employee_id": 1})
+    assert branch.post(f"{WEEK}/publish", json={"revision": seen["revision"], "accept_issues": True}).status_code == 409
+    assert set(details(branch.get(WEEK).json(), "error")) == {"A shift cannot be longer than 5 hours", "The employee has that day blocked"}
+
+
+def test_a_different_break_is_published(branch, employee):  # noqa: F811
+    """The employee has to know it, although the times are the same."""
+    past = "/branch/1/schedule/2025-01-06"
+    branch.post("/shift/", json=shift(day="2025-01-06", end="17:00:00"))
+    branch.post("/shift/", json=shift(end="17:00:00"))
+    publish(branch, past)
+    publish(branch)
+    seen = branch.get(WEEK).json()["revision"]
+    branch.patch("/employee/1", json={"is_minor": True})
+    week = branch.get(WEEK).json()
+    assert week["revision"] != seen
+    [change] = week["changes"]
+    assert (change["kind"], change["before"]["break_minutes"], change["after"]["break_minutes"]) == ("changed", 30, 60)
+    publish(branch)
+    assert [row["break_minutes"] for row in shifts_of(employee) if row["date"] == MONDAY] == [60]
+    assert branch.get(past).json()["changes"] == []  # that day it was the one of an adult
+
+
 def test_unpaid_breaks_do_not_count_for_the_contract(branch):  # noqa: F811
     branch.patch("/company/1/settings", json={"breaks_paid": False})
     for number in (1, 2, 3):

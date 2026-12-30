@@ -121,7 +121,7 @@ services:
       RCLONE_CONFIG_OFFSITE_SECRET_ACCESS_KEY: ${OFFSITE_SECRET_ACCESS_KEY:-}
     volumes:
       - backups:/backups
-      # Without the key there are no backups, so nothing starts.
+      # Without the key this container does not start, and update.sh says so.
       - {type: bind, source: "${BACKUP_KEY_FILE:-./deploy/backup-key.asc}", target: /key.asc, read_only: true, bind: {create_host_path: false}}
     networks: [private, edge]
     read_only: true

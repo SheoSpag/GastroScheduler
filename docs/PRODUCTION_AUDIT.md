@@ -2,7 +2,7 @@
 
 What was wrong when this work started (commit `cf30dea`), what the audits of the new version found (`67504f0`), and what happened with each thing. **No finding of P0 or P1 is open in the code.** What is open is at the [end](#open).
 
-**Method.** Two rounds. In the first, the lead architect went through the whole repository while an independent reviewer, a security engineer and a product analyst did it separately. In the second, with the work done, three other independent audits (architecture, QA and security) tried to break it, on PostgreSQL 17, with a browser and a simulated mail server. The findings that say *reproduced* were executed, not only read.
+**Method.** Three rounds. In the first, the lead architect went through the whole repository while an independent reviewer, a security engineer and a product analyst did it separately. In the second, with the work done, three other independent audits (architecture, QA and security) tried to break it, on PostgreSQL 17, with a browser and a simulated mail server. In a third one, two more reviewed the corrections. The findings that say *reproduced* were executed, not only read.
 
 Severity: **P0** security or data loss that is critical · **P1** essential for production · **P2** important · **P3** improvement.
 
@@ -65,6 +65,26 @@ The planner, the isolation between companies (every query passes through one fun
 | B22 | P2 | Backups could be only on the server without anyone deciding it | mandatory, or `none` written on purpose | `docker-compose.yml` |
 | B23 | P3 | Restoring ran the file as administrator | as the application | CI (pending) |
 | B24 | P3 | Others: pinning a shift with a problem, publishing without changes, a person who worked today, texts without translation, actions of the CI without a fixed version | corrected | tests of each one |
+
+## Third round: the review of the corrections
+
+Two reviewers who had not taken part looked for mistakes in the corrections, by executing them. They approved with conditions, and all of these are corrected:
+
+| Id | Sev. | Finding | Solution | Verified by |
+|---|---|---|---|---|
+| C1 | **P1** | If the database was still starting, the update took it for an empty one and made no backup | not answering stops the update | `test_deploy_scripts.py` |
+| C2 | P2 | Repeating the version to which it went back left the site down | it remembers that it needs the newer tables | the same |
+| C3 | P2 | On a new server, "the last copy" was soon the one of the empty database | order of the steps, and an empty copy is refused | the same, and [recovery](DISASTER_RECOVERY.md#the-server-is-lost) |
+| C4 | P2 | A key that cannot delete can overwrite | Object Lock or versions, as a requirement | when it is contracted |
+| C5 | P2 | A change of tables of more than 90 s would always have been undone | four minutes, as `update.sh` waits | configuration only |
+| C6 | P2 | A shift that ended today became an error if that person left today, and going back to what was published deleted it | the moment counts, and not the day | `test_publication.py` |
+| C7 | P2 | A shift with one accepted error hid the next one | all of them are shown | the same |
+| C8 | P2 | Marking somebody as a minor did not publish their new break | the break is part of what is published | the same |
+| C9 | P3 | The list and the panel marked past shifts of whoever left, and not those of a minor out of hours | the same rules as the server | by hand |
+| C10 | P3 | The hours of somebody who left could not be corrected | yes, those that were already worked | `test_publication.py` |
+| C11 | P3 | A manager could take the account of an employee in two steps without them knowing | removing the access is told to them | `test_accounts.py` |
+| C12 | P3 | An email that could not be made was not shown to the manager | it is | `test_worker.py` |
+| C13 | P3 | A failed update left the new version checked out; a restore could leave the site stopped; `BACKUP_HOUR=08` | corrected | `test_deploy_scripts.py`; the hour, by hand |
 
 ## Open
 
