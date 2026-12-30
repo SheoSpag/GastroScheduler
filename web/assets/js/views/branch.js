@@ -2,17 +2,15 @@
 import { del, get, patch, post } from "../api.js";
 import { DAYS } from "../dates.js";
 import { confirmDialog, openDialog } from "../dialogs.js";
-import { h, replace, uid } from "../dom.js";
-import { list, sentence } from "../format.js";
-import { choiceField, createForm, required, textField } from "../forms.js";
-import { span } from "../hours.js";
+import { h, replace } from "../dom.js";
+import { list } from "../format.js";
+import { createForm, required, textField } from "../forms.js";
 import { refreshScreen, updateBranches } from "../main.js";
 import { link, navigate, setLeaveGuard } from "../router.js";
 import { currentBranch, rescueWith, store } from "../store.js";
 import { button, createLoader, emptyState, iconButton, notice, redrawKeepingFocus, toast } from "../ui.js";
+import { createHoursEditor, dayOf, sameDay, settingsOf } from "./hours-editor.js";
 
-const MODES = [["open", "Con horario"], ["free", "Sin restricción"], ["closed", "Cerrado"]];
-const short = (time) => time.slice(0, 5);
 const addressError = (value) => required(value) ?? (value.trim().length < 3 ? "Escribí al menos 3 caracteres." : value.trim().length > 255 ? "Puede tener hasta 255 caracteres." : null);
 
 /** The section of the weekly hours; on its own because it is the only one with unsaved changes to protect. */
@@ -32,110 +30,40 @@ function hoursEditor(branch, signal) {
   const body = h("div");
   const section = h("section", { class: "panel hours-panel", "aria-label": "Horario semanal" }, body);
   const load = createLoader(body, { signal, rows: 7 });
-  let rows = [];
+  let editor = null;
+  let saved = [];
   let busy = false;
 
-  const isDirty = () => rows.some((row) => row.changed());
+  const changedDays = () => editor.days().filter((day, index) => !sameDay(day, saved[index]));
   function watch() {
-    const dirty = isDirty();
+    const dirty = changedDays().length > 0;
     save.disabled = undo.disabled = !dirty;
     state.textContent = dirty ? "Hay cambios sin guardar." : "";
     setLeaveGuard(dirty ? () => confirmDialog({ title: "¿Salir sin guardar el horario?", message: "Los cambios de esta pantalla se pierden.", confirmLabel: "Salir sin guardar", cancelLabel: "Seguir editando", danger: true }) : null);
   }
 
-  const state = h("p", { class: "muted" });
+  const state = h("p", { class: "muted", role: "status" });
   const report = h("div", { role: "alert" });
   const save = button("Guardar horario", { kind: "primary", disabled: true, onClick: saveHours });
-  const undo = button("Descartar cambios", { disabled: true, onClick: () => { if (!busy) { for (const row of rows) row.reset(); replace(report); watch(); } } });
-
-  function dayRow(settings) {
-    let saved = read(settings);
-    const day = DAYS[settings.week_day];
-    const mode = h("select", { "aria-label": `${sentence(day)}: cómo abre` }, MODES.map(([value, label]) => h("option", { value }, label)));
-    const time = (label) => h("input", { type: "time", "aria-label": `${sentence(day)}: ${label}` });
-    const [opening, closing] = [time("apertura"), time("cierre")];
-    const errorId = uid("e");
-    const error = h("p", { class: "field-error", id: errorId, hidden: true });
-    const next = h("span", { class: "next-day" });
-    const rail = h("span", { class: "rail", "aria-hidden": "true" }, h("i"), h("i"));
-    const times = h("div", { class: "day-times" }, opening, h("span", { "aria-hidden": "true" }, "a"), closing, next);
-
-    function read(item) {
-      const same = item.opening === item.closing;
-      return { mode: item.is_closed ? "closed" : same ? "free" : "open", opening: same ? "" : short(item.opening), closing: same ? "" : short(item.closing) };
-    }
-    const value = () => ({ mode: mode.value, opening: opening.value, closing: closing.value });
-    function draw() {
-      times.hidden = mode.value !== "open";
-      const both = mode.value === "open" && opening.value && closing.value && opening.value !== closing.value;
-      const range = mode.value === "free" ? [0, 1440] : both ? span(opening.value, closing.value) : null;
-      next.textContent = range && range[1] > 1440 ? "del día siguiente" : "";
-      rail.classList.toggle("is-empty", !range);
-      // The rail covers from 00:00 to 06:00 of the next day; the second piece marks what falls after midnight.
-      const total = 1800;
-      for (const [piece, from, to] of [[rail.children[0], range?.[0] ?? 0, Math.min(range?.[1] ?? 0, 1440)], [rail.children[1], 1440, Math.max(1440, Math.min(range?.[1] ?? 1440, total))]]) {
-        piece.style.setProperty("--start", `${(from / total) * 100}%`);
-        piece.style.setProperty("--width", `${((to - from) / total) * 100}%`);
-      }
-      setError(null);
-    }
-    function setError(text) {
-      error.hidden = !text;
-      error.textContent = text ?? "";
-      for (const input of [opening, closing]) {
-        if (text) { input.setAttribute("aria-invalid", "true"); input.setAttribute("aria-describedby", errorId); } else { input.removeAttribute("aria-invalid"); input.removeAttribute("aria-describedby"); }
-      }
-    }
-    function set(v) { mode.value = v.mode; opening.value = v.opening; closing.value = v.closing; draw(); }
-
-    const row = {
-      day: settings.week_day, value, set, setError, opening,
-      changed: () => { const v = value(); return v.mode !== saved.mode || (v.mode === "open" && (v.opening !== saved.opening || v.closing !== saved.closing)); },
-      reset: () => set(saved),
-      accept: (item) => { saved = read(item); set(saved); },
-      problem: () => (mode.value !== "open" ? null : !opening.value || !closing.value ? "Escribí la apertura y el cierre." : opening.value === closing.value ? "Apertura y cierre no pueden ser iguales. Si abre sin límite de horario, elegí Sin restricción." : null),
-      body: () => { const v = value(); return v.mode === "closed" ? { is_closed: true } : v.mode === "free" ? { is_closed: false, opening: "00:00:00", closing: "00:00:00" } : { is_closed: false, opening: `${v.opening}:00`, closing: `${v.closing}:00` }; },
-      el: h("li", { class: "day-row" }, h("span", { class: "day-row-name" }, sentence(day)), mode, times, rail, iconButton(`Copiar el horario del ${day} a otros días`, "copy", () => copyFrom(row)), error),
-    };
-    mode.addEventListener("change", () => { draw(); watch(); if (mode.value === "open" && !opening.value) opening.focus(); });
-    for (const input of [opening, closing]) input.addEventListener("input", () => { draw(); watch(); });
-    set(saved);
-    return row;
-  }
-
-  function copyFrom(row) {
-    const problem = row.problem();
-    if (problem) { row.setError(problem); row.opening.focus(); return; }
-    const targets = choiceField({ name: "days", legend: `Copiar el ${DAYS[row.day]} a`, multiple: true, value: [], options: rows.filter((item) => item !== row).map((item) => ({ value: item.day, label: sentence(DAYS[item.day]) })) });
-    const all = button("Marcar todos", { kind: "quiet", onClick: () => { targets.value = rows.map((item) => item.day); } });
-    const form = createForm({
-      fields: [targets], layout: [targets.el, all], submitLabel: "Copiar", foot: "dialog-foot", validate: (values) => ({ days: values.days.length ? null : "Marcá al menos un día." }),
-      onSubmit(values) {
-        for (const item of rows) if (values.days.includes(String(item.day))) item.set(row.value());
-        dialog.close({ force: true });
-        watch();
-        toast("Copiado. Falta guardar el horario.");
-      },
-    });
-    const dialog = openDialog({ title: "Copiar horario", size: "s", body: form.el });
-  }
+  const undo = button("Descartar cambios", { disabled: true, onClick: () => { if (!busy) { editor.set(saved); replace(report); watch(); } } });
 
   async function saveHours() {
-    if (busy) return;
+    if (busy || !editor.check()) return;
     replace(report);
-    const changed = rows.filter((row) => row.changed());
-    const wrong = changed.filter((row) => { row.setError(row.problem()); return row.problem(); });
-    if (wrong.length > 0) { wrong[0].opening.focus(); return; }
+    const changed = changedDays();
     busy = true;
     save.setAttribute("aria-disabled", "true");
     save.querySelector(".btn-label").textContent = "Guardando…";
     const failed = [];
     try {
-      for (const row of changed) {
-        try { row.accept(await patch(`/branch/${branch.id}/settings/${row.day}`, row.body())); } catch (error) {
+      for (const day of changed) {
+        try {
+          const answer = dayOf(await patch(`/branch/${branch.id}/settings/${day.week_day}`, settingsOf(day)));
+          saved = saved.map((item) => (item.week_day === day.week_day ? answer : item));
+        } catch (error) {
           if (error.name !== "ApiError") throw error;
           if (error.status === 401) return;
-          failed.push({ row, message: error.message });
+          failed.push({ day, message: error.message });
         }
       }
     } finally {
@@ -145,18 +73,18 @@ function hoursEditor(branch, signal) {
     }
     if (signal.aborted) return;
     watch();
-    if (failed.length > 0) replace(report, notice("bad", `No se pudo guardar ${list(failed.map((item) => DAYS[item.row.day]))}. ${[...new Set(failed.map((item) => item.message))].join(" ")}${failed.length < changed.length ? " Los demás días sí se guardaron." : ""}`));
-    else { toast("Horario guardado."); (section.querySelector("select") ?? section).focus(); }
+    if (failed.length > 0) replace(report, notice("bad", `No se pudo guardar ${list(failed.map((item) => DAYS[item.day.week_day]))}. ${[...new Set(failed.map((item) => item.message))].join(" ")}${failed.length < changed.length ? " Los demás días sí se guardaron." : ""}`));
+    else { toast("Horario guardado."); section.querySelector(".hours-name")?.focus({ preventScroll: true }); }
   }
 
   load((abort) => get(`/branch/${branch.id}/settings/`, { signal: abort }), (settings) => {
-    rows = [...(settings ?? [])].sort((a, b) => a.week_day - b.week_day).map(dayRow);
+    saved = [...(settings ?? [])].sort((a, b) => a.week_day - b.week_day).map(dayOf);
     const draftKey = `hours-${branch.id}`;
     const draft = store.drafts.get(draftKey);
     store.drafts.delete(draftKey);
-    for (const row of rows) if (draft?.[row.day]) row.set(draft[row.day]);
-    rescueWith(section, () => { if (isDirty()) store.drafts.set(draftKey, Object.fromEntries(rows.filter((row) => row.changed()).map((row) => [row.day, row.value()]))); });
-    replace(body, draft && notice("info", "Recuperamos los cambios que no habías guardado antes de que terminara la sesión."), h("ul", { class: "day-rows" }, rows.map((row) => row.el)), report, h("div", { class: "panel-foot" }, save, undo, state));
+    editor = createHoursEditor(saved.map((day) => draft?.[day.week_day] ?? day), { onChange: watch });
+    rescueWith(section, () => { const changed = changedDays(); if (changed.length > 0) store.drafts.set(draftKey, Object.fromEntries(changed.map((day) => [day.week_day, day]))); });
+    replace(body, draft && notice("info", "Recuperamos los cambios que no habías guardado antes de que terminara la sesión."), editor.el, report, h("div", { class: "panel-foot" }, save, undo, state));
     watch();
   });
   return section;

@@ -193,6 +193,57 @@ class Restaurant:
         total = sum(float(row[rows[0].index("Costo")].replace(",", ".") or 0) for row in rows[1:])
         assert {int(re.sub(r"\D", "", text)) for text in totals.values()} == {round(total)}, (totals, total)
 
+    def hours(self, page, branch):
+        """The week as bars: dragged, with the keyboard, written, several days at once, copied and closed."""
+        said = lambda day: page.locator(".hours-days .hours-row").nth(day).locator("button.hours-text")
+        end = lambda text: page.get_by_role("slider", name=text)
+        def drag(handle, hours, by):
+            box, hour = handle.bounding_box(), page.locator(".hours-track").first.bounding_box()["width"] / 24
+            x, y = box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
+            page.mouse.move(x, y)
+            page.mouse.down()
+            page.mouse.move(x + hours * hour, y, steps=4)
+            by()
+        page.get_by_role("button", name="Poner horario al lunes").click()
+        expect(said(0)).to_have_text("11:00 a 23:00, 12 h")
+        drag(end("Lunes: cierre"), 3, page.mouse.up)
+        expect(said(0)).to_have_text("11:00 a 02:00 del martes, 15 h")
+        drag(end("Lunes: apertura"), 5, lambda: page.keyboard.press("Escape"))
+        page.mouse.up()
+        expect(said(0)).to_have_text("11:00 a 02:00 del martes, 15 h")
+        end("Lunes: apertura").press("ArrowLeft")
+        end("Lunes: apertura").press("PageUp")
+        expect(said(0)).to_have_text("11:45 a 02:00 del martes, 14 h 15 min")
+
+        page.get_by_role("button", name="Copiar el horario del lunes a otros días").click()
+        page.locator("dialog").get_by_label("Domingo").check()
+        page.locator("dialog").get_by_role("button", name="Copiar", exact=True).click()
+        expect(said(6)).to_have_text("11:45 a 02:00 del lunes, 14 h 15 min")
+        page.get_by_role("switch", name="Domingo: abierto").click()
+        page.get_by_role("button", name="Martes", exact=True).click()
+        page.get_by_role("button", name="Jueves", exact=True).click()
+        page.get_by_role("group", name="Días elegidos").get_by_role("button", name="Con horario").click()
+        page.get_by_label("Abre", exact=True).fill("18:00")
+        page.get_by_label("Cierra", exact=True).fill("18:00")
+        expect(page.get_by_text("Apertura y cierre no pueden ser iguales.")).to_be_visible()
+        page.get_by_label("Cierra", exact=True).fill("01:20")
+        expect(said(1)).to_have_text("18:00 a 01:20 del miércoles, 7 h 20 min")
+        page.get_by_role("button", name="Guardar horario").click()
+        expect(page.get_by_text("Horario guardado.")).to_be_visible()
+        saved = [(day["is_closed"], day["opening"][:5], day["closing"][:5]) for day in self.api(page, "GET", f"/branch/{branch}/settings/")]
+        free, late = (False, "00:00", "00:00"), (False, "18:00", "01:20")
+        assert saved[:6] == [(False, "11:45", "02:00"), late, free, late, free, free] and saved[6][0], saved
+
+        # The restaurant of the rest of the story: every day from 10 to 22
+        page.get_by_role("button", name="Elegir todos").click()
+        page.get_by_role("group", name="Días elegidos").get_by_role("button", name="Con horario").click()
+        page.get_by_label("Abre", exact=True).fill("10:00")
+        page.get_by_label("Cierra", exact=True).fill("22:00")
+        expect(page.get_by_text("Hay cambios sin guardar.")).to_be_visible()
+        page.get_by_role("button", name="Guardar horario").click()
+        expect(page.get_by_text("Hay cambios sin guardar.")).to_have_count(0)
+        assert {(day["is_closed"], day["opening"], day["closing"]) for day in self.api(page, "GET", f"/branch/{branch}/settings/")} == {(False, "10:00:00", "22:00:00")}
+
     def demand(self, page, branch):
         """The level of a day proposes, what is written by hand is what counts, and the rest of the week stays as it was."""
         broken = page.evaluate("""async () => {
@@ -389,16 +440,8 @@ class Restaurant:
         owner.get_by_label("Dirección").fill("Schwetzinger Str. 10, Mannheim")
         owner.locator("dialog").get_by_role("button", name="Agregar sucursal").click()
         expect(owner.get_by_role("heading", name="Horario semanal")).to_be_visible()
-        monday = owner.locator(".day-row").first
-        monday.locator("select").select_option("open")
-        monday.get_by_label("Lunes: apertura").fill("10:00")
-        monday.get_by_label("Lunes: cierre").fill("22:00")
-        owner.get_by_role("button", name="Copiar el horario del lunes a otros días").click()
-        owner.get_by_role("button", name="Marcar todos").click()
-        owner.locator("dialog").get_by_role("button", name="Copiar", exact=True).click()
-        owner.get_by_role("button", name="Guardar horario").click()
-        expect(owner.get_by_text("Horario guardado.")).to_be_visible()
         branch = self.api(owner, "GET", "/branch/")[0]["id"]
+        self.hours(owner, branch)
         self.done("The owner creates a branch and its hours", owner)
 
         self.go(owner, "/areas")

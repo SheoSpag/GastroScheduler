@@ -20,7 +20,7 @@ import { managersSection } from "./managers.js";
 const SECTIONS = [
   { id: "empresa", label: "Empresa", icon: "store", owner: true, title: "Empresa", lead: "Los datos generales y la copia de tu información.", draw: companySection },
   { id: "sucursales", label: "Sucursales", icon: "home", owner: true, title: "Sucursales", lead: "Cada una tiene su equipo, sus áreas, sus horarios y su semana.", draw: branchesSection },
-  { id: "horarios", label: "Horarios", icon: "clock", branch: true, title: "Horario semanal", lead: "Si cierra más temprano de lo que abre, cierra al día siguiente: 18:00 a 02:00. Sin restricción quiere decir que ese día la sucursal no limita a las áreas.", draw: hoursSection },
+  { id: "horarios", label: "Horarios", icon: "clock", branch: true, title: "Horario semanal", lead: "Cuándo está abierta la sucursal. Las áreas y los turnos no pasan de estas horas.", draw: hoursSection },
   { id: "areas", label: "Áreas y puestos", icon: "areas", branch: true, title: "Áreas y puestos", lead: "Cuánta gente necesita cada área y qué puestos tiene.", draw: areasSection },
   { id: "reglas", label: "Reglas de turnos", icon: "rules", title: "Reglas de turnos", lead: "Valen para todas las sucursales y se revisan en cada cambio.", draw: rulesSection },
   { id: "mensajes", label: "Mensajes al equipo", icon: "team", branch: true, title: "Mensajes al equipo", lead: "Los leen en su teléfono quienes tienen acceso a la app.", draw: announcementsSection },

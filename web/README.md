@@ -15,7 +15,7 @@ To work on it, start the application (see the main README), open http://localhos
 | `#/areas`, `#/areas/detalle` | departments, their hours, minimums, rush hours and jobs | `areas.js`, `area.js`, `area-dialogs.js` |
 | `#/analisis` | cost, coverage and hours over 4, 8 or 12 weeks | `analytics.js` |
 | `#/planificador`, `#/planificador/demanda` | choose a week, check the data, generate, review; how many people each hour needs | `planner.js`, `week-generate.js`, `rules.js`, `demand.js` |
-| `#/ajustes` | company, branches, hours, areas, rules, announcements, alerts, access, activity, account | `settings.js`, `company.js`, `branch.js`, `announcements.js`, `managers.js`, `account.js` |
+| `#/ajustes` | company, branches, hours, areas, rules, announcements, alerts, access, activity, account | `settings.js`, `company.js`, `branch.js`, `hours-editor.js`, `announcements.js`, `managers.js`, `account.js` |
 | `#/mis-turnos`, `#/mis-pedidos`, `#/mis-avisos`, `#/mi-cuenta` | the portal of the employees | `portal*.js` |
 | `#/entrar`, `#/crear-cuenta`, `#/verificar`, `#/recuperar`, `#/nueva-clave`, `#/invitacion`, `#/confirmar-email`, `#/cambiar-clave` | login, sign-up and the links of the emails | `auth.js`, `onboarding.js` |
 
