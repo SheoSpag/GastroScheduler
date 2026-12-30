@@ -65,12 +65,14 @@ export function checkField({ name, label, hint, value = false }) {
   return { name, el, input, get value() { return input.checked; }, set value(next) { input.checked = Boolean(next); }, setError() {} };
 }
 
+/** `options`: [{value, label}], or [{label, options}] for a group of them. */
 export function selectField({ name, label, options, value, hint, optional, class: cls }) {
   const id = uid("f");
   const input = h("select", { id, name });
   const field = finish(name, input, wrap({ label, hint, control: input, id, optional, class: cls }), {
     setOptions(next, selected) {
-      replace(input, next.map((option) => h("option", { value: option.value }, option.label)));
+      const one = (option) => h("option", { value: option.value }, option.label);
+      replace(input, next.map((option) => (option.options ? h("optgroup", { label: option.label }, option.options.map(one)) : one(option))));
       if (selected !== undefined && selected !== null) input.value = String(selected);
     },
   });

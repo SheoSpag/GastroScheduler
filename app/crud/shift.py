@@ -71,21 +71,28 @@ def openings_of(area, settings, day):
     """When the area is open around a day. A shift may belong to the previous day's opening, if it closes after midnight."""
     return merge(open_intervals(area, settings, range(-1, 2), day.weekday()))
 
-def validate_shift(db: Session, account: Account, employee, role, start: datetime, end: datetime, shift_id: int | None = None, is_record: bool = False):
-    """The employee's row must be locked: otherwise two shifts saved at once would not see each other."""
+def validate_shift(db: Session, account: Account, employee, role, start: datetime, end: datetime, ignored=frozenset(), is_record: bool = False):
+    """
+    The employee's row must be locked: otherwise two shifts saved at once would not see each other.
+    `ignored` are the ids of the shifts that stop being as they are saved.
+    """
     day = start.date()
     settings = {item.week_day: item for item in db.query(DaySettings).filter(DaySettings.branch_id == role.area.branch_id)}
     nearby = db.query(Shift).filter(Shift.employee_id == employee.id, Shift.date >= day - timedelta(days=1), Shift.date <= day + timedelta(days=1))
     problems = find_problems(
         employee, role, start, end, openings_of(role.area, settings, day),
         is_blocked=db.query(Lock.id).filter(Lock.employee_id == employee.id, Lock.locked_date == day).first() is not None,
-        others=[other for other in nearby if other.id != shift_id], rules=account.company.rules, is_record=is_record,
+        others=[other for other in nearby if other.id not in ignored], rules=account.company.rules, is_record=is_record,
     )
     if problem := next(problems, None):
         raise CustomError(*problem)
 
-def _in_audit(shift: Shift):
+def in_audit(shift: Shift):
     return {"employee_id": shift.employee_id, "role_id": shift.role_id, "start": shift.start_date_time.isoformat(), "end": shift.end_date_time.isoformat()}
+
+def check_version(shift: Shift, seen: int | None):
+    if seen is not None and seen != shift.version:
+        raise CustomError(status_code=status.HTTP_409_CONFLICT, detail="Someone else has just changed this shift. Reload and try again")
 
 def create_shift(db: Session, account: Account, shift: ShiftCreate):
     searched_employee = get_visible(db, account, Employee, shift.employee_id)
@@ -101,7 +108,7 @@ def create_shift(db: Session, account: Account, shift: ShiftCreate):
     created_shift = Shift(**shift.model_dump())
     db.add(created_shift)
     db.flush()
-    record(db, account, "shift.created", created_shift.id, after=_in_audit(created_shift))
+    record(db, account, "shift.created", created_shift.id, after=in_audit(created_shift))
     db.commit()
     return created_shift
 
@@ -109,12 +116,10 @@ def update_shift(db: Session, account: Account, shift_id: int, shift: ShiftUpdat
     searched_shift = get_shift(db, account, shift_id)
     lock_branch(db, searched_shift.role.area.branch_id)
     lock_row(db, searched_shift)
-    before = _in_audit(searched_shift)
+    before = in_audit(searched_shift)
 
     updated_data = shift.model_dump(exclude_unset=True, exclude_none=True)
-    seen = updated_data.pop("version", None)
-    if seen is not None and seen != searched_shift.version:
-        raise CustomError(status_code=status.HTTP_409_CONFLICT, detail="Someone else has just changed this shift. Reload and try again")
+    check_version(searched_shift, updated_data.pop("version", None))
     employee = get_visible(db, account, Employee, updated_data.get("employee_id", searched_shift.employee_id))
     role = get_visible(db, account, Role, updated_data.get("role_id", searched_shift.role_id))
     start = updated_data.get("start_date_time", searched_shift.start_date_time)
@@ -126,13 +131,13 @@ def update_shift(db: Session, account: Account, shift_id: int, shift: ShiftUpdat
         same = (employee.id, role.id) == (searched_shift.employee_id, searched_shift.role_id)
         moment = now(account.company)
         is_record = same and searched_shift.end_date_time <= moment and end <= moment
-        validate_shift(db, account, employee, role, start, end, shift_id=shift_id, is_record=is_record)
+        validate_shift(db, account, employee, role, start, end, ignored={shift_id}, is_record=is_record)
 
     for key, value in updated_data.items():
         setattr(searched_shift, key, value)
     searched_shift.date = start.date()
     searched_shift.version += 1
-    record(db, account, "shift.updated", shift_id, before=before, after=_in_audit(searched_shift))
+    record(db, account, "shift.updated", shift_id, before=before, after=in_audit(searched_shift))
     db.commit()
     return searched_shift
 
@@ -140,7 +145,7 @@ def delete_shift(db: Session, account: Account, shift_id: int):
     searched_shift = get_shift(db, account, shift_id)
     lock_branch(db, searched_shift.role.area.branch_id)
 
-    record(db, account, "shift.deleted", shift_id, before=_in_audit(searched_shift))
+    record(db, account, "shift.deleted", shift_id, before=in_audit(searched_shift))
     db.delete(searched_shift)
     db.commit()
     return searched_shift

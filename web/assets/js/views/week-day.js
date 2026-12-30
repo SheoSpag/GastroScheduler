@@ -4,8 +4,9 @@ import { h } from "../dom.js";
 import { byName, hours, sentence } from "../format.js";
 import { weeklyHours } from "../hours.js";
 import { icon } from "../icons.js";
-import { areaMark, button } from "../ui.js";
+import { areaMark, button, iconButton } from "../ui.js";
 import { openCoverageDialog, openLockDialog, openShiftDialog } from "./shift-dialog.js";
+import { shiftMenu } from "./week-actions.js";
 import { bar, coverageStrip, coverageText, dateOf, lockText, position, spokenRange, ticks, timeRange } from "./week-parts.js";
 import { hoursLine } from "./week-grid.js";
 
@@ -56,11 +57,12 @@ function shiftLine(context, item) {
   const style = model.styleOf(item.areaId);
   const person = model.employees.get(item.shift.employee_id);
   const problems = model.problems.get(item.shift.id);
+  const more = iconButton(`Acciones del turno de ${person.name}`, "more", () => shiftMenu(context, item, more), { "aria-haspopup": "menu", "aria-expanded": "false" });
   return h("li", null, h("button", {
     type: "button", class: ["shift-line", style.tone], data: { focusKey: `c-${person.id}-${day}` },
     "aria-label": `${person.name}: ${spokenRange(item)}, ${model.roleName(item.shift.role_id)}${style.area ? `, ${style.area.name}` : ""}${item.shift.is_pinned ? ", fijo" : ""}${problems ? `. Atención: ${problems.join("; ")}` : ""}. Editar`,
     on: { click: () => openShiftDialog(context, { shift: item.shift }) },
   }, h("span", { class: "shift-line-head" }, h("strong", { class: "clip" }, person.name), h("span", { class: "shift-time" }, timeRange(item), problems ? icon("alert", 16) : item.shift.is_pinned && icon("pin", 14))),
   h("span", { class: "shift-role" }, areaMark(style), h("span", { class: "clip" }, model.roleName(item.shift.role_id))),
-  h("span", { class: "track" }, bar(model.axis, item).el)));
+  h("span", { class: "track" }, bar(model.axis, item).el)), !person.gone && more);
 }

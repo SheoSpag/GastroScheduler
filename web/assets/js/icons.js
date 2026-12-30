@@ -3,6 +3,7 @@ const NS = "http://www.w3.org/2000/svg";
 const PATHS = {
   left: ["M15 5l-7 7 7 7"],
   right: ["M9 5l7 7-7 7"],
+  swap: ["M4 8.500h15l-3.800-3.800", "M20 15.500H5l3.800 3.800"],
   plus: ["M12 5v14M5 12h14"],
   close: ["M6 6l12 12M18 6L6 18"],
   check: ["M5 12.5l4.5 4.5L19 7.5"],

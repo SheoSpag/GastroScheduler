@@ -290,6 +290,43 @@ class Restaurant:
         person = next(item for item in self.api(page, "GET", f"/branch/{branch}/base?since={self.monday}")["employees"] if item["name"] == "Ines Weber")
         assert (person["preferred_role_id"], person["preferred_days"], person["preferred_band"], person["management_mode"], len(person["role_ids"])) == (None, [4], "evening", "any", 2), person
 
+    def swap(self, page, branch, people):
+        """Two people of different areas exchange their shifts: with the mouse and a role for each one, undone, and from the menu."""
+        monday = self.monday + timedelta(days=70)
+        team = lambda: {item["id"]: item for item in self.api(page, "GET", f"/branch/{branch}/base?since={monday}")["employees"]}
+        ids = [people["Lucía Fernández"], people["Jonas Klein"]]
+        own = [team()[person]["role_ids"][0] for person in ids]
+        shifts = [self.api(page, "POST", "/shift/", {"employee_id": person, "role_id": role, "date": str(day), "start_date_time": f"{day}T{start}:00", "end_date_time": f"{day}T{end}:00"})["id"]
+                  for person, role, day, start, end in ((ids[0], own[0], monday, "11:00", "17:00"), (ids[1], own[1], monday + timedelta(days=2), "15:00", "21:00"))]
+        state = lambda: [{key: value for key, value in self.api(page, "GET", f"/shift/{shift}").items() if key != "version"} for shift in shifts]
+        before, box = state(), page.locator("dialog")
+        different = own[0] != own[1]
+
+        self.go(page, f"/semana?semana={monday}")
+        page.locator(f"[data-drag='{shifts[0]}']").drag_to(page.locator(f"[data-drag='{shifts[1]}']"))
+        expect(box.get_by_role("heading", name="¿Intercambiar estos turnos?")).to_be_visible()
+        assert state() == before, "Nothing changes before it is confirmed"
+        if different:
+            expect(box.get_by_text("Si se lo agregás le queda para siempre").first).to_be_visible()
+        box.locator("button[type=submit]").click()
+        expect(page.get_by_text("Lucía y Jonas intercambiaron sus turnos.")).to_be_visible()
+        assert [item["employee_id"] for item in state()] == ids[::-1]
+        page.get_by_role("button", name="Deshacer").last.click()
+        expect(page.get_by_text("Listo, quedó como estaba.")).to_be_visible()
+        assert state() == before
+        assert [team()[person]["role_ids"][0] for person in ids] == own and (not different or own[1] not in team()[ids[0]]["role_ids"])
+
+        # Whoever has that day blocked cannot take it, and it is said before asking the server
+        self.api(page, "POST", "/lock/", {"employee_id": ids[0], "locked_date": str(monday + timedelta(days=2)), "lock_reason": "vacation"})
+        page.reload()
+        page.locator(f"[data-drag='{shifts[0]}']").press("Shift+F10") if self.browser.browser_type.name == "chromium" else page.locator(f"[data-drag='{shifts[0]}']").click(button="right")
+        page.get_by_role("menuitem", name=re.compile("^Intercambiar con")).click()
+        box.get_by_label("Por el turno de").select_option(str(shifts[1]))
+        expect(box.get_by_text("Lucía Fernández tiene bloqueado el miércoles: vacaciones.")).to_be_visible()
+        expect(box.locator("button[type=submit]")).to_have_count(0)
+        page.keyboard.press("Escape")
+        expect(box).to_have_count(0)
+
     def sign_in(self, page, login, password=PASSWORD):
         page.get_by_label("Correo o usuario").fill(login)
         page.get_by_label("Contraseña", exact=True).fill(password)
@@ -531,6 +568,8 @@ class Restaurant:
 
         self.preferences(manager, branch, people)
         self.done("Management and what somebody prefers", manager)
+        self.swap(manager, branch, people)
+        self.done("Two people swap their shifts", manager)
 
         self.go(owner, "/ajustes?seccion=reglas")
         owner.get_by_label("Turno más largo, en horas").fill("9")

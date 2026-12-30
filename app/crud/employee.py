@@ -66,17 +66,27 @@ def _set_roles(db: Session, account: Account, employee: Employee, role_ids: list
     for role_id in sorted(wanted - old):
         role = get_visible(db, account, Role, role_id)
         _check_role(role, branch_id)
-        employee.roles.append(role)
-        record(db, account, "employee.role_added", employee.id, role_id=role_id)
+        add_role(db, account, employee, role)
     for role in [role for role in employee.roles if role.id in old - wanted]:
-        _check_no_shifts_as(db, account, employee.id, role.id)
-        employee.roles.remove(role)
-        record(db, account, "employee.role_removed", employee.id, role_id=role.id)
+        _remove_role(db, account, employee, role)
     return len(old ^ wanted)
 
 def _check_no_shifts_as(db: Session, account: Account, employee_id: int, role_id: int):
     if _upcoming_shifts(db, account, employee_id).filter(Shift.role_id == role_id).first():
         raise CustomError(status_code=status.HTTP_409_CONFLICT, detail="The employee still has upcoming shifts with that role")
+
+def add_role(db: Session, account: Account, employee: Employee, role: Role):
+    employee.roles.append(role)
+    record(db, account, "employee.role_added", employee.id, role_id=role.id)
+
+def _remove_role(db: Session, account: Account, employee: Employee, role: Role):
+    _check_no_shifts_as(db, account, employee.id, role.id)
+    employee.roles.remove(role)
+    record(db, account, "employee.role_removed", employee.id, role_id=role.id)
+
+def take_role_away(db: Session, account: Account, employee: Employee, role: Role):
+    _remove_role(db, account, employee, role)
+    _settle_preferences(employee, {})
 
 def create_employee(db: Session, account: Account, employee: EmployeeCreate):
     get_visible(db, account, Branch, employee.branch_id)
@@ -167,8 +177,7 @@ def asign_employee_role(db: Session, account: Account, employee_id: int, role_id
         raise CustomError(status_code=status.HTTP_409_CONFLICT, detail="Employee already has that role")
     _check_role(searched_role, searched_employee.branch_id)
 
-    searched_employee.roles.append(searched_role)
-    record(db, account, "employee.role_added", employee_id, role_id=role_id)
+    add_role(db, account, searched_employee, searched_role)
     commit_unique(db, "Employee already has that role")
     return searched_employee, searched_role
 
@@ -180,9 +189,5 @@ def remove_employee_role(db: Session, account: Account, employee_id: int, role_i
 
     if searched_role not in searched_employee.roles:
         raise CustomError(status_code=status.HTTP_404_NOT_FOUND, detail="The employee does not have that role")
-    _check_no_shifts_as(db, account, employee_id, role_id)
-
-    searched_employee.roles.remove(searched_role)
-    _settle_preferences(searched_employee, {})
-    record(db, account, "employee.role_removed", employee_id, role_id=role_id)
+    take_role_away(db, account, searched_employee, searched_role)
     db.commit()

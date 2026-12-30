@@ -171,6 +171,7 @@ td.is-saving > * { opacity: 0.45; }
 .cover-ok { font-size: 0.8125rem; font-weight: 400; color: var(--ink-2); white-space: nowrap; }
 .section-head { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-bottom: 0.6rem; }
 .shift-list { display: grid; gap: 0.5rem; }
+.shift-list li { display: flex; align-items: center; gap: 0.25rem; }
 .shift-line { display: grid; gap: 0.35rem; width: 100%; padding: 0.65rem 0.9rem 0.75rem; border: 1px solid var(--line); border-radius: var(--r-l); background: var(--surface); text-align: left; }
 .shift-line-head { display: flex; align-items: baseline; justify-content: space-between; gap: 0.75rem; font-size: 0.9375rem; }
 .shift-line .shift-time { font-size: 0.9375rem; font-stretch: var(--narrow); }
@@ -255,6 +256,11 @@ td.is-saving > * { opacity: 0.45; }
 .issue-list { max-height: 15rem; overflow-y: auto; }
 .issue-list li { padding: 0.3rem 0; }
 .change-list { max-height: 22rem; overflow-y: auto; }
+.swap-list { display: grid; gap: 0.75rem; margin-top: 0.25rem; }
+.swap-list li { display: grid; gap: 0.2rem; padding: 0.75rem 0.9rem; border: 1px solid var(--line); border-radius: var(--r); }
+.swap-list .person { margin-bottom: 0.2rem; }
+.swap-list del { color: var(--ink-2); }
+.swap-list ins { text-decoration: none; font-weight: 560; }
 .change-line del { color: var(--ink-2); }
 .change-line ins { text-decoration: none; color: var(--ink); font-weight: 560; }
 

@@ -123,9 +123,23 @@ def test_no_session_survives_simultaneous_logouts(branch, db):  # noqa: F811
     assert branch.get("/auth/me").status_code == 401
 
 
+def test_the_same_shifts_swapped_at_once_from_both_sides(branch, db):  # noqa: F811
+    first = branch.post("/shift/", json=shift()).json()
+    second = branch.post("/shift/", json=shift(employee_id=2, start="12:00:00")).json()
+    for round_ in range(6):
+        versions = first["version"] + round_, second["version"] + round_
+        one = lambda: branch.post(f"/shift/{first['id']}/swap", json={"version": versions[0], "other_id": second["id"], "other_version": versions[1]})
+        other = lambda: branch.post(f"/shift/{second['id']}/swap", json={"version": versions[1], "other_id": first["id"], "other_version": versions[0]})
+        assert at_once(one, other, one, other) == [200, 409, 409, 409], round_
+        people = {item.id: item.employee_id for item in db.query(Shift).populate_existing()}
+        db.rollback()
+        assert people == ({1: 1, 2: 2} if round_ % 2 else {1: 2, 2: 1})
+
+
 def test_while_a_schedule_is_being_generated(branch, monkeypatch):  # noqa: F811
     branch.post("/branch/", json={"address": "Street 2", "company_id": 1})
     branch.post("/shift/", json=shift(day="2027-02-01"))
+    branch.post("/shift/", json=shift(day="2027-02-02", employee_id=2))
     started, finish = Event(), Event()
     def slow_solve(*args):
         started.set()
@@ -141,7 +155,7 @@ def test_while_a_schedule_is_being_generated(branch, monkeypatch):  # noqa: F811
             for method, url, body in (
                 ("POST", URL, {"week_start": "2027-01-11"}), ("POST", "/shift/", shift()), ("PATCH", "/shift/1", {}), ("DELETE", "/shift/1", None),
                 ("POST", "/lock/", {"locked_date": MONDAY, "employee_id": 1}), ("DELETE", "/employee/1", None), ("PATCH", "/employee/1", {"monthly_hours": 1}),
-                ("DELETE", "/employee/1/role/1", None), ("PATCH", "/area/1", {"minimum_staff": 2}), ("DELETE", "/area/1", None), ("DELETE", "/role/1", None),
+                ("POST", "/shift/1/swap", {"version": 1, "other_id": 2, "other_version": 1}), ("DELETE", "/employee/1/role/1", None), ("PATCH", "/area/1", {"minimum_staff": 2}), ("DELETE", "/area/1", None), ("DELETE", "/role/1", None),
                 ("PATCH", "/branch/1/settings/1", {"is_closed": True}), ("DELETE", "/branch/1", None), ("PATCH", "/branch/1", {"address": "New street"}),
             ):
                 response = branch.request(method, url, json=body)

@@ -88,6 +88,7 @@ export const EXACT = {
   "A value is out of range": "Hay un valor fuera de lo permitido.",
 
   "Someone else has just changed this shift. Reload and try again": "Otra persona acaba de cambiar este turno. Lo actualizamos: miralo y probá de nuevo.",
+  "Both shifts are of the same person": "Los dos turnos son de la misma persona.",
   "Someone under 18 can only work between 6:00 and 22:00": "Una persona menor de 18 solo puede trabajar entre las 6 y las 22.",
   "The shortest shift cannot be longer than the longest one": "El turno más corto no puede durar más que el más largo.",
 

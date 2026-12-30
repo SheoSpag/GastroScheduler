@@ -3,7 +3,7 @@ import { h } from "../dom.js";
 import { plural } from "../format.js";
 import { link } from "../router.js";
 import { isOwner } from "../store.js";
-import { areaMark, button, emptyState, linkButton, pageHead } from "../ui.js";
+import { areaMark, button, emptyState, linkButton, pageHead, toast } from "../ui.js";
 import { closestWeek } from "../data.js";
 import { weekLabel } from "../dates.js";
 
@@ -35,6 +35,15 @@ export function costGaps({ unpriced, gone, baseless }) {
     gone > 0 && `No incluye a ${plural(gone, "persona", "personas")} que ya no ${gone === 1 ? "está" : "están"} en la sucursal.`,
   ].filter(Boolean).join(" ") || null;
 }
+
+/** The button of a message that puts back what was there. `context.reload()` reads the screen again. */
+export const undoAction = (context, call) => ({ label: "Deshacer", run: async () => {
+  try { await call(); toast("Listo, quedó como estaba."); } catch (error) {
+    if (error.name !== "ApiError") throw error;
+    toast(`No se pudo deshacer. ${error.message}`, "bad");
+  }
+  context.reload();
+} });
 
 /** The difference between two figures in words. `good`: whether going up is good; without it, no colour. */
 export function deltaText(now, before, write, good) {

@@ -107,6 +107,7 @@ REQUESTS = {
     ("POST", "/shift/"): (NEW_SHIFT, 201, 201),
     ("GET", "/shift/{shift_id}"): (None, 200, 200),
     ("PATCH", "/shift/{shift_id}"): ({"end_date_time": "2025-07-09T17:00:00"}, 200, 200),
+    ("POST", "/shift/{shift_id}/swap"): ({"version": 1, "other_id": 2, "other_version": 1}, 409, 404),  # of another branch, which the manager does not see
     ("DELETE", "/shift/{shift_id}"): (None, 200, 200),
     ("GET", "/shift/month/{month_number}/year/{year_number}/employee/{employee_id}"): (None, 200, 200),
 }
@@ -248,7 +249,9 @@ def test_the_owner_can_do_everything(world, route):
     assert send(world["owner"], route, body).status_code == for_owner
 
 
-@pytest.mark.parametrize("route", [route for route, (_, status, _) in REQUESTS.items() if route[0] != "GET" and status < 300], ids=" ".join)
+ONLY_READS = {("POST", "/branch/{branch_id}/demand/proposal")}  # it answers with a proposal that is not saved
+
+@pytest.mark.parametrize("route", [route for route, (_, status, _) in REQUESTS.items() if route[0] != "GET" and status < 300 and route not in ONLY_READS], ids=" ".join)
 def test_every_change_is_recorded(world, db, route):
     """Who did it, and nothing that others should not read."""
     assert send(world["owner"], route, REQUESTS[route][0]).is_success

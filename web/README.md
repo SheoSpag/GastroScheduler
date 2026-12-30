@@ -9,7 +9,7 @@ To work on it, start the application (see the main README), open http://localhos
 | Route | Screen | Module in `assets/js/views/` |
 |---|---|---|
 | `#/panel` | the day or the week at a glance, alerts, labour cost | `panel.js`, `mini-week.js` |
-| `#/semana` | shifts by week (drag and drop), day, month or list; review, publish and versions; print and CSV | `week*.js`, `shift-dialog.js` |
+| `#/semana` | shifts by week (drag and drop: move, copy with Ctrl, or swap by dropping on somebody else's shift), day, month or list; review, publish and versions; print and CSV | `week*.js`, `shift-dialog.js`, `swap-dialog.js` |
 | `#/equipo`, `#/equipo/persona` | people, jobs, contract, pay and bonuses, access to the portal | `team.js`, `team-dialogs.js`, `pay-dialogs.js`, `person.js`, `access.js` |
 | `#/disponibilidad` | blocked days by month, and what employees ask for | `availability.js`, `requests.js` |
 | `#/areas`, `#/areas/detalle` | departments, their hours, minimums, rush hours and jobs | `areas.js`, `area.js`, `area-dialogs.js` |
@@ -58,7 +58,7 @@ The page is the only thing that the browser asks for again each time. The server
 
 ## What there is not
 
-The interface does not imitate any of this: phone and photo of a person, availability by hours, swapping shifts, split shifts, reasons for each assignment, push notices, logo, importing employees, payments, and the interface of managers in another language.
+The interface does not imitate any of this: phone and photo of a person, availability by hours, split shifts, reasons for each assignment, push notices, logo, importing employees, payments, and the interface of managers in another language.
 
 ## Tests
 

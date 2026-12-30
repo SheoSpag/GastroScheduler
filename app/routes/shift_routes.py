@@ -3,8 +3,9 @@ from typing import Annotated, List
 
 from app.auth.sessions import DB, CurrentAccount
 from app.crud import shift as shifts
+from app.crud.swap import swap_shifts
 from app.schemas.common import Limit, PathId, Skip
-from app.schemas.shift import ShiftCreate, ShiftOut, ShiftUpdate
+from app.schemas.shift import ShiftCreate, ShiftOut, ShiftUpdate, SwapIn, SwapOut
 
 router = APIRouter()
 
@@ -29,6 +30,11 @@ def create_shift(shift: ShiftCreate, account: CurrentAccount, db: DB):
 @router.patch("/{shift_id}", response_model=ShiftOut)
 def update_shift(shift_id: PathId, shift: ShiftUpdate, account: CurrentAccount, db: DB):
     return shifts.update_shift(db, account, shift_id, shift)
+
+@router.post("/{shift_id}/swap", response_model=SwapOut)
+def swap(shift_id: PathId, swap: SwapIn, account: CurrentAccount, db: DB):
+    """Each one takes the shift of the other. With `add_roles`, they also get the role that they lack for it."""
+    return swap_shifts(db, account, shift_id, swap)
 
 @router.delete("/{shift_id}", response_model=ShiftOut)
 def delete_shift(shift_id: PathId, account: CurrentAccount, db: DB):
