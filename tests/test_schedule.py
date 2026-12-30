@@ -3,6 +3,7 @@ from datetime import date, datetime, time
 import pytest
 
 from app.utils.shift_rules import open_intervals
+from tests.conftest import TODAY
 
 MONDAY = "2027-01-04"
 URL = "/branch/1/schedule/generate"
@@ -81,7 +82,7 @@ def test_generate_rejects_invalid_requests(branch):
 def test_generate_defaults_to_next_monday(branch):
     week_start = date.fromisoformat(branch.post(URL, json={}).json()["week_start"])
     assert week_start.weekday() == 0
-    assert 0 < (week_start - date.today()).days <= 7
+    assert 0 < (week_start - TODAY).days <= 7
 
 
 @pytest.mark.parametrize("data, status_code", [

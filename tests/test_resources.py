@@ -1,11 +1,12 @@
 """Roles of the employees, moves between branches, ranges of shifts and the limits of the fields."""
-from datetime import date, datetime, time, timedelta
+from datetime import datetime, time, timedelta
 
 import pytest
 
 from app.crud import employee as employees
+from app.utils.clock import utcnow
+from tests.conftest import TODAY
 
-TODAY = date.today()
 YESTERDAY, TOMORROW = TODAY - timedelta(days=1), TODAY + timedelta(days=1)
 
 
@@ -120,7 +121,7 @@ def test_opening_hours_are_local_and_in_whole_minutes(branch, value):
 
 def test_a_lock_tells_when_it_was_created(branch):
     created = branch.post("/lock/", json={"locked_date": "2027-01-04", "employee_id": 1}).json()
-    assert created["created_date"][:10] == str(TODAY)
+    assert created["created_date"][:10] == str(utcnow().date())
     assert created["lock_reason"] == "wish"
 
 

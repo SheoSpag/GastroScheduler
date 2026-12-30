@@ -1,6 +1,6 @@
 """Emails that wait, fail and are repeated, what is deleted with time, and SMTP with a real connection."""
 import socketserver
-from datetime import date, timedelta
+from datetime import timedelta
 from threading import Thread
 
 import pytest
@@ -14,7 +14,7 @@ from app.mail.messages import TEXTS, render
 from app.mail.outbox import queue_mail
 from app.models import Account, AuditEntry, Branch, Company, Employee, Lock, Mail, Notification
 from app.utils.clock import utcnow
-from tests.conftest import PASSWORD, add_account, client_of
+from tests.conftest import PASSWORD, TODAY, add_account, client_of
 
 
 @pytest.fixture
@@ -141,7 +141,7 @@ def test_cleaning(db, account, emails):
     db.add_all([
         Mail(kind="x", data={}, account_id=1, status="sent", created_at=old), Notification(kind="x", data={}, account_id=1, created_at=old),
         AuditEntry(action="x", data={}, actor="owner", company_id=1, created_at=old), AuditEntry(action="x", data={}, actor="owner", company_id=1),
-        Lock(employee_id=1, locked_date=date.today() - timedelta(days=400)), Lock(employee_id=1, locked_date=date.today() - timedelta(days=300)),
+        Lock(employee_id=1, locked_date=TODAY - timedelta(days=400)), Lock(employee_id=1, locked_date=TODAY - timedelta(days=300)),
     ])
     db.commit()
     worker.clean()

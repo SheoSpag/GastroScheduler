@@ -6,7 +6,7 @@ import pytest
 from app.config import settings
 from app.auth.jwt_auth import create_invitation_token, create_reset_token
 from app.models import Account, AuditEntry, Company, Mail
-from tests.conftest import PASSWORD, add_account, client_of, token_in
+from tests.conftest import PASSWORD, TODAY, add_account, client_of, token_in
 from tests.test_schedule import branch  # noqa: F401
 
 NEW_PASSWORD = "another long password"
@@ -218,11 +218,11 @@ def test_erasing_an_employee_leaves_nothing_of_them(branch, browser, db):  # noq
 
 def test_when_the_subscription_ends(branch, browser, db, monkeypatch):  # noqa: F811
     company = db.get(Company, 1)
-    company.subscription, company.paid_until = "active", date.today() + timedelta(days=2)
+    company.subscription, company.paid_until = "active", TODAY + timedelta(days=2)
     db.commit()
     assert branch.patch("/employee/1", json={"name": "New"}).status_code == 200
 
-    company.paid_until = date.today() - timedelta(days=2)
+    company.paid_until = TODAY - timedelta(days=2)
     db.commit()
     ended = (403, {"error": "The subscription has ended: nothing can be changed until it is renewed"})
     assert answer(branch.patch("/employee/1", json={"name": "Newer"})) == ended
@@ -252,5 +252,5 @@ def test_a_trial(browser, db, monkeypatch):
     body = {"company_name": "Bar", "email": "a@example.com", "password": PASSWORD, "time_zone": "America/Montevideo", "currency": "UYU"}
     rules = browser.post("/auth/signup", json=body).json()["account"]["settings"]
     assert (rules["subscription"], rules["time_zone"], rules["currency"]) == ("trial", "America/Montevideo", "UYU")
-    assert 29 <= (date.fromisoformat(rules["paid_until"]) - date.today()).days <= 31
+    assert 29 <= (date.fromisoformat(rules["paid_until"]) - TODAY).days <= 31
     assert browser.post("/auth/signup", json={**body, "email": "b@example.com", "time_zone": "Mars/Base"}).status_code == 422

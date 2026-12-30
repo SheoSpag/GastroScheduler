@@ -5,6 +5,7 @@ database, with the tables made by the migrations; everything it has is deleted.
 import os
 import shutil
 import tempfile
+from datetime import date, datetime, timezone
 
 import bcrypt
 import pytest
@@ -52,7 +53,18 @@ from app.db import migrate
 from app.db.db import Base, SessionLocal, engine
 from app.models import Account, Company
 from app.models.account import MANAGER, OWNER
+from app.utils import clock
 from main import app
+
+# The weeks of the tests are written: for the companies it is always just before the first one of 2027.
+TODAY = date(2026, 12, 30)
+
+class FixedClock(datetime):
+    @classmethod
+    def now(cls, tz=None):
+        return datetime.now(tz) if tz is timezone.utc else datetime(TODAY.year, TODAY.month, TODAY.day, 12, tzinfo=tz)
+
+clock.datetime = FixedClock
 
 PASSWORD = "correct horse battery"
 PASSWORD_HASH = bcrypt.hashpw(PASSWORD.encode(), bcrypt.gensalt(4)).decode()  # the cheapest one, so the tests are fast

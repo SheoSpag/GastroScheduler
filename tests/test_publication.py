@@ -1,12 +1,12 @@
 """Rules of each company, peaks, pinned shifts, publishing and requests: what a week goes through."""
-from datetime import date, datetime, timedelta
+from datetime import datetime, timedelta
 
 import pytest
 
 from app.models import Company, Employee, Lock, Notification, Shift
 from app.utils.shift_rules import MINUTES_PER_DAY as DAY, RULES
 from services.scheduler import AreaDemand, Worker, solve_week
-from tests.conftest import client_of, add_account
+from tests.conftest import TODAY, add_account, client_of
 from tests.test_schedule import MONDAY, URL, branch, shift  # noqa: F401
 
 WEEK = f"/branch/1/schedule/{MONDAY}"
@@ -231,7 +231,7 @@ def test_unpaid_breaks_do_not_count_for_the_contract(branch):  # noqa: F811
 
 
 def test_short_notice(branch):  # noqa: F811
-    tomorrow = date.today() + timedelta(days=1)
+    tomorrow = TODAY + timedelta(days=1)
     monday = (tomorrow - timedelta(days=tomorrow.weekday())).isoformat()
     branch.post("/shift/", json=shift(day=tomorrow.isoformat()))
     text = "Some shifts change with less notice than you set"
@@ -386,7 +386,7 @@ def test_a_peak_after_midnight_on_sunday(branch):  # noqa: F811
 
 
 def test_a_request(branch, employee, db, emails):  # noqa: F811
-    first = date.today() + timedelta(days=30)
+    first = TODAY + timedelta(days=30)
     def ask(start=0, end=2, **values):
         body = {"kind": "vacation", "first_date": (first + timedelta(days=start)).isoformat(), "last_date": (first + timedelta(days=end)).isoformat(), "note": "A trip"}
         return employee.post("/me/requests", json={**body, **values})
@@ -427,7 +427,7 @@ def test_a_request(branch, employee, db, emails):  # noqa: F811
 
 
 def test_announcements(branch, employee, emails):  # noqa: F811
-    yesterday = (date.today() - timedelta(days=2)).isoformat()
+    yesterday = (TODAY - timedelta(days=2)).isoformat()
     branch.post("/branch/1/announcements", json={"title": "Old", "body": "x", "expires_on": yesterday})
     created = branch.post("/branch/1/announcements", json={"title": "Closed on Monday", "body": "Works in the kitchen\nSee you"})
     assert created.status_code == 201
