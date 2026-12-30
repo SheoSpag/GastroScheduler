@@ -173,6 +173,28 @@ def _issues(db: Session, account: Account, branch: Branch, week_start: date, shi
     return sorted(issues, key=lambda issue: issue["level"] != ERROR)
 
 
+def _below_contract(db: Session, account: Account, branch: Branch, week_start: date):
+    """Who has fewer hours than their contract, those that are missing the most first. Whoever is away all week is left out."""
+    week = (Shift.date >= week_start, Shift.date < week_start + WEEK)
+    team = db.query(Employee).filter(Employee.branch_id == branch.id, Employee.is_active, Employee.monthly_hours > 0).all()
+    ids = [employee.id for employee in team]
+    worked, away = defaultdict(int), defaultdict(int)
+    minors = {employee.id for employee in team if employee.is_minor}
+    for employee_id, start, end in db.query(Shift.employee_id, Shift.start_date_time, Shift.end_date_time).filter(Shift.employee_id.in_(ids), *week):
+        length = round((end - start).total_seconds() / 60)
+        worked[employee_id] += length - (0 if account.company.rules.breaks_paid else break_minutes(length, employee_id in minors))
+    for employee_id, in db.query(Lock.employee_id).filter(Lock.employee_id.in_(ids), Lock.locked_date >= week_start, Lock.locked_date < week_start + WEEK):
+        away[employee_id] += 1
+    missing = {employee.id: weekly_minutes(employee.monthly_hours) - worked[employee.id] for employee in team}
+    return [
+        {
+            "employee_id": employee.id, "name": employee.name, "hours": round(worked[employee.id] / 60, 1),
+            "contracted_hours": round(weekly_minutes(employee.monthly_hours) / 60, 1), "days_off": away[employee.id],
+        }
+        for employee in sorted(team, key=lambda person: (-missing[person.id], person.id)) if missing[employee.id] >= 60 and away[employee.id] < 7
+    ]
+
+
 def _week(db: Session, account: Account, branch: Branch, week_start: date):
     shifts = _draft(db, branch.id, week_start)
     current = _with_shifts(_versions(db, branch.id, week_start)).filter(ScheduleVersion.is_current).first()
@@ -180,7 +202,7 @@ def _week(db: Session, account: Account, branch: Branch, week_start: date):
     issues = _issues(db, account, branch, week_start, shifts, changes)
     return shifts, current, {
         "week_start": week_start, "revision": _revision(shifts, issues), "published": current, "shifts": len(shifts),
-        "changes": changes, "issues": issues,
+        "changes": changes, "issues": issues, "below_contract": _below_contract(db, account, branch, week_start) if shifts else [],
     }
 
 def get_week(db: Session, account: Account, branch_id: int, week_start: date):

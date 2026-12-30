@@ -116,7 +116,7 @@ def _branch_shift_ids(db: Session, branch_id: int, week_start: date):
 
 
 def _build_peaks(area: Area):
-    """They may end on the next day. Those of Sunday also count at the start of the week, as those of the Sunday before."""
+    """They may end on the next day. The week goes round: those of Sunday also count at its start, and those of early Monday when Sunday closes after midnight."""
     peaks = []
     for peak in area.peaks:
         start, end = (peak.week_day * MINUTES_PER_DAY + moment.hour * 60 + moment.minute for moment in (peak.start_time, peak.end_time))
@@ -124,6 +124,8 @@ def _build_peaks(area: Area):
         peaks.append((start, end, peak.minimum_staff))
         if end > 7 * MINUTES_PER_DAY:
             peaks.append((start - 7 * MINUTES_PER_DAY, end - 7 * MINUTES_PER_DAY, peak.minimum_staff))
+        elif peak.week_day == 0:
+            peaks.append((start + 7 * MINUTES_PER_DAY, end + 7 * MINUTES_PER_DAY, peak.minimum_staff))
     return peaks
 
 
@@ -131,13 +133,14 @@ def build_areas(db: Session, branch: Branch, week_start: date, ignored_shift_ids
     """What each area needs in the week. Without `to_plan`, only to look at it, one that never opens is not an error."""
     settings = {day.week_day: day for day in branch.days_settings}
     by_id, names = {}, {area.id: area.name for area in branch.areas}
+    management = {area.id for area in branch.areas if any(role.is_management for role in area.roles)}
     for area in branch.areas:
         intervals = open_intervals(area, settings, range(7))
         if intervals:
             by_id[area.id] = AreaDemand(
-                id=area.id, min_staff=area.minimum_staff, max_staff=area.maximum_staff, intervals=intervals, peaks=_build_peaks(area),
+                id=area.id, min_staff=area.minimum_staff, max_staff=area.maximum_staff, intervals=intervals, peaks=_build_peaks(area), gives_way=area.id in management,
             )
-        elif area.minimum_staff and to_plan:
+        elif area.minimum_staff and to_plan and area.id not in management:
             always_closed = len(settings) == 7 and all(day.is_closed for day in settings.values())
             reason = "the branch is closed every day" if always_closed else "its hours and the branch's hours do not overlap"
             raise CustomError(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=f"Area '{area.name}' never opens: {reason}")
@@ -158,7 +161,7 @@ def build_areas(db: Session, branch: Branch, week_start: date, ignored_shift_ids
     too_late = 7 * MINUTES_PER_DAY + rules.max_shift_minutes
     for demand in by_id.values() if to_plan else ():
         already_covered = any(end >= too_late for _, end in demand.other_shifts)
-        if demand.min_staff and demand.intervals[-1][1] >= too_late and not already_covered:
+        if demand.min_staff and not demand.gives_way and demand.intervals[-1][1] >= too_late and not already_covered:
             raise CustomError(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=f"Area '{names[demand.id]}' opens on Sunday until too late on Monday: shifts must start before Sunday's midnight and cannot last until it closes")
     return list(by_id.values())
 
@@ -180,6 +183,16 @@ def _build_workers(db: Session, employees, week_start: date, ignored_shift_ids, 
         fixed[shift.employee_id].append(_interval(shift, week_start))
         blocked[shift.employee_id].add((shift.date - week_start).days)
 
+    def preferences(employee):
+        management = {role.area_id for role in employee.roles if role.is_management}
+        chosen = {role.area_id for role in employee.roles if role.id == employee.preferred_role_id}
+        return {
+            "avoided_areas": {role.area_id for role in employee.roles} - management if employee.leads else set(),
+            "preferred_areas": chosen and (chosen | management if employee.leads else chosen),
+            "preferred_days": set(employee.preferred_days or []),
+            "preferred_band": employee.preferred_band,
+        }
+
     return [
         Worker(
             id=employee.id,
@@ -188,6 +201,7 @@ def _build_workers(db: Session, employees, week_start: date, ignored_shift_ids, 
             blocked_days=blocked[employee.id],
             fixed_shifts=fixed[employee.id],
             breaks_paid=rules.breaks_paid,
+            **preferences(employee),
         )
         for employee in employees
     ]

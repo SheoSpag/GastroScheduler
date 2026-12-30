@@ -2,6 +2,7 @@
 import { del, patch, post, put } from "../api.js";
 import { EMOJIS, emojiFor } from "../area-style.js";
 import { DAYS, DAYS_SHORT, clock, timeToMinutes } from "../dates.js";
+import { MAX_PEAKS } from "../demand.js";
 import { confirmDialog, openDialog } from "../dialogs.js";
 import { h, replace, uid } from "../dom.js";
 import { changesOf, checkField, choiceField, createForm, integerError, nameError, selectField, textField } from "../forms.js";
@@ -197,8 +198,6 @@ const peakText = ({ days, start, end, staff }) => `${list(days.map((day) => DAYS
 /** "vie y sáb de 20:00 a 23:00, 4 personas" */
 export const peaksText = (area) => peakGroups(area).map(peakText).join("; ");
 export const peakList = (area) => h("ul", { class: "plain-list" }, peakGroups(area).map((group) => h("li", { class: "line" }, h("span", { class: "grow" }, h("strong", null, sentence(list(group.days.map((day) => DAYS[day])))), h("span", { class: "cell-sub" }, `${group.start} a ${group.end}${timeToMinutes(group.end) <= timeToMinutes(group.start) ? " del día siguiente" : ""}`)), h("span", { class: "nowrap" }, `Mínimo ${group.staff}`))));
-
-const MAX_PEAKS = 50;
 
 /** The hours in which the area needs more people, or fewer, than its minimum. */
 export function openPeaksDialog(area, { reload }) {

@@ -12,8 +12,10 @@ class Peak(BaseModel):
 
     model_config = {"from_attributes": True}
 
+Peaks = Annotated[List[Peak], Field(max_length=200)]
+
 class PeaksUpdate(BaseModel):
-    peaks: Annotated[List[Peak], Field(max_length=50)]
+    peaks: Peaks
 
 class AreaCreate(BaseModel):
     opening_time: ClockTime

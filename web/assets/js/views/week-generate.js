@@ -100,13 +100,11 @@ function running(entry) {
 function done(entry, { dismiss }) {
   const { shifts, employees, status } = entry.result;
   const total = employees.reduce((sum, person) => sum + person.assigned_hours, 0);
-  const short = employees.filter((person) => person.contracted_hours - person.assigned_hours >= 1).sort((a, b) => (b.contracted_hours - b.assigned_hours) - (a.contracted_hours - a.assigned_hours));
-  const named = short.slice(0, 5).map((person) => `${person.name} (${hours(person.contracted_hours - person.assigned_hours)})`);
-  if (short.length > 5) named.push(`${short.length - 5} más`);
+  const short = employees.filter((person) => person.contracted_hours - person.assigned_hours >= 1).length;
   return h("section", { class: "gen gen-done", role: "status" },
     h("div", { class: "gen-text" }, h("h2", null, `Semana generada: ${plural(shifts.length, "turno nuevo", "turnos nuevos")}, ${hours(total)} en total`),
-      h("p", null, short.length === 0 ? "Todos llegan a sus horas de contrato." : `Les faltan horas para llegar a su contrato a ${list(named)}.`),
-      status === "feasible" && h("p", { class: "muted" }, "Cumple los límites de la empresa, aunque con más tiempo quizás se podrían repartir mejor las horas."),
+      h("p", null, status === "feasible" ? "Cubre la gente que pediste. Con más tiempo de cálculo quizás alcanzarían menos horas." : "Cubre la gente que pediste, y no se puede hacer con menos horas."),
+      short > 0 && h("p", { class: "muted" }, `${plural(short, "persona queda", "personas quedan")} por debajo de su contrato. Al publicar vas a ver quiénes y por cuánto.`),
       h("p", { class: "muted" }, "Es un borrador. Revisalo y publicalo para que el equipo lo vea.")),
     iconButton("Cerrar resumen", "close", dismiss));
 }
@@ -178,7 +176,7 @@ function gapPanel(details, close) {
       h("ul", { class: "points" },
         nobody.length > 0 && h("li", null, `En ${list(nobody)} hay huecos sin nadie que tenga el puesto y el día libre: sumá a alguien o asignale el puesto a otra persona del equipo.`),
         h("li", null, "Liberar algún día bloqueado, soltar algún turno fijo, o subir las horas por mes de quien pueda trabajar más."),
-        h("li", null, "Bajar el mínimo de personas del área o de sus horas pico, o acortar su horario.")),
-      h("div", { class: "actions" }, linkButton("Revisar equipo", "#/equipo", "primary"), linkButton("Revisar áreas", "#/areas"), close)));
+        h("li", null, "Pedir menos gente en esas horas, o acortar el horario del área.")),
+      h("div", { class: "actions" }, linkButton("Revisar equipo", "#/equipo", "primary"), linkButton("Cuánta gente hace falta", "#/planificador/demanda"), linkButton("Revisar áreas", "#/areas"), close)));
 }
 

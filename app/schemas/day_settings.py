@@ -20,6 +20,7 @@ class SettingsOut(BaseModel):
     opening: time
     closing: time
     is_closed: bool
+    level: Optional[int]  # 1 quiet, 2 normal, 3 busy
     branch_id: int
     
     model_config = {"from_attributes": True}

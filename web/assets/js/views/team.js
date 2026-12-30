@@ -50,7 +50,7 @@ export function mount(main, { params, signal }) {
   const tools = h("div", { class: "toolbar", hidden: true }, h("div", { class: "search-box" }, icon("search", 18), search), areaPick, rolePick, statePick, h("div", { class: "toolbar-end" }, count));
   const body = h("div");
   const load = createLoader(body, { signal, rows: 9 });
-  replace(main, pageHead("Equipo", { lead: "Los puestos deciden dónde puede trabajar cada persona y el contrato, cuántas horas recibe al generar.", actions: [add] }), tools, body);
+  replace(main, pageHead("Equipo", { lead: "Los puestos deciden dónde puede trabajar cada persona y el contrato, hasta cuántas horas puede recibir al generar.", actions: [add] }), tools, body);
 
   const reload = (quiet = true) => load(async (abort) => {
     const monday = mondayOf(today());

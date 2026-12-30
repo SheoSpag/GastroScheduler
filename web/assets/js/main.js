@@ -16,6 +16,7 @@ import * as areas from "./views/areas.js";
 import * as auth from "./views/auth.js";
 import * as availability from "./views/availability.js";
 import * as panel from "./views/panel.js";
+import * as demand from "./views/demand.js";
 import * as person from "./views/person.js";
 import * as planner from "./views/planner.js";
 import { buildPortal } from "./views/portal.js";
@@ -46,6 +47,7 @@ const ROUTES = {
   "/areas/detalle": { title: "Área", mount: area.mount, branch: true },
   "/analisis": { title: "Análisis", mount: analytics.mount, icon: "chart", branch: true, gap: true },
   "/planificador": { title: "Planificador", mount: planner.mount, icon: "wand", branch: true },
+  "/planificador/demanda": { title: "Cuánta gente hace falta", mount: demand.mount, branch: true, wide: true },
   "/ajustes": { title: "Ajustes", mount: settings.mount, icon: "settings", branch: true, gap: true },
   "/mis-turnos": { title: "Mis turnos", mount: myShifts.mount, portal: true },
   "/mis-pedidos": { title: "Mis pedidos", mount: myRequests.mount, portal: true },

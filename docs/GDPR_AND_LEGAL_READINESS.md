@@ -81,6 +81,7 @@ The application **checks some rules and does not guarantee that a plan is legal*
 5. Whether "sick" is kept.
 6. Whether an impact assessment is necessary (article 35), and the record of activities (article 30).
 7. Whether the copy that an employee downloads may leave out their pay and their preferences and say where to ask for it (article 15), as it does now.
+8. What a restaurant has to know when it plans fewer hours than a contract says: they may have to be paid all the same (BGB §615, and TzBfG §12 for work on call). The planner looks for the fewest hours, and the review before publishing only says "Según el contrato, estas horas pueden tener que pagarse igual". Check that text, and whether the terms have to mention it.
 
 **You decide:** the legal form of the business; the providers, all of them in the EU with a signed contract; how long the backups are kept; which `retention_months` is recommended.
 

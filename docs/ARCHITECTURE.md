@@ -21,6 +21,7 @@ browser ── HTTPS ── Caddy ── app (FastAPI, one process) ── Postg
 | `app/auth/` | sessions, links by email, limits of attempts, and `scope.py`: **what each account can see** |
 | `services/scheduler.py` | the planner. It knows nothing about the database or the web |
 | `app/utils/shift_rules.py` | the working-time rules, shared by the planner and by manual shifts |
+| `app/utils/demand.py` | the first guess of how many people each hour of a day needs |
 | `app/worker.py`, `app/mail/` | emails and hourly cleaning |
 | `app/cli.py` | administration of the platform, only from the server |
 | `web/` | the interface: [its own README](../web/README.md) |
@@ -33,7 +34,7 @@ SQLAlchemy is used **synchronously**: the requests run in threads. (The initial 
 
 - `shift` is the **working copy** that managers edit. `schedule_version` and `published_shift` are what employees see: copies that are never changed. See [D1](ARCHITECTURAL_DECISIONS.md#d1-draft-and-published-weeks).
 - `account.role` is `owner` (whole company), `manager` (one branch) or `employee` (their own shifts). Constraints in the database keep each one with the data it needs.
-- `lock` is an absence (wish, holiday or sick), `time_off_request` what an employee asks for, `area_peak` the hours that need more people.
+- `lock` is an absence (wish, holiday or sick), `time_off_request` what an employee asks for, `area_peak` the hours that need another number of people than the minimum of the area. `day_settings` keeps how busy each day is, which only serves to propose those numbers.
 - `mail` is the queue of emails, `notification` the ones of the portal, `audit_entry` who did what.
 - Shifts are kept in the local time of the restaurant, without offset, and the company has a time zone. The rest is in UTC.
 

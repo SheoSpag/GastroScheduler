@@ -14,7 +14,7 @@ To work on it, start the application (see the main README), open http://localhos
 | `#/disponibilidad` | blocked days by month, and what employees ask for | `availability.js`, `requests.js` |
 | `#/areas`, `#/areas/detalle` | departments, their hours, minimums, rush hours and jobs | `areas.js`, `area.js`, `area-dialogs.js` |
 | `#/analisis` | cost, coverage and hours over 4, 8 or 12 weeks | `analytics.js` |
-| `#/planificador` | choose a week, check the data, generate, review | `planner.js`, `week-generate.js`, `rules.js` |
+| `#/planificador`, `#/planificador/demanda` | choose a week, check the data, generate, review; how many people each hour needs | `planner.js`, `week-generate.js`, `rules.js`, `demand.js` |
 | `#/ajustes` | company, branches, hours, areas, rules, announcements, alerts, access, activity, account | `settings.js`, `company.js`, `branch.js`, `announcements.js`, `managers.js`, `account.js` |
 | `#/mis-turnos`, `#/mis-pedidos`, `#/mis-avisos`, `#/mi-cuenta` | the portal of the employees | `portal*.js` |
 | `#/entrar`, `#/crear-cuenta`, `#/verificar`, `#/recuperar`, `#/nueva-clave`, `#/invitacion`, `#/confirmar-email`, `#/cambiar-clave` | login, sign-up and the links of the emails | `auth.js`, `onboarding.js` |
@@ -29,6 +29,7 @@ To work on it, start the application (see the main README), open http://localhos
 | `shell.js`, `search.js`, `menu.js`, `theme.js` | sidebar, top bar, search (Ctrl K), menus, light and dark |
 | `ui.js`, `forms.js`, `dialogs.js`, `table.js`, `charts.js` | buttons, status, empty/loading/error states, forms, dialogs, sortable tables, SVG charts |
 | `data.js`, `hours.js`, `alerts.js`, `pulse.js` | coverage, conflicts, hours, cost and alerts, worked out from what the API returns |
+| `demand.js` | the people that an area needs as a table of half hours, and back to its list of peaks |
 | `pay.js` | what each shift costs: by the hour, salaries shared out among the shifts of the week, and bonuses |
 | `drag.js`, `csv.js`, `dates.js`, `format.js`, `dom.js` | helpers |
 
@@ -51,6 +52,7 @@ The page is the only thing that the browser asks for again each time. The server
 - Costs come from `costOf(model, shift)` and `metricsOf(model)`, never from the wage: this way every screen and every sheet add up to the same. The salary of who has no shifts that week is *sin asignar*, and a week without any shift costs nothing, because nobody loaded it. It is an estimate to plan, not payroll.
 - *Management* is a kind of role (`role.is_management`), and has nothing to do with the `manager` accounts, who use the app. Its area has only roles like it, because its minimum may give way and the others may not. The interface offers to create that area.
 - `preferredRole(person, roles)` says which role somebody would rather have: management first unless they are *Sin preferencia*, then the one written in their preferences.
+- The level of a day (*tranquilo, normal, intenso*) only proposes numbers. What counts is what is written in the table, which the server keeps as the minimum of the area and its peaks.
 - A number that cannot be calculated says so; it is never shown as zero.
 - Preferences of one device (theme, sidebar, which alerts to show) live in `localStorage`. Everything else is in the API.
 

@@ -68,6 +68,7 @@ export const EXACT = {
   "The employee still has published shifts. Remove them and publish the week first": "Todavía tiene turnos publicados de hoy en adelante. Sacalos de la semana, publicá el cambio y probá de nuevo.",
   "The employee still has upcoming shifts": "Todavía tiene turnos desde hoy en adelante. Pasáselos a otra persona o borralos antes de desactivarla.",
   "A peak must end at another time than it starts": "Una franja tiene que terminar a otra hora de la que empieza.",
+  "Each day and each area can be sent only once": "Hay un día o un área repetidos. Actualizá la página y probá de nuevo.",
   "Peaks start and end at the hour or half past": "Las franjas empiezan y terminan en punto o y media.",
 
   // Requests of the team

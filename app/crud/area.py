@@ -41,13 +41,13 @@ def update_area(db: Session, account: Account, area_id: int, area: AreaUpdate):
     for key, value in update_data.items():
         setattr(searched_area, key, value)
     _check_staff(searched_area.minimum_staff, searched_area.maximum_staff)
-    _check_peaks(searched_area.peaks, searched_area.maximum_staff)
+    check_peaks(searched_area.peaks, searched_area.maximum_staff)
     record(db, account, "area.updated", area_id, fields=sorted(update_data))
 
     db.commit()
     return searched_area
 
-def _check_peaks(peaks, maximum: int):
+def check_peaks(peaks, maximum: int):
     for peak in peaks:
         if peak.minimum_staff > maximum:
             raise CustomError(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail="Minimum staff cannot be greater than maximum staff")
@@ -61,7 +61,7 @@ def set_peaks(db: Session, account: Account, area_id: int, peaks: list[Peak]):
     searched_area = get_area(db, account, area_id)
     lock_branch(db, searched_area.branch_id)
     lock_row(db, searched_area)
-    _check_peaks(peaks, searched_area.maximum_staff)
+    check_peaks(peaks, searched_area.maximum_staff)
 
     searched_area.peaks = [AreaPeak(**peak.model_dump()) for peak in peaks]
     record(db, account, "area.peaks_updated", area_id, peaks=len(peaks))

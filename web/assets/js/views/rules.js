@@ -15,8 +15,8 @@ export function ruleTexts() {
     { title: "Ausencias y francos pedidos", text: "Un día bloqueado no recibe turnos, sea por vacaciones, enfermedad o franco pedido." },
     { title: "Horario de cada área", text: "Los turnos quedan dentro del horario del área y de la sucursal. Los días cerrados no se planifican." },
     { title: "Puesto del área", text: "Cada persona trabaja solo en los puestos que tiene asignados." },
-    { title: "Mínimo, máximo y horas pico", text: "Cada área tiene en todo momento la gente que pide. Si no alcanza, no se guarda nada y se muestran los huecos." },
-    { title: "Horas de contrato", text: `El planificador no pasa las horas semanales de nadie. A mano se puede, y al publicar te avisa si alguien pasa su contrato o las ${hours(week / 60)} por semana.` },
+    { title: "Mínimo, máximo y horas pico", text: "Cada área tiene en todo momento la gente que pide. Si no alcanza, no se guarda nada y se muestran los huecos. Solo management puede quedar sin cubrir." },
+    { title: "Horas de contrato", text: `El planificador usa solo las horas que hacen falta: no agrega turnos para completar un contrato ni pasa las horas semanales de nadie, y si no alcanzan para todos reciben más quienes tienen contratos más grandes. A mano se puede, y al publicar te avisa si alguien pasa su contrato o las ${hours(week / 60)} por semana.` },
   ];
 }
 

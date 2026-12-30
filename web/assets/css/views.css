@@ -177,6 +177,36 @@
 .rule-list .icon { color: var(--ink-2); margin-top: 0.1rem; }
 .step-go { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem 1.25rem; }
 .btn-l { min-height: 2.75rem; padding-inline: 1.25rem; font-size: 0.9375rem; }
+.demand-days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 0.6rem; }
+.demand-day { display: grid; gap: 0.5rem; padding: 0.6rem; border: 1px solid var(--line-2); border-radius: var(--r); background: var(--surface); }
+.demand-day.is-current { border-color: var(--action); box-shadow: 0 0 0 1px var(--action); background: var(--action-soft); }
+.demand-day button { display: grid; justify-items: start; padding: 0.1rem 0.2rem; border: 0; background: none; color: inherit; text-align: left; }
+.demand-day button:hover strong { text-decoration: underline; }
+.demand-day span { font-size: 0.8125rem; color: var(--ink-2); }
+.demand-day select { height: 2.125rem; padding: 0 0.4rem; border-color: var(--line-2); }
+.demand-scroll { overflow-x: auto; margin: 0 -1.25rem; padding: 0 1.25rem; }
+.demand-grid { min-width: 100%; border-collapse: separate; border-spacing: 2px; font-stretch: var(--narrow); }
+.demand-grid th, .demand-grid td { padding: 0; text-align: center; font-size: 0.8125rem; font-weight: 500; }
+.demand-grid thead th { padding: 0.25rem 0; color: var(--ink-2); }
+.demand-grid th:first-child { position: sticky; left: -1.25rem; z-index: 1; min-width: 9rem; padding-right: 0.75rem; background: var(--surface); text-align: left; }
+.demand-grid tbody th { font-size: 0.875rem; font-weight: 600; }
+.demand-grid tbody td:not(.num) { min-width: 2.75rem; height: 2.375rem; border-radius: 5px; background: color-mix(in srgb, var(--c) var(--fill, 0%), var(--bg)); }
+.demand-grid tbody td.is-shut { background: repeating-linear-gradient(135deg, transparent 0 5px, var(--line-2) 5px 6px); }
+.demand-grid .num { min-width: 4.5rem; padding-left: 0.75rem; text-align: right; white-space: nowrap; }
+.demand-grid input:not([type="checkbox"], [type="radio"]) { height: 100%; padding: 0; border-color: transparent; background: none; text-align: center; font-weight: 640; font-size: 0.9375rem; }
+.demand-grid input:not([type="checkbox"], [type="radio"]):hover { border-color: var(--control); }
+.demand-grid input[aria-invalid="true"] { border-color: var(--bad) !important; }
+.demand-grid tfoot :is(th, td) { padding-top: 0.35rem; color: var(--ink-2); font-weight: 600; }
+@media (max-width: 1099px) and (min-width: 760px) { .demand-days { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+@media (max-width: 759px) {
+  .demand-days { grid-template-columns: minmax(0, 1fr); gap: 0.35rem; }
+  .demand-day { grid-template-columns: minmax(0, 1fr) 9rem; align-items: center; padding: 0.25rem 0.25rem 0.25rem 0.75rem; }
+  .demand-day button { display: flex; align-items: baseline; gap: 0.75rem; min-height: 2.75rem; padding: 0.6rem 0; }
+  .demand-day select { height: 2.75rem; }
+  .demand-scroll { margin: 0 -1rem; padding: 0 1rem; }
+  .demand-grid th:first-child { left: -1rem; min-width: 7.5rem; max-width: 8.25rem; padding-right: 0.4rem; font-size: 0.8125rem; overflow-wrap: break-word; }
+  .demand-grid tbody td:not(.num) { height: 2.75rem; }
+}
 @media (max-width: 599px) {
   .step { position: relative; grid-template-columns: minmax(0, 1fr); padding: 1rem; }
   .step-num { position: absolute; top: 1rem; left: 1rem; }

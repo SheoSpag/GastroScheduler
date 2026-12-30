@@ -62,14 +62,15 @@ export function openIntervals(area, settings, days, firstWeekday = 0) {
   return result;
 }
 
-/** The rush hours of an area as {start, end, staff} from Monday 00:00. Those of a Sunday night also count at the start of the week. */
+/** The rush hours of an area as {start, end, staff} from Monday 00:00. The week goes round: those of Sunday night also count at its start, and those of early Monday when Sunday closes after midnight. */
 export function peaksOf(area) {
   return (area.peaks ?? []).flatMap((peak) => {
     const start = peak.week_day * DAY_MINUTES + timeToMinutes(peak.start_time);
     const length = timeToMinutes(peak.end_time) - timeToMinutes(peak.start_time);
     const end = start + (length > 0 ? length : length + DAY_MINUTES);
     const one = { start, end, staff: peak.minimum_staff };
-    return end > 7 * DAY_MINUTES ? [one, { ...one, start: start - 7 * DAY_MINUTES, end: end - 7 * DAY_MINUTES }] : [one];
+    const again = end > 7 * DAY_MINUTES ? -7 * DAY_MINUTES : peak.week_day === 0 ? 7 * DAY_MINUTES : null;
+    return again === null ? [one] : [one, { ...one, start: start + again, end: end + again }];
   });
 }
 

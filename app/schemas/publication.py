@@ -52,6 +52,13 @@ class Issue(BaseModel):
     end: Optional[datetime]
     count: Optional[float]
 
+class BelowContract(BaseModel):
+    employee_id: int
+    name: str
+    hours: float
+    contracted_hours: float
+    days_off: int
+
 class WeekOut(BaseModel):
     week_start: date
     revision: str
@@ -59,6 +66,7 @@ class WeekOut(BaseModel):
     shifts: int
     changes: List[Change]
     issues: List[Issue]
+    below_contract: List[BelowContract]  # not an issue: it does not stop anything nor asks for anything
 
 class PublishOut(BaseModel):
     version: VersionOut

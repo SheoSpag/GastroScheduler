@@ -71,7 +71,7 @@ def test_overnight_area():
     assert_valid(solution, areas, workers)
 
 
-def test_contracted_hours_are_reached_and_shared():
+def test_the_hours_are_shared():
     areas = [area(max_staff=2, days=range(5))]
     solution = solve_week(areas, [worker(1, hours=20), worker(2, hours=20)])
 
@@ -227,7 +227,7 @@ def test_previous_shifts_that_hand_over_inside_a_slot():
 def test_previous_shift_that_ends_seconds_early_leaves_a_gap_to_cover():
     areas = [AreaDemand(1, 1, 2, [(0, 8 * H)], other_shifts=[(-H, 4 * H - 0.5)])]
     solution = solve_week(areas, [worker(1)])
-    assert solution.assignments[0].start <= 3 * H
+    assert solution.assignments[0].start < 4 * H - 0.5
 
 
 def test_impossible_week_is_detected_by_counting_shifts():
@@ -253,24 +253,24 @@ def test_impossible_dinner_service_with_a_small_team():
 def test_large_branch_open_around_the_clock():
     areas = [area(id=i, max_staff=3, window=(0, 24 * H)) for i in (1, 2, 3)]
     workers = [worker(i, hours=36, areas=(i % 3 + 1, (i + 1) % 3 + 1)) for i in range(20)]
-    solution = solve_week(areas, workers, hours_seconds=2)
+    solution = solve_week(areas, workers, improve_seconds=2)
     assert_valid(solution, areas, workers)
 
 
 def test_two_areas_around_the_clock_sharing_the_whole_team():
     areas = [area(id=i, max_staff=3, window=(0, 24 * H)) for i in (1, 2)]
     workers = [worker(i, hours=36, areas=(1, 2)) for i in range(14)]
-    solution = solve_week(areas, workers, hours_seconds=2)
+    solution = solve_week(areas, workers, improve_seconds=2)
     assert_valid(solution, areas, workers)
 
 
-def test_large_branch_shares_all_the_contracted_hours():
+def test_a_large_branch_only_works_the_hours_it_needs():
     areas = [area(id=i, max_staff=3, window=(0, 24 * H)) for i in range(5)]
     workers = [worker(i, hours=36, areas=(i % 5, (i + 1) % 5)) for i in range(40)]
     solution = solve_week(areas, workers)
     assert_valid(solution, areas, workers)
     assert solution.status == "optimal"
-    assert sum(s.end - s.start for s in solution.assignments) == 40 * 36 * H
+    assert sum(s.end - s.start for s in solution.assignments) == 5 * 168 * H
 
 
 def test_impossible_large_week_is_always_explained():
@@ -293,7 +293,7 @@ def test_large_branch_where_everyone_can_work_everywhere():
     workers = [worker(i, hours=36, areas=range(4)) for i in range(40)]
     solution = solve_week(areas, workers)
     assert_valid(solution, areas, workers)
-    assert sum(s.end - s.start for s in solution.assignments) == 40 * 36 * H
+    assert sum(s.end - s.start for s in solution.assignments) == 4 * 168 * H
 
 
 def test_gaps_of_a_large_week_are_only_the_real_ones():
@@ -319,7 +319,7 @@ def test_only_the_finest_grid_proves_a_week_impossible(monkeypatch):
     # Same as the half-hour test, but without room for the half-hour models.
     monkeypatch.setattr("services.scheduler._week_model_fits", lambda areas, workers, rules, step: step >= 60)
     monkeypatch.setattr("services.scheduler.MAX_MODEL_SIZE", 0)
-    monkeypatch.setattr("services.scheduler._improve_by_groups", lambda areas, workers, rules, grid, plan, *_: plan)
+    monkeypatch.setattr("services.scheduler._cover_by_groups", lambda areas, workers, rules, grid, plan, *_: plan)
     areas = [area(id=1, window=(10 * H, 19 * H))]
     workers = [Worker(i, 20 * 60 * 12 // 52, {1}) for i in range(14)]
     assert solve_week(areas, workers).status == "timeout"

@@ -4,9 +4,11 @@ from datetime import date
 
 from app.auth.sessions import DB, CurrentAccount, CurrentOwner
 from app.crud import branch as branches
+from app.crud import demand as demands
 from app.schemas.area import AreaOut
 from app.schemas.branch import BranchBase, BranchCreate, BranchOut, BranchUpdate
 from app.schemas.common import Limit, PathId, Skip
+from app.schemas.demand import AreaProposal, DemandUpdate, ProposalRequest
 from app.schemas.employee import BranchEmployeeOut
 from app.schemas.lock import LockOut
 from app.schemas.role import RoleOut
@@ -52,6 +54,15 @@ def get_branch_roles(branch_id: PathId, account: CurrentAccount, db: DB, skip: S
 @router.get("/{branch_id}/shifts", response_model=List[ShiftOut])
 def get_branch_shifts(branch_id: PathId, first: Annotated[date, Query(alias="from")], last: Annotated[date, Query(alias="to")], account: CurrentAccount, db: DB):
     return branches.get_branch_shifts(db, account, branch_id, first, last)
+
+@router.post("/{branch_id}/demand/proposal", response_model=List[AreaProposal])
+def propose_demand(branch_id: PathId, request: ProposalRequest, account: CurrentAccount, db: DB):
+    """How many people each area could need on those days. It does not save anything."""
+    return demands.propose(db, account, branch_id, request.days)
+
+@router.put("/{branch_id}/demand", response_model=List[AreaOut])
+def set_demand(branch_id: PathId, demand: DemandUpdate, account: CurrentAccount, db: DB):
+    return demands.set_demand(db, account, branch_id, demand)
 
 @router.patch("/{branch_id}", response_model=BranchOut)
 def update_branch(branch_id: PathId, branch: BranchUpdate, owner: CurrentOwner, db: DB):

@@ -64,17 +64,28 @@ In production the application refuses to start with a weak `SECRET_KEY` or witho
 
 `week_start` must be a Monday and defaults to the next one. Every schedule meets these rules. The limits are those of each company (*Ajustes → Reglas de turnos*), and these are the initial ones:
 
-- The minimum and maximum staff of each area, at every hour it is open, with the rush hours of each day.
+- The staff that each area needs at every hour it is open (its minimum, or that of the rush hours of each day), and never more than its maximum. Only the minimum of *management* may stay uncovered.
 - Roles, blocked days, and one shift per employee per day.
 - Pinned shifts stay as they are, and the rest is planned around them.
 - Shifts of 4 to 8 hours (10 at most), 11 hours of rest between shifts, and at most 6 working days per week. An area that opens for less than 4 hours gets shifts as long as its opening.
-- Never more than the contracted hours (`monthly_hours * 12 / 52` per week). It gets as close to them as it can, in whole-hour steps. If breaks are not paid, they do not count.
+- Never more than the contracted hours (`monthly_hours * 12 / 52` per week). If breaks are not paid, they do not count.
 - A shift belongs to the calendar day on which it starts, also for blocked days. Shifts start from Monday to Sunday of that week, so an area with minimum staff cannot stay open from Sunday until 08:00 or later on Monday.
 - The rest is counted with the times on the clock. On the night of March when the clocks go forward it is really one hour less: the review before publishing warns of it.
 
-They are defined in `app/utils/shift_rules.py`. People who are 16 or 17 are not planned: their shifts are written by hand, with their own limits. If the minimum staff cannot be covered, not even with shifts that start or end every half hour, nothing is saved and the response (422) lists the uncovered hours. `replace_existing` deletes the shifts of the branch in that week, except the pinned ones. What employees see does not change until it is published.
+Among the schedules that meet them, it looks for these, in this order:
 
-A small restaurant takes about a second; a branch with dozens of employees or open around the clock can take up to a minute. If the contracted hours barely reach the hours to cover, especially with a large team, the solver may be unable to decide in time; it then answers 503 and saves nothing, instead of guessing.
+1. Who works *only* or *rather* in management leaves it only if some area cannot reach its minimum without them.
+2. Management has the people that were asked for.
+3. **The fewest hours in total.** The contract is a maximum: nobody gets a shift only to complete theirs. The review before publishing says who is below their contract and by how much.
+4. Those hours go first to who has the larger contract, among people with the same roles and availability, and in equal parts among equal contracts.
+5. Each one in the role they prefer, and then on the days and in the part of the day they prefer.
+6. A staff that goes up and down with what is needed, without an hour with too many people where two shifts overlap.
+
+They are defined in `app/utils/shift_rules.py`, and the order in `services/scheduler.py`. People who are 16 or 17 are not planned: their shifts are written by hand, with their own limits. If the minimum staff cannot be covered, not even with shifts that start or end every half hour, nothing is saved and the response (422) lists the uncovered hours. `replace_existing` deletes the shifts of the branch in that week, except the pinned ones. What employees see does not change until it is published.
+
+How many people are needed is written in *Planificador → Cuánta gente hace falta*, by area, day and hour. Saying whether a day is quiet, normal or busy only proposes numbers (`POST /branch/{id}/demand/proposal`): what is saved (`PUT /branch/{id}/demand`) is what is on screen, and it is what the planner uses.
+
+A small restaurant takes a few seconds, most of them spent in improving a schedule that is already good; a branch with dozens of employees or open around the clock can take up to a minute. `status` is `optimal` when it is proven that nobody can cover the same with fewer hours, and `feasible` when there was no time to prove it. If the contracted hours barely reach the hours to cover, especially with a large team, the solver may be unable to decide in time; it then answers 503 and saves nothing, instead of guessing.
 
 The minimum staff is per area, not per role: a job that must always be covered, such as a cook, needs its own area.
 

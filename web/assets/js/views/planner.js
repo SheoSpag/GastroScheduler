@@ -14,6 +14,8 @@ import { alertRow } from "../shell.js";
 import { isOwner, store } from "../store.js";
 import { areaMark, button, createLoader, linkButton, metric, pageHead, status, toast, weekPicker } from "../ui.js";
 import { costGaps, withoutBranch } from "./common.js";
+import { isManagement } from "./area-dialogs.js";
+import { isUnset } from "./demand.js";
 import { areaKey, miniWeek } from "./mini-week.js";
 import { ruleList, uncheckedList } from "./rules.js";
 import { askGenerate, countsOf, generationPanel, isGenerating, onGenerationChange } from "./week-generate.js";
@@ -36,7 +38,7 @@ export function mount(main, { params, signal }) {
   const picker = h("div");
   const body = h("div");
   const load = createLoader(body, { signal, rows: 8 });
-  replace(main, pageHead("Planificador", { lead: "Arma los turnos de una semana entera con tu equipo, tus áreas y sus horarios. Primero revisá los datos; después generá." }), body);
+  replace(main, pageHead("Planificador", { lead: "Arma los turnos de una semana entera para cubrir la gente que pedís a cada hora, con la menor cantidad de horas. Primero revisá los datos; después generá." }), body);
 
   const reload = (quiet = true) => load((abort) => fetchWeeks(branchId, first, WEEKS, abort), (result) => { data = result; draw(); }, { quiet });
 
@@ -85,8 +87,9 @@ export function mount(main, { params, signal }) {
         h("thead", null, h("tr", null, h("th", { scope: "col" }, "Área"), ["Personas", "Horas que pide", "Horas disponibles"].map((text) => h("th", { scope: "col", class: "num" }, text)))),
         h("tbody", null, plan.map(({ area, people, needed, available }) => h("tr", null,
           h("th", { scope: "row" }, h("a", { class: "row-link area-name", href: link("/areas/detalle", { id: area.id }) }, areaMark(model.styleOf(area.id)), area.name)),
-          h("td", { class: "num" }, people.length), h("td", { class: "num" }, hours(needed)), h("td", { class: ["num", available < needed && "text-bad"] }, hours(available)))))),
-        h("p", { class: "muted small" }, "Lo que pide es el mínimo de personas por las horas que abre, con sus horas pico. Lo disponible son las horas de contrato, sin los días bloqueados. Quien tiene puestos en dos áreas cuenta en las dos."))), bad > 0 ? "stop" : warn > 0 ? null : "ok");
+          h("td", { class: "num" }, people.length), h("td", { class: "num" }, hours(needed)), h("td", { class: ["num", available < needed && (isManagement(area, model.data.roles) ? "text-warn" : "text-bad")] }, hours(available)))))),
+        h("p", { class: "muted small" }, "Lo que pide es la gente que hace falta a cada hora, por las horas que abre. Lo disponible son las horas de contrato, sin los días bloqueados. Quien tiene puestos en dos áreas cuenta en las dos.")),
+      model.data.areas.length > 0 && h("div", { class: "actions" }, linkButton("Cuánta gente hace falta por hora", link("/planificador/demanda")))), bad > 0 ? "stop" : warn > 0 ? null : "ok");
   }
 
   function goStep(review, blocked) {
@@ -168,20 +171,26 @@ function reviewOf(model) {
   const plan = planOf(model);
   const before = items.length;
   for (const { area, roles, people, needed, available } of plan) {
-    if (openIntervals(area, data.settings, WEEK).length === 0) { const needs = area.minimum_staff > 0 || peaksOf(area).length > 0; add(needs ? "bad" : "warn", `${area.name} no abre en la semana`, needs ? "Pide gente, pero su horario no coincide con el de la sucursal: así no se puede generar." : "No recibe turnos: su horario no coincide con el de la sucursal.", link("/areas/detalle", { id: area.id }), "Ver área", needs); continue; }
+    // Management may be missing: the week is planned all the same.
+    const optional = isManagement(area, data.roles);
+    const serious = optional ? "warn" : "bad";
+    const andYet = optional ? " La semana se genera igual y la revisión dice en qué horas falta." : "";
+    if (openIntervals(area, data.settings, WEEK).length === 0) { const needs = !optional && (area.minimum_staff > 0 || peaksOf(area).length > 0); add(needs ? "bad" : "warn", `${area.name} no abre en la semana`, needs ? "Pide gente, pero su horario no coincide con el de la sucursal: así no se puede generar." : "No recibe turnos: su horario no coincide con el de la sucursal.", link("/areas/detalle", { id: area.id }), "Ver área", needs); continue; }
     if (needed === 0) continue;
     if (roles.size === 0) { add("bad", `${area.name} no tiene puestos`, "Sin un puesto no se le puede asignar gente.", link("/areas/detalle", { id: area.id }), "Agregar puesto"); continue; }
-    if (people.length === 0) { add("bad", `Nadie tiene un puesto de ${area.name}`, null, link("/areas/detalle", { id: area.id }), "Asignar personas"); continue; }
+    if (people.length === 0) { add(serious, `Nadie tiene un puesto de ${area.name}`, andYet.trim() || null, link("/areas/detalle", { id: area.id }), "Asignar personas"); continue; }
     const empty = WEEK.filter((day) => model.coverage.get(area.id)[day].required > 0 && people.every((person) => daysOff(model, person).includes(day)));
-    if (empty.length > 0) add("bad", `${area.name} no tiene a nadie el ${list(empty.map((day) => DAYS[day]))}`, "Todas las personas del área tienen ese día bloqueado.", link("/disponibilidad", { mes: model.monday.slice(0, 7) }), "Ver ausencias");
-    if (available < needed) add("bad", `A ${area.name} no le alcanzan las horas`, `Pide ${hours(needed)} y su equipo puede dar ${hours(available)}.`, link("/areas/detalle", { id: area.id }), "Ver área");
+    if (empty.length > 0) add(serious, `${area.name} no tiene a nadie el ${list(empty.map((day) => DAYS[day]))}`, `Todas las personas del área tienen ese día bloqueado.${andYet}`, link("/disponibilidad", { mes: model.monday.slice(0, 7) }), "Ver ausencias");
+    if (available < needed) add(serious, `A ${area.name} no le alcanzan las horas`, `Pide ${hours(needed)} y su equipo puede dar ${hours(available)}.${andYet}`, link("/areas/detalle", { id: area.id }), "Ver área");
   }
-  const needed = plan.reduce((sum, item) => sum + item.needed, 0);
+  const needed = plan.filter(({ area }) => !isManagement(area, data.roles)).reduce((sum, item) => sum + item.needed, 0);
   const available = plannable(model).filter((person) => person.role_ids.length > 0).reduce((sum, person) => sum + canWork(model, person), 0);
-  if (items.length === before) {
+  if (!items.slice(before).some((item) => item.kind === "bad")) {
     if (available < needed) add("bad", "Entre todas las áreas no alcanzan las horas", `Piden ${hours(needed)} y el equipo puede dar ${hours(available)}: hay gente compartida entre áreas.`, "#/equipo", "Ver equipo");
-    else add("good", "Las horas del equipo alcanzan para los mínimos", `Las áreas piden ${hours(needed)} y el equipo puede dar ${hours(available)}. Los horarios exactos se comprueban al generar.`);
+    else add("good", "Las horas del equipo alcanzan para lo que pedís", `Las áreas piden ${hours(needed)} y el equipo puede dar ${hours(available)}. Los horarios exactos se comprueban al generar.`);
   }
+
+  if (isUnset(data)) add("info", "Todas las horas piden la misma gente", "Contanos qué días son tranquilos o intensos y te proponemos cuánta gente hace falta a cada hora.", link("/planificador/demanda"), "Cargar");
 
   const allDay = data.areas.filter((area) => openIntervals(area, data.settings, WEEK).some((item) => item.end - item.start >= 1440));
   if (allDay.length > 0) add("warn", `${sentence(list(allDay.map((area) => area.name)))} ${allDay.length === 1 ? "figura" : "figuran"} con días de 24 horas`, "Ni el área ni la sucursal tienen horario esos días.", link("/ajustes", { seccion: "horarios" }), "Cargar horarios");

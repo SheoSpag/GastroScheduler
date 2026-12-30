@@ -30,7 +30,7 @@ def add_shift(client, day, role_id=1, hour=10):
 
 
 def test_roles_of_the_branch_and_its_employees(branch):
-    assert branch.get("/branch/1/roles").json() == [{"id": 1, "name": "Bartender", "area_id": 1}, {"id": 2, "name": "Waiter", "area_id": 1}]
+    assert branch.get("/branch/1/roles").json() == [{"id": 1, "name": "Bartender", "area_id": 1, "is_management": False}, {"id": 2, "name": "Waiter", "area_id": 1, "is_management": False}]
     branch.post("/employee/", json={"name": "Without roles", "monthly_hours": 120, "branch_id": 1})
     assert [employee["role_ids"] for employee in branch.get("/branch/1/employees").json()] == [[1, 2], []]
     branch.delete("/area/2")

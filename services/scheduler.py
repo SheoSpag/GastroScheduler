@@ -4,17 +4,31 @@ Weekly shift solver (OR-Tools CP-SAT). It knows nothing about the database or HT
 All times are minutes counted from Monday 00:00 of the week being planned, so hours
 after midnight belong to the calendar day in which they really happen.
 
-It solves in two phases:
-1. Find any schedule that covers the minimum staff. If it is proven that none exists,
-   the hours that stay uncovered in the best attempt are returned as the explanation.
-2. With full coverage fixed, get everyone as close as possible to their contracted hours.
+The demand is the minimum staff of each area at each hour, and is always covered. What it
+looks for, in this order (the weights are in _Weights):
+
+1. People of management leave their role only if the demand needs them.
+2. The minimum of management, which may stay uncovered (AreaDemand.gives_way).
+3. The fewest hours. Contracts are a maximum: nobody gets a shift only to complete theirs.
+4. Those hours go first to the largest contracts, and are shared out among equal ones.
+5. The role, and then the days and the part of the day, that each person prefers.
+6. A staff that goes up and down with the demand, without bumps where shifts overlap.
+
+It works in two steps, because deciding everything at once only suits small teams:
+
+- Which shifts are needed, without names (_needed_shifts), and who does each one (_best_plan).
+- If nobody can do exactly those, any schedule that covers the demand (_cover_everything).
+  When it is proven that none exists, the hours that stay uncovered in the best attempt are
+  returned as the explanation.
+
+Then a few people at a time are planned again to improve the result.
 
 Shifts start and end on a one-hour grid counted from the opening time. If the week cannot
 be covered that way, a half-hour grid is tried before giving up.
 """
 import os
 from bisect import bisect_left
-from collections import defaultdict
+from collections import Counter, defaultdict
 from dataclasses import dataclass, field, replace
 from functools import reduce
 from itertools import accumulate
@@ -31,6 +45,21 @@ SOLVED = (cp_model.OPTIMAL, cp_model.FEASIBLE)
 LONG_BLOCKS = (4 * 60, 2 * 60)  # minutes
 MAX_MODEL_SIZE = 2_500_000
 MAX_WEEK_MODEL_SIZE = 10_000_000
+MAX_WHOLE_TEAM = 9_000  # possible shifts up to which everything is decided at once
+DAWN, AFTERNOON = 5 * 60, 15 * 60  # shifts that start in between are of the morning, and the rest of the evening
+
+
+class _Weights:
+    """Cost of each minute. Each one outweighs what the following ones can save, except the last, which counts people."""
+    AWAY = 5_000_000  # somebody of management in another role
+    MISSING = 400_000  # of a minimum that gives way: a shift is up to ten times longer than the gap it closes
+    WORKED = 25_000
+    UNFAIR = 5_000  # somebody with a larger contract gets a smaller part of it
+    SHORTFALL = 4  # per hour of contract, and more the further they are from it: see _shortfall_steps
+    ROLE = 12
+    WHEN = 1  # another day or another part of the day
+    BUMP = 20
+    SHIFT = 15
 
 
 @dataclass
@@ -41,6 +70,7 @@ class AreaDemand:
     intervals: list  # (start, end) in which the area is open, without overlaps
     other_shifts: list = field(default_factory=list)  # (start, end) of its shifts from the neighbouring weeks, and of the pinned ones
     peaks: list = field(default_factory=list)  # (start, end, min_staff) that replaces the minimum meanwhile
+    gives_way: bool = False  # its minimum may stay uncovered
 
     def needed(self, start, end):
         """The minimum in a slot, which never has a peak starting or ending inside it (see _grid)."""
@@ -55,10 +85,24 @@ class Worker:
     blocked_days: set = field(default_factory=set)
     fixed_shifts: list = field(default_factory=list)  # (start, end) already worked elsewhere
     breaks_paid: bool = True
+    avoided_areas: set = field(default_factory=set)  # only if the demand of the others needs it
+    preferred_areas: set = field(default_factory=set)
+    preferred_days: set = field(default_factory=set)
+    preferred_band: str | None = None  # "morning" or "evening"
 
     def counted(self, minutes):
         """What a shift of that length takes from the contracted hours."""
         return minutes if self.breaks_paid else minutes - break_minutes(minutes)
+
+    def dislikes(self, area_id, start):
+        """The cost of each minute of a shift there, because of where and when it is."""
+        band = "morning" if DAWN <= start % MINUTES_PER_DAY < AFTERNOON else "evening"
+        return (
+            _Weights.AWAY * (area_id in self.avoided_areas)
+            + _Weights.ROLE * (bool(self.preferred_areas) and area_id not in self.preferred_areas)
+            + _Weights.WHEN * (bool(self.preferred_days) and start // MINUTES_PER_DAY not in self.preferred_days)
+            + _Weights.WHEN * (self.preferred_band not in (None, band))
+        )
 
 
 @dataclass
@@ -90,21 +134,25 @@ class Solution:
 
 
 def solve_week(
-    areas, workers, rules: SchedulingRules, cover_seconds=30.0, hours_seconds=20.0, explain_seconds=6.0
+    areas, workers, rules: SchedulingRules, cover_seconds=30.0, improve_seconds=10.0, explain_seconds=6.0
 ) -> Solution:
     deadline = monotonic() + cover_seconds
     covered, impossible, undecided = [], [], False
 
     for group_areas, group_workers in _independent_groups(areas, workers):
+        demand = [area for area in group_areas if not area.gives_way]
         # A quick relaxation detects most understaffed weeks without searching for shifts.
-        known_missing = _minimum_missing(group_areas, group_workers, rules)
-        status, plan, step = cp_model.INFEASIBLE, [], None
+        known_missing = _minimum_missing(demand, group_workers, rules)
+        status, plan, step, fewest = cp_model.INFEASIBLE, [], rules.slot_minutes, None
         if known_missing == 0:
-            status, plan, step = _cover_everything(group_areas, group_workers, rules, deadline)
+            status, plan, fewest = _with_the_needed_shifts(group_areas, group_workers, rules, deadline)
+            if status not in SOLVED:
+                status, plan, step = _cover_everything(demand, group_workers, rules, deadline)
+                plan = _without_the_unneeded(demand, rules, plan)
         if status in SOLVED:
-            covered.append((group_areas, group_workers, rules, step, plan))
+            covered.append((group_areas, group_workers, rules, min(step, rules.slot_minutes), plan, fewest))
         elif status == cp_model.INFEASIBLE:
-            impossible.append((group_areas, group_workers, rules, known_missing))
+            impossible.append((demand, group_workers, rules, known_missing))
         else:
             undecided = True
 
@@ -115,14 +163,16 @@ def solve_week(
     if undecided:
         return Solution("timeout")
 
-    deadline = monotonic() + hours_seconds
+    deadline = monotonic() + improve_seconds
     result = Solution("optimal")
     for index, group in enumerate(covered):
         # What a group does not use is left for the next ones, which are larger.
-        shared = _share_hours(*group, max(0.0, deadline - monotonic()) / (len(covered) - index))
-        result.assignments += shared.assignments
-        if shared.status != "optimal":
-            result.status = shared.status
+        # A small team does not need all the time either.
+        seconds = min(2 + len(group[1]) / 4, max(0.0, deadline - monotonic()) / (len(covered) - index))
+        plan, proven = _improve(*group, seconds)
+        result.assignments += plan
+        if not proven:
+            result.status = "feasible"
     return result
 
 
@@ -165,7 +215,7 @@ def _cover_everything(areas, workers, rules, deadline):
             return status, covered, step
 
     if status == cp_model.UNKNOWN:
-        plan = _improve_by_groups(areas, workers, rules, hourly, plan, "coverage", 0, limit(3.0))
+        plan = _cover_by_groups(areas, workers, rules, hourly, plan, limit(3.0))
         if _missing_minutes(areas, rules, plan) == 0:
             return cp_model.FEASIBLE, plan, longest
 
@@ -179,44 +229,312 @@ def _cover_everything(areas, workers, rules, deadline):
             if status in SOLVED or (status == cp_model.INFEASIBLE and step == finest):
                 return status, covered, step
 
-    plan = _improve_by_groups(areas, workers, rules, finest, plan, "coverage", 0, limit(6.0))
+    plan = _cover_by_groups(areas, workers, rules, finest, plan, limit(6.0))
     if _missing_minutes(areas, rules, plan) == 0:
         return cp_model.FEASIBLE, plan, finest
     return cp_model.UNKNOWN, [], finest
 
 
-def _share_hours(areas, workers, rules, step, covered, seconds):
-    """Phase 2. Starting from a schedule that covers everything, gets close to the contracted hours."""
-    deadline = monotonic() + seconds
-    grid = min(step, rules.slot_minutes)
-    target = _unavoidable_cost(areas, workers, rules, grid)
-    best = _add_shifts(areas, workers, rules, grid, covered, deadline)
-    if _hours_cost(workers, best) == target:
-        return Solution("optimal", best)
+def _with_the_needed_shifts(areas, workers, rules, deadline):
+    """Returns (status, plan, the fewest hours). Being unable to do it this way does not prove anything about the week."""
+    def limit(seconds):
+        return max(0.1, min(seconds, (deadline - monotonic()) / 4))
 
-    # Normal weeks end here.
-    week = _WeekModel(areas, workers, rules, grid).fully_covered() if _week_model_fits(areas, workers, rules, grid) else None
-    if week:
-        best, proven = week.share_hours(best, seconds * 0.15)
-        if proven:
-            return Solution("optimal", best)
-
-    # Large ones get near the best result with long blocks, and then a few workers at a time.
-    for blocks in LONG_BLOCKS:
-        if blocks <= step and _hours_cost(workers, best) > target:
-            limit = seconds * (0.125 if week else 0.2)
-            status, found = _search_by_shifts(areas, workers, rules, blocks, limit, "hours", best)
+    lower_bound, tried = None, None
+    for by_areas in (False, True):  # the second one knows more about the team, but takes much longer in a large one
+        shapes, fewest = _needed_shifts(areas, workers, rules, limit(5.0), by_areas)
+        if shapes is None or shapes == tried:
+            continue
+        tried, lower_bound = shapes, max(fewest, lower_bound or 0)
+        for wishes in (True, False):  # without them it is easier to find somebody for every shift
+            status, plan = _best_plan(areas, workers, rules, rules.slot_minutes, limit(min(3.0, 0.5 + len(workers) / 10) if wishes else 3.0), shapes=shapes, wishes=wishes)
             if status in SOLVED:
-                best = min(best, found, key=lambda plan: _hours_cost(workers, plan))
-    last_try = seconds * 0.2 if week else 0
-    best = _improve_by_groups(areas, workers, rules, grid, best, "hours", target, deadline - monotonic() - last_try)
-    if _hours_cost(workers, best) == target:
-        return Solution("optimal", best)
+                return status, plan, lower_bound
+            if status != cp_model.UNKNOWN:
+                break
+    return cp_model.UNKNOWN, [], lower_bound
 
-    proven = False
-    if week:
-        best, proven = week.share_hours(best, last_try)
-    return Solution("optimal" if proven else "feasible", best)
+
+def _needed_shifts(areas, workers, rules, seconds, by_areas):
+    """
+    The shifts that cover the demand in the fewest hours, without deciding who does them. People are
+    counted together: how many there are each day, resting included, and the hours they add up to. It
+    counts apart those of management and, with `by_areas`, those who know each combination of areas.
+    Returns ({(area, start, end): how many}, a lower bound of the hours) or (None, None).
+    """
+    model = cp_model.CpModel()
+    teams = defaultdict(list)
+    for worker in workers:
+        if _budget(worker) and _free_days(worker, rules):
+            teams[bool(worker.avoided_areas), by_areas and frozenset(worker.area_ids), by_areas and frozenset(worker.avoided_areas)].append(worker)
+
+    grids = {area.id: _grid(area, rules.slot_minutes) for area in areas}
+    unit = _unit(points for segments in grids.values() for points in segments)
+
+    def limit(options, team):
+        """What those people can do at most, all together."""
+        for day in DAYS:
+            model.add(sum(var for var, _, start, _ in options if start // MINUTES_PER_DAY == day) <= sum(day not in worker.blocked_days for worker in team))
+        for moment in {start for _, _, start, _ in options}:
+            model.add(sum(var for var, _, start, end in options if start <= moment < end + rules.min_rest_minutes) <= len(team))
+        model.add(sum(var for var, *_ in options) <= sum(min(_free_days(worker, rules), 7 - len(worker.blocked_days)) for worker in team))
+        budget = sum(_budget(worker) // unit * unit if worker.breaks_paid else _budget(worker) for worker in team)
+        model.add(sum(team[0].counted(end - start) * var for var, _, start, end in options) <= budget)
+
+    counts, covering, worked, cost = defaultdict(list), defaultdict(list), [], []
+    for team in teams.values():
+        anyone = replace(
+            team[0], contracted_minutes=max(map(_budget, team)), blocked_days=set.intersection(*(set(worker.blocked_days) for worker in team)), fixed_shifts=[],
+            avoided_areas=set.union(*(worker.avoided_areas for worker in team)), preferred_areas=set(), preferred_days=set(), preferred_band=None,
+        )
+        options = []
+        for area_id in sorted(grids.keys() & set.union(*(set(worker.area_ids) for worker in team))):
+            for points in grids[area_id]:
+                for start, end in _possible_shifts(points, anyone, rules):
+                    var, minutes = model.new_int_var(0, len(team), ""), anyone.counted(end - start)
+                    options.append((var, area_id, start, end))
+                    counts[area_id, start, end].append(var)
+                    for point in points[bisect_left(points, start):bisect_left(points, end)]:
+                        covering[area_id, point].append(var)
+                    worked.append(minutes * var)
+                    cost.append((_Weights.WORKED * minutes + _Weights.SHIFT + anyone.dislikes(area_id, start) * (end - start)) * var)
+        limit(options, team)
+        if not by_areas:
+            for area_id in {area_id for _, area_id, *_ in options}:
+                limit([option for option in options if option[1] == area_id], [worker for worker in team if area_id in worker.area_ids])
+
+    cost += _coverage(model, areas, grids, covering)
+    model.minimize(sum(cost))
+    solver, status = _solve(model, seconds)
+    if status not in SOLVED:
+        return None, None
+    shapes = {shape: sum(map(solver.value, variables)) for shape, variables in counts.items()}
+    # What is left after the more important costs, rounded: how far below it could be.
+    fewest = solver.value(sum(worked)) - max(0, solver.objective_value - solver.best_objective_bound) // _Weights.WORKED
+    if all(worker.breaks_paid for worker in workers):
+        fewest = max(fewest, sum(_missing_minutes([area], rules, []) for area in areas if not area.gives_way))
+    return {shape: count for shape, count in shapes.items() if count}, fewest
+
+
+def _coverage(model, areas, grids, covering):
+    """The staff of every slot, within its limits. Returns the cost of what may stay uncovered and of its bumps."""
+    cost = []
+    for area in areas:
+        for points in grids[area.id]:
+            previous = None
+            for start, end in zip(points, points[1:]):
+                fewest, most = _others_working(area.other_shifts, start, end)
+                staff, needed = sum(covering[area.id, start]), area.needed(start, end)
+                if area.gives_way:
+                    missing = model.new_int_var(0, needed, "")
+                    model.add(staff + fewest + missing >= needed)
+                    cost.append(_Weights.MISSING * (end - start) * missing)
+                else:
+                    model.add(staff + fewest >= needed)
+                model.add(staff <= max(0, area.max_staff - most))
+                if previous is not None:
+                    change = model.new_int_var(0, area.max_staff + most + 1, "")
+                    model.add(change >= staff + fewest - previous)
+                    model.add(change >= previous - staff - fewest)
+                    cost.append(_Weights.BUMP * change)
+                previous = staff + fewest
+    return cost
+
+
+def _best_plan(areas, workers, rules, step, seconds, hint=(), shapes=None, wishes=True):
+    """
+    One variable per person and possible shift, with everything that the plan looks for. With `shapes`
+    it only decides who does each of those shifts, and without `wishes` not even who should. Returns (solver status, assignments).
+    """
+    model = cp_model.CpModel()
+    grids = {area.id: _grid(area, step) for area in areas}
+    covering, candidates = defaultdict(list), defaultdict(list)
+    choices, cost, minutes = [], [], {}
+    for worker in workers:
+        options = []
+        for area_id in sorted(grids.keys() & worker.area_ids):
+            for points in grids[area_id]:
+                for start, end in _possible_shifts(points, worker, rules):
+                    if shapes is not None and (area_id, start, end) not in shapes:
+                        continue
+                    var = model.new_bool_var("")
+                    options.append((var, Assignment(worker.id, area_id, start, end)))
+                    candidates[area_id, start, end].append(var)
+                    if shapes is None:
+                        for point in points[bisect_left(points, start):bisect_left(points, end)]:
+                            covering[area_id, point].append(var)
+        choices += options
+        minutes[worker.id] = _one_at_a_time(model, worker, rules, options)
+        cost += [(_Weights.WORKED * worker.counted(a.end - a.start) + _Weights.SHIFT + worker.dislikes(a.area_id, a.start) * (a.end - a.start)) * var for var, a in options]
+        cost += _shortfall_terms(model, worker, minutes[worker.id])
+
+    cost += _unfairness(model, workers, minutes)
+    if shapes is None:
+        cost += _coverage(model, areas, grids, covering)
+    else:
+        for shape, count in shapes.items():
+            model.add(sum(candidates[shape]) == count)
+    if wishes:
+        model.minimize(sum(cost))
+    if hint:
+        hinted = {(item.worker_id, item.area_id, item.start, item.end) for item in hint}
+        for var, a in choices:
+            model.add_hint(var, (a.worker_id, a.area_id, a.start, a.end) in hinted)
+    solver, status = _solve(model, seconds)
+    return status, [a for var, a in choices if solver.value(var)] if status in SOLVED else []
+
+
+def _one_at_a_time(model, worker, rules, options):
+    """The rules of a person for their possible shifts. Returns how many minutes of the contract they take."""
+    for day in DAYS:
+        model.add_at_most_one(var for var, a in options if a.day == day)
+    # At any start time, at most one shift is going on or resting.
+    for moment in {a.start for _, a in options}:
+        model.add_at_most_one(var for var, a in options if a.start <= moment < a.end + rules.min_rest_minutes)
+    model.add(sum(var for var, _ in options) <= _free_days(worker, rules))
+    minutes = sum(worker.counted(a.end - a.start) * var for var, a in options)
+    model.add(minutes <= _budget(worker))
+    return minutes
+
+
+def _shortfall_steps(worker):
+    """
+    [(from how many missing minutes, cost of each one)]. Each tenth of the contract that is missing costs
+    more than the previous one, so nobody is left behind, and more in a larger contract, which goes first.
+    """
+    weight = _Weights.SHORTFALL * (10 + worker.contracted_minutes // 60)
+    return [(worker.contracted_minutes * tenth // 10, weight) for tenth in range(10)]
+
+
+def _shortfall_terms(model, worker, minutes):
+    budget = _budget(worker)
+    terms = []
+    for limit, weight in _shortfall_steps(worker) if budget else ():
+        excess = model.new_int_var(0, budget, "")
+        model.add(excess >= budget - minutes - limit)
+        terms.append(weight * excess)
+    return terms
+
+
+def _comparable(workers):
+    """Pairs of consecutive sizes of contract, among people with the same areas and days: [(the smaller ones, the larger ones)]."""
+    teams = defaultdict(lambda: defaultdict(list))
+    for worker in workers:
+        if worker.contracted_minutes:
+            teams[frozenset(worker.area_ids), frozenset(worker.avoided_areas), frozenset(worker.blocked_days)][worker.contracted_minutes].append(worker)
+    for team in teams.values():
+        sizes = sorted(team)
+        yield from ((team[small], team[large]) for small, large in zip(sizes, sizes[1:]))
+
+
+def _unfairness(model, workers, minutes):
+    """Whoever has a larger contract gets at least the same part of it, whenever it is possible."""
+    terms = []
+    for smaller, larger in _comparable(workers):
+        part = model.new_int_var(0, 1000, "")  # in thousandths
+        for worker in smaller:
+            model.add((minutes[worker.id] + worker.contracted_minutes - _budget(worker)) * 1000 <= part * worker.contracted_minutes)
+        for worker in larger:
+            slack = model.new_int_var(0, worker.contracted_minutes, "")
+            model.add((minutes[worker.id] + worker.contracted_minutes - _budget(worker) + slack + 1) * 1000 >= part * worker.contracted_minutes)
+            terms.append(_Weights.UNFAIR * slack)
+    return terms
+
+
+def _cost(areas, workers, rules, plan):
+    """What _best_plan minimizes."""
+    by_id = {worker.id: worker for worker in workers}
+    worked = _worked_minutes(workers, plan)
+    cost = sum(
+        _Weights.WORKED * by_id[item.worker_id].counted(item.end - item.start) + _Weights.SHIFT
+        + by_id[item.worker_id].dislikes(item.area_id, item.start) * (item.end - item.start)
+        for item in plan
+    )
+    for worker in workers:
+        below = _budget(worker) - worked[worker.id]
+        cost += sum(weight * max(0, below - limit) for limit, weight in _shortfall_steps(worker))
+    for smaller, larger in _comparable(workers):
+        part = max(1 - (_budget(worker) - worked[worker.id]) / worker.contracted_minutes for worker in smaller)
+        cost += sum(_Weights.UNFAIR * max(0, round((part - 1) * worker.contracted_minutes + _budget(worker) - worked[worker.id]) - 1) for worker in larger)
+    cost += _Weights.MISSING * _missing_minutes([area for area in areas if area.gives_way], rules, plan)
+    return cost + _Weights.BUMP * sum(abs(b - a) for area in areas for staff in _staff(area, rules, plan) for a, b in zip(staff, staff[1:]))
+
+
+def _staff(area, rules, plan):
+    """How many people there are in each slot of each opening."""
+    shifts = [(item.start, item.end) for item in plan if item.area_id == area.id]
+    for points in _grid(area, rules.fine_slot_minutes):
+        change = defaultdict(int)
+        for start, end in shifts:
+            if points[0] <= start < points[-1]:
+                change[start] += 1
+                change[end] -= 1
+        yield [now + _others_working(area.other_shifts, start, end)[0] for now, start, end in zip(accumulate(change[point] for point in points), points, points[1:])]
+
+
+def _improve(areas, workers, rules, step, plan, fewest, seconds):
+    """Returns (plan, whether there is no other with fewer hours)."""
+    deadline = monotonic() + seconds
+    grids = [(area.id, points) for area in areas for points in _grid(area, step)]
+    options = sum(sum(1 for _ in _possible_shifts(points, worker, rules)) for worker in workers for area_id, points in grids if area_id in worker.area_ids)
+    if options <= MAX_WHOLE_TEAM:
+        status, found = _best_plan(areas, workers, rules, step, seconds * 0.25, hint=plan)
+        if status in SOLVED:
+            plan = min(plan, found, key=lambda item: _cost(areas, workers, rules, item))
+        if status == cp_model.OPTIMAL:
+            return plan, True
+    plan = _improve_by_groups(areas, workers, rules, step, plan, deadline - monotonic())
+    return plan, fewest is not None and sum(_worked_minutes(workers, plan).values()) <= fewest
+
+
+def _improve_by_groups(areas, workers, rules, step, plan, seconds):
+    """
+    Decides again about a few people while the others keep their shifts, over and over. In turns, a
+    larger group exchanges the shifts that it already has, and a smaller one gets new ones.
+    """
+    chance = Random(1)  # noqa: S311 - only the order of the search, always the same
+    deadline = monotonic() + seconds
+    cost = _cost(areas, workers, rules, plan)
+    turn = failures = 0
+    improved = monotonic()
+    while failures < 6 + len(workers) and monotonic() < min(deadline, improved + max(1.5, seconds / 3)):
+        turn += 1
+        exchange = turn % 3 > 0
+        group = _group(chance, workers, plan, 10 if exchange else 2 + turn % 2)
+        ids = {worker.id for worker in group}
+        kept = [item for item in plan if item.worker_id not in ids]
+        current = [item for item in plan if item.worker_id in ids]
+        group_areas = [
+            replace(area, other_shifts=area.other_shifts + [(item.start, item.end) for item in kept if item.area_id == area.id])
+            for area in areas if any(area.id in worker.area_ids for worker in group)
+        ]
+        shapes = Counter((item.area_id, item.start, item.end) for item in current) if exchange else None
+        status, found = _best_plan(group_areas, group, rules, step, min(0.7, max(0.1, deadline - monotonic())), hint=current, shapes=shapes)
+        found_cost = _cost(areas, workers, rules, kept + found) if status in SOLVED else cost
+        failures = 0 if found_cost < cost else failures + 1
+        if found_cost < cost:
+            plan, cost, improved = kept + found, found_cost, monotonic()
+    return plan
+
+
+def _group(chance, workers, plan, size):
+    """People who could do each other's work. Half of the times, whoever is the furthest from their contract and whoever is the closest."""
+    first = chance.choice(workers)
+    others = [worker for worker in workers if worker.area_ids & first.area_ids]
+    if chance.random() < 0.5:
+        worked = _worked_minutes(workers, plan)
+        others.sort(key=lambda worker: ((_budget(worker) - worked[worker.id]) / max(1, worker.contracted_minutes), chance.random()))
+        return others[:size // 2] + others[size // 2:][-(size - size // 2):]
+    return [first] + chance.sample([worker for worker in others if worker is not first], min(size, len(others)) - 1)
+
+
+def _without_the_unneeded(areas, rules, plan):
+    """Takes away the shifts without which everything stays covered, the shortest first."""
+    for item in sorted(plan, key=lambda item: item.end - item.start):
+        rest = [other for other in plan if other is not item]
+        if _missing_minutes(areas, rules, rest) == 0:
+            plan = rest
+    return plan
 
 
 def _explain(areas, workers, rules, known_missing, seconds):
@@ -237,7 +555,7 @@ def _explain(areas, workers, rules, known_missing, seconds):
             week = _WeekModel(areas, workers, rules, finest)
             best = min(best, week.cover_the_most(best, seconds / 2, known_missing), key=missing)
         else:
-            best = _improve_by_groups(areas, workers, rules, rules.slot_minutes, best, "coverage", known_missing, seconds)
+            best = _cover_by_groups(areas, workers, rules, rules.slot_minutes, best, seconds, known_missing)
     return _gaps(areas, workers, rules, best)
 
 
@@ -317,55 +635,15 @@ def _quick_plan(areas, workers, rules):
     return draft.plan
 
 
-def _add_shifts(areas, workers, rules, grid, plan, deadline):
-    """Adds shifts to a plan wherever they fit, one at a time, always for whoever has the most hours left, until the time is over."""
-    draft = _Draft(areas, workers, rules, grid, plan)
-    pending = {
-        worker.id: [
-            (area_id, points, start, end)
-            for area_id in sorted(draft.openings.keys() & worker.area_ids) for points in draft.openings[area_id]
-            for start, end in _possible_shifts(points, worker, rules)
-        ]
-        for worker in workers
-    }
-
-    def convenience(option):
-        _, _, start, end = option
-        remaining = draft.left[worker.id] - worker.counted(end - start)
-        return remaining < grid or remaining >= rules.min_shift_minutes, end - start, -start
-
-    while any(pending.values()) and monotonic() < deadline:
-        worker = max((worker for worker in workers if pending[worker.id]), key=lambda worker: draft.left[worker.id])
-        # Room and hours only shrink, so what does not fit now never will.
-        options = pending[worker.id] = [option for option in pending[worker.id] if draft.fits(worker, *option)]
-        if options:
-            area_id, points, start, end = max(options, key=convenience)
-            draft.add(Assignment(worker.id, area_id, start, end), points)
-    return draft.plan
-
-
-def _improve_by_groups(areas, workers, rules, grid, plan, goal, target, seconds):
-    """
-    Plans a few workers again while the others keep their shifts, over and over. The goal is
-    "hours", for a plan that already covers everything, or "coverage".
-    """
+def _cover_by_groups(areas, workers, rules, grid, plan, seconds, target=0):
+    """Plans a few workers again while the others keep their shifts, over and over, until less than `target` is left uncovered."""
     chance = Random(1)  # noqa: S311 - only the order of the search, always the same
     deadline = monotonic() + seconds
-
-    def cost_of(plan):
-        return _hours_cost(workers, plan) if goal == "hours" else _missing_minutes(areas, rules, plan)
-
-    def useful():
-        if goal == "hours":
-            worked = _worked_minutes(workers, plan)
-            return [worker for worker in workers if _budget(worker) - worked[worker.id] >= grid]
-        short = {area_id for area_id, *_ in uncovered(areas, rules, plan)}
-        return [worker for worker in workers if worker.area_ids & short]
-
-    cost = cost_of(plan)
+    cost = _missing_minutes(areas, rules, plan)
     size, failures = 2, 0
     while cost > target and size <= min(4, len(workers)) and monotonic() < deadline:
-        candidates = useful() or workers
+        short = {area_id for area_id, *_ in uncovered(areas, rules, plan)}
+        candidates = [worker for worker in workers if worker.area_ids & short] or workers
         first = chance.choice(candidates)
         # In half of the attempts, only with others who can also help.
         pool = chance.choice((candidates, workers))
@@ -379,14 +657,9 @@ def _improve_by_groups(areas, workers, rules, grid, plan, goal, target, seconds)
             replace(area, other_shifts=area.other_shifts + [(item.start, item.end) for item in kept if item.area_id == area.id])
             for area in areas if any(area.id in worker.area_ids for worker in group)
         ]
-        model = _WeekModel(group_areas, group, rules, grid)
-        limit = min(1.5, max(0.1, deadline - monotonic()))
-        if goal == "hours":
-            found, _ = model.fully_covered().share_hours(current, limit)
-        else:
-            found = model.cover_the_most(current, limit, 0)
+        found = _WeekModel(group_areas, group, rules, grid).cover_the_most(current, min(1.5, max(0.1, deadline - monotonic())), 0)
 
-        found_cost = cost_of(kept + found)
+        found_cost = _missing_minutes(areas, rules, kept + found)
         failures = 0 if found_cost < cost else failures + 1
         if found_cost <= cost:
             plan, cost = kept + found, found_cost
@@ -435,44 +708,6 @@ def _gaps(areas, workers, rules, plan):
     return gaps
 
 
-def _hours_cost(workers, plan):
-    """
-    What phase 2 minimizes. Each quarter of the contracted hours left unassigned costs more than
-    the previous one, so the missing hours are spread fairly instead of falling on one person.
-    """
-    worked = _worked_minutes(workers, plan)
-    return sum(_cost_of(_budget(worker) - worked[worker.id], _budget(worker)) for worker in workers)
-
-
-def _cost_of(shortfall, budget):
-    return shortfall + sum(2 * max(0, shortfall - limit) for limit in _quarters(budget))
-
-
-def _unavoidable_cost(areas, workers, rules, grid):
-    """A lower bound of _hours_cost: what is left if everyone works as much as they are allowed to."""
-    unit = _unit(points for area in areas for points in _grid(area, grid))
-    cost = 0
-    for worker in workers:
-        cost += _cost_of(_budget(worker) - _most_minutes(worker, rules, unit), _budget(worker))
-    return cost
-
-
-def _most_minutes(worker, rules, unit):
-    """The most that shifts whose length is a multiple of `unit` can add up to without exceeding the contract."""
-    budget, days = _budget(worker), _free_days(worker, rules)
-    if worker.breaks_paid:
-        return min(budget // unit * unit, days * rules.max_shift_minutes)
-    lengths = {worker.counted(minutes) for minutes in range(unit, rules.max_shift_minutes + 1, unit)}
-    totals = {0}
-    for _ in range(days):
-        totals |= {total + length for total in totals for length in lengths if total + length <= budget}
-    return max(totals)
-
-
-def _quarters(budget):
-    return [budget * quarter // 4 for quarter in (1, 2, 3)]
-
-
 def _worked_minutes(workers, plan):
     by_id = {worker.id: worker for worker in workers}
     worked = defaultdict(int)
@@ -486,6 +721,9 @@ def _solve(model, seconds):
     solver.parameters.max_time_in_seconds = seconds
     solver.parameters.num_workers = min(8, os.cpu_count() or 1)
     solver.parameters.random_seed = 1
+    # In weeks open around the clock, looking for ways to simplify the model took longer than solving it.
+    solver.parameters.find_big_linear_overlap = False
+    solver.parameters.presolve_inclusion_work_limit = 1_000_000
     return solver, solver.solve(model)
 
 
@@ -581,8 +819,7 @@ def _minimum_missing(areas, workers, rules):
 def _search_by_shifts(areas, workers, rules, step, seconds, goal=None, hint=()):
     """
     One variable per possible shift. Returns (solver status, assignments). Without a goal, any
-    schedule with full coverage will do; "hours" also shares out the contracted hours, and
-    "coverage" allows uncovered hours and looks for the fewest.
+    schedule with full coverage will do; "coverage" allows uncovered hours and looks for the fewest.
     It does not even try if there are too many, because building the model would take too long.
     """
     model = cp_model.CpModel()
@@ -614,19 +851,7 @@ def _search_by_shifts(areas, workers, rules, step, seconds, goal=None, hint=()):
                         covering[area_id, point].append(var)
         choices += options
 
-        for day in DAYS:
-            model.add_at_most_one(var for var, a in options if a.day == day)
-        # At any start time, at most one shift is going on or resting.
-        for moment in {a.start for _, a in options}:
-            model.add_at_most_one(var for var, a in options if a.start <= moment < a.end + rules.min_rest_minutes)
-        model.add(sum(var for var, _ in options) <= _free_days(worker, rules))
-        minutes = sum(worker.counted(a.end - a.start) * var for var, a in options)
-        model.add(minutes <= _budget(worker))
-        if goal == "hours":
-            shortfall = model.new_int_var(0, _budget(worker), "")
-            model.add(minutes + shortfall == _budget(worker))
-            terms, _ = _shortfall_cost(model, shortfall, _budget(worker))
-            cost += terms
+        _one_at_a_time(model, worker, rules, options)
 
     for area in areas:
         for points in grids[area.id]:
@@ -646,14 +871,6 @@ def _search_by_shifts(areas, workers, rules, step, seconds, goal=None, hint=()):
             model.add_hint(var, (a.worker_id, a.area_id, a.start, a.end) in hinted)
     solver, status = _solve(model, seconds)
     return status, [a for var, a in choices if solver.value(var)] if status in SOLVED else []
-
-
-def _shortfall_cost(model, shortfall, budget):
-    """The same as _cost_of for the solver. Returns (terms, [(variable, quarter it is counted from)])."""
-    excesses = [(model.new_int_var(0, budget, ""), limit) for limit in _quarters(budget)]
-    for excess, limit in excesses:
-        model.add(excess >= shortfall - limit)
-    return [shortfall] + [2 * excess for excess, _ in excesses], excesses
 
 
 def _possible_shifts(points, worker, rules):
@@ -689,8 +906,6 @@ class _WeekModel:
         self.model = cp_model.CpModel()
         self.areas, self.workers, self.rules = areas, workers, rules
         self.duties = []  # (worker_id, area_id, [(start, end, working, starts)]) per continuous opening
-        self.shortfalls = []  # (minutes below the contracted ones, its excesses) per worker
-        self.hours_cost = []
         self.slots = []  # (area_id, start, end, missing staff variable)
         self.grids = {area.id: _grid(area, step) for area in areas}
 
@@ -765,13 +980,8 @@ class _WeekModel:
             model.add_at_most_one(starts)
         model.add(sum(starts for *_, starts in everything) <= _free_days(worker, rules))
 
-        budget = _budget(worker)
-        shortfall = model.new_int_var(0, budget, "")
         unpaid = [] if worker.breaks_paid else [term for _, _, slots in duties for term in self._unpaid_breaks(slots)]
-        model.add(sum((end - start) * working for start, end, working, _ in everything) - sum(unpaid) + shortfall == budget)
-        terms, excesses = _shortfall_cost(model, shortfall, budget)
-        self.hours_cost += terms
-        self.shortfalls.append((shortfall, excesses))
+        model.add(sum((end - start) * working for start, end, working, _ in everything) - sum(unpaid) <= _budget(worker))
 
     def _unpaid_breaks(self, slots):
         """The breaks of the shifts of an opening: minutes that depend on how long each one is."""
@@ -823,14 +1033,6 @@ class _WeekModel:
         status, found = self.search(seconds)
         return found if status in SOLVED else plan
 
-    def share_hours(self, plan, seconds):
-        """Improves a plan that covers everything. Returns (plan, whether it is proven to be the best)."""
-        self.model.minimize(sum(self.hours_cost))
-        self._start_from(plan)
-        status, found = self.search(seconds)
-        best = min(plan, found, key=lambda p: _hours_cost(self.workers, p)) if status in SOLVED else plan
-        return best, status == cp_model.OPTIMAL
-
     def _start_from(self, plan):
         self.model.clear_hints()
         by_place = defaultdict(list)
@@ -841,13 +1043,6 @@ class _WeekModel:
             for start, _, working, starts in slots:
                 self.model.add_hint(working, any(item.start <= start < item.end for item in shifts))
                 self.model.add_hint(starts, any(item.start == start for item in shifts))
-
-        worked = _worked_minutes(self.workers, plan)
-        for worker, (shortfall, excesses) in zip(self.workers, self.shortfalls):
-            below = _budget(worker) - worked[worker.id]
-            self.model.add_hint(shortfall, below)
-            for excess, limit in excesses:
-                self.model.add_hint(excess, max(0, below - limit))
 
     def _chosen(self, solver):
         chosen = []

@@ -52,7 +52,7 @@ export function openEmployeeDialog({ data, branchId, reload, person }) {
   salary.input.addEventListener("input", drawPay);
   drawPay();
   const weekly = h("p", { class: "field-hint", "aria-live": "polite" });
-  const drawWeekly = () => { weekly.textContent = /^\d{1,3}$/.test(monthly.value.trim()) ? `Son ${hours(weeklyHours(Number(monthly.value)))} por semana. Al generar, nunca se pasa de esa cantidad.` : "Las del contrato. Se reparten en partes iguales entre las semanas del año."; };
+  const drawWeekly = () => { weekly.textContent = /^\d{1,3}$/.test(monthly.value.trim()) ? `Son ${hours(weeklyHours(Number(monthly.value)))} por semana. Al generar, es lo máximo que puede recibir.` : "Las del contrato. Se reparten en partes iguales entre las semanas del año."; };
   monthly.input.addEventListener("input", drawWeekly);
   drawWeekly();
 

@@ -50,6 +50,10 @@ function changeLine(change) {
 
 const changeList = (changes, open) => h("details", { class: "fold", open }, h("summary", null, `Ver los cambios (${changes.length})`), h("ul", { class: "plain-list change-list" }, changes.map(changeLine)));
 
+/** The planner does not add shifts to reach a contract, so it is said here. It does not have to be accepted. */
+const belowContract = (people) => people.length > 0 && h("details", { class: "fold" }, h("summary", null, `Por debajo de su contrato (${people.length})`), h("p", { class: "muted" }, "Según el contrato, estas horas pueden tener que pagarse igual."),
+  h("ul", { class: "plain-list" }, people.map((person) => h("li", { class: "line" }, h("span", { class: "grow" }, h("strong", null, person.name), h("span", { class: "cell-sub" }, `${hours(person.hours)} de ${hours(person.contracted_hours)}${person.days_off > 0 ? `, con ${plural(person.days_off, "día de ausencia", "días de ausencia")}` : ""}`)), h("span", { class: "nowrap" }, `${hours(person.contracted_hours - person.hours)} menos`)))));
+
 /** `namesOf()`: id -> person, for the versions, which keep only the id. */
 export function createPublisher({ branchId, reload, namesOf, onState = () => {}, onPublished = () => {} }) {
   const el = h("section", { class: "publish-bar", "aria-label": "Publicación", hidden: true });
@@ -142,7 +146,7 @@ export function createPublisher({ branchId, reload, namesOf, onState = () => {},
         errors.length > 0 && notice("bad", h("ul", { class: "plain-list issue-list" }, errors.map(issueLine)), { title: wrong === 1 ? (errors.length === 1 ? "Un turno no cumple una regla" : "Un turno no cumple varias reglas") : `${wrong} turnos no cumplen alguna regla` }),
         warnings.length > 0 && notice("warn", h("ul", { class: "plain-list issue-list" }, warnings.map(issueLine)), { title: "Para que lo tengas en cuenta" }),
         errors.length + warnings.length === 0 && notice("good", "No encontramos problemas: respeta las reglas que revisa GastroScheduler y cubre los mínimos."),
-        changeList(week.changes, !first), form.el);
+        belowContract(week.below_contract), changeList(week.changes, !first), form.el);
       // Moved here by the skeleton: the keyboard goes on from the title.
       if (!body.contains(document.activeElement)) dialog.el.querySelector("h2").focus();
     }

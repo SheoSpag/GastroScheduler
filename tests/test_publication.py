@@ -380,6 +380,9 @@ def test_a_peak_after_midnight_on_sunday(branch):  # noqa: F811
     from datetime import time
     area = Area(peaks=[AreaPeak(week_day=6, start_time=time(22), end_time=time(2), minimum_staff=2)])
     assert _build_peaks(area) == [(6 * DAY + 22 * H, 7 * DAY + 2 * H, 2), (-2 * H, 2 * H, 2)]
+    # The other way round: what early Monday needs also counts for the Sunday that closes after midnight.
+    area = Area(peaks=[AreaPeak(week_day=0, start_time=time(0), end_time=time(2), minimum_staff=3)])
+    assert _build_peaks(area) == [(0, 2 * H, 3), (7 * DAY, 7 * DAY + 2 * H, 3)]
 
 
 def test_a_request(branch, employee, db, emails):  # noqa: F811

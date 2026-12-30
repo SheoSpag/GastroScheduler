@@ -193,6 +193,52 @@ class Restaurant:
         total = sum(float(row[rows[0].index("Costo")].replace(",", ".") or 0) for row in rows[1:])
         assert {int(re.sub(r"\D", "", text)) for text in totals.values()} == {round(total)}, (totals, total)
 
+    def demand(self, page, branch):
+        """The level of a day proposes, what is written by hand is what counts, and the rest of the week stays as it was."""
+        broken = page.evaluate("""async () => {
+            const path = [...document.querySelectorAll("link[rel=modulepreload]")].map((item) => item.getAttribute("href")).find((href) => href.endsWith("/js/demand.js"));
+            const { peaksFrom, staffOf } = await import(path);
+            const cases = [new Array(336).fill(1), new Array(336).fill(4), Array.from({ length: 336 }, (_, i) => (i < 60 || i > 330 ? 3 : 1))];
+            for (let n = 0; n < 200; n++) { const long = 1 + (n % 70); let count = 1; cases.push(Array.from({ length: 336 }, (_, i) => { if (i % long === 0) count = Math.floor(Math.random() * 4); return count; })); }
+            return cases.filter((staff) => { const peaks = peaksFrom(staff, 1); return peaks.some((peak) => peak.start_time === peak.end_time) || staffOf({ minimum_staff: 1, peaks }).join() !== staff.join(); }).length;
+        }""")
+        assert broken == 0, "What is written as peaks reads the same"
+
+        before = {area["name"]: area for area in self.api(page, "GET", f"/branch/{branch}/areas")}
+        self.go(page, "/planificador")
+        page.get_by_role("link", name="Cuánta gente hace falta por hora").click()
+        cell = lambda area, hours: page.get_by_label(f"{area}, {hours}", exact=True)
+        page.get_by_label("Cómo es el viernes").select_option("Intenso")
+        expect(page.get_by_text("Viernes: propuesta para un día intenso.")).to_be_visible()
+        expect(page.get_by_role("heading", name="Viernes")).to_be_visible()
+        shown = [int(cell("Cocina", f"{hour}:00 a {hour + 1}:00").input_value()) for hour in range(10, 22)]
+        assert max(shown) == 3 and all(abs(a - b) <= 1 for a, b in zip(shown, shown[1:])) and shown[0] == shown[-1] == 1, shown
+        page.get_by_role("button", name="Deshacer").click()
+        expect(cell("Salón", "19:00 a 20:00")).to_have_value("2")
+        expect(cell("Cocina", "20:00 a 21:00")).to_have_value("1")
+        page.get_by_label("Cómo es el viernes").select_option("Intenso")
+        expect(cell("Cocina", "19:00 a 20:00")).to_have_value("3")
+        bar = cell("Barra", "13:00 a 14:00")
+        bar.fill("x")
+        page.get_by_role("button", name="Guardar").click()
+        expect(page.get_by_text("Hay 1 número que no se entiende")).to_be_visible()
+        bar.fill("1")
+        bar.press("ArrowUp")
+        bar.press("ArrowUp")
+        expect(bar).to_have_value("3")
+        page.get_by_role("button", name="Guardar").click()
+        expect(page.get_by_text(re.compile("Subió el máximo de Barra a 3"))).to_be_visible()
+        after = {area["name"]: area for area in self.api(page, "GET", f"/branch/{branch}/areas")}
+        saturday = lambda area: [peak for peak in area["peaks"] if peak["week_day"] == 5]
+        assert saturday(after["Salón"]) == saturday(before["Salón"]) and saturday(after["Salón"]), "The other days stay"
+        assert not [peak for peak in after["Cocina"]["peaks"] if peak["week_day"] != 4]
+        assert {"week_day": 4, "start_time": "13:00:00", "end_time": "14:00:00", "minimum_staff": 3} in after["Barra"]["peaks"], after["Barra"]
+        assert [day["level"] for day in self.api(page, "GET", f"/branch/{branch}/settings/")] == [None, None, None, None, 3, None, None]
+        page.reload()
+        expect(page.get_by_label("Cómo es el viernes")).to_have_value("3")
+        # Such a Friday needs more people than this team has
+        self.api(page, "PUT", f"/branch/{branch}/demand", {"areas": [{"area_id": area["id"], "minimum_staff": area["minimum_staff"], "peaks": area["peaks"]} for area in before.values()]})
+
     def preferences(self, page, branch, people):
         """A job of management in an area of its own, and what somebody prefers: the role that a new shift comes with."""
         kitchen = next(area["id"] for area in self.api(page, "GET", f"/branch/{branch}/areas") if area["name"] == "Cocina")
@@ -376,6 +422,9 @@ class Restaurant:
         manager.locator("dialog").get_by_role("button", name="Cerrar").click()
         self.done("A manager gets access and records an absence", manager)
 
+        self.demand(manager, branch)
+        self.done("How many people each hour needs", manager)
+
         self.go(manager, f"/planificador?semana={self.monday}")
         manager.get_by_role("button", name="Generar y guardar").click()
         expect(manager.get_by_text("Semana generada")).to_be_visible(timeout=90000)
@@ -408,6 +457,8 @@ class Restaurant:
         manager.get_by_text("Ver los cambios").wait_for()
         accept = manager.locator("dialog input[type=checkbox]")
         assert accept.count() == 0, "A generated week meets the rules"
+        manager.get_by_text(re.compile(r"^Por debajo de su contrato \(\d+\)$")).click()
+        expect(manager.get_by_text("Según el contrato, estas horas pueden tener que pagarse igual.")).to_be_visible()
         self.done("The review before publishing", manager)
         manager.locator("dialog").get_by_role("button", name="Publicar", exact=True).click()
         expect(manager.get_by_text("Versión 1 publicada")).to_be_visible()

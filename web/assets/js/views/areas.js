@@ -6,7 +6,7 @@ import { hours, percent, plural } from "../format.js";
 import { openMenu } from "../menu.js";
 import { link } from "../router.js";
 import { currentBranch, store } from "../store.js";
-import { areaBadge, button, createLoader, emptyState, iconButton, pageHead, status } from "../ui.js";
+import { areaBadge, button, createLoader, emptyState, iconButton, linkButton, pageHead, status } from "../ui.js";
 import { describeHours, isManagement, openAreaDialog, openPeaksDialog, openRoleDialog, openingWarning, removeArea, staffText } from "./area-dialogs.js";
 import { withoutBranch } from "./common.js";
 
@@ -28,7 +28,7 @@ export function mount(main, { signal }) {
   const reload = (quiet = true) => load((abort) => fetchWeeks(branchId, mondayOf(today()), 1, abort), draw, { quiet });
   const open = (area, roles = []) => openAreaDialog(area, { branchId, reload, management: Boolean(area) && isManagement(area, roles) });
   const add = button("Agregar área", { kind: "primary", iconName: "plus", "data-focus-key": "add", onClick: () => open(null) });
-  replace(main, pageHead("Áreas", { lead: "El mínimo de personas se cuida por área, no por puesto. Si algo siempre tiene que estar cubierto, como la plancha, dale su propia área.", actions: [add] }), body);
+  replace(main, pageHead("Áreas", { lead: "El mínimo de personas se cuida por área, no por puesto. Si algo siempre tiene que estar cubierto, como la plancha, dale su propia área.", actions: [linkButton("Cuánta gente hace falta", "#/planificador/demanda"), add] }), body);
 
   function draw(data) {
     if (data.areas.length === 0) return replace(body, emptyState({ title: "Todavía no hay áreas", text: "Un área es un sector con su propia gente: Cocina, Salón, Barra. Creá la primera y después cargale los puestos.", actions: [button("Agregar área", { kind: "primary", onClick: () => open(null) })] }));

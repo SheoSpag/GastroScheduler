@@ -92,6 +92,16 @@ The product analyst would have postponed it. It was kept because "the employees 
 
 What is not checked is written in the interface: averages, free Sundays, night work, school days. The product **never** says "legal". A person has to check it: see [GDPR_AND_LEGAL_READINESS.md](GDPR_AND_LEGAL_READINESS.md#working-time).
 
+## D9b. What the planner looks for
+
+**Decision.** To cover what each hour needs with the fewest hours in total. Until the end of 2026 it filled the contracts, and a quiet week had twice the people it needed. Now the contract is a maximum, and the hours there are go first to the largest contracts.
+
+- It is a list of priorities (see *How a week is planned* in the README), written as weights so that each one outweighs all that the following ones can save. The minimum of management goes **before** the total hours: otherwise leaving it empty would always be cheaper.
+- Two steps: first which shifts are needed, without names, and then who does each one. Deciding both at once is only possible with small teams. If nobody can do exactly those shifts, it goes back to covering first and improving later, so no week that could be solved before stops being solved.
+- Fewer hours go before a perfectly fair share. In a tight week, somebody with a larger contract can end some points below somebody with a smaller one, if correcting it needs more hours.
+
+**What it costs.** An employee can get fewer hours than their contract says, and in Germany they may have to be paid anyway (BGB §615). The review before publishing shows who and how much, without stopping anything.
+
 ## D10. Subscriptions
 
 **The proposal was rejected.** It built Stripe now. The reviewer and the product analyst agreed: with no customers nor price, it is code that nobody can try, and five customers can be charged by invoice.
