@@ -204,11 +204,17 @@ def publish(db: Session, account: Account, branch_id: int, week_start: date, rev
         db.flush()
     counts = {kind: sum(change["kind"] == kind for change in week["changes"]) for kind in ("added", "changed", "removed")}
     last = _versions(db, branch_id, week_start).order_by(ScheduleVersion.number.desc()).first()
+    # What was already worked keeps the break it had, although that person would have another one today: see `compare`.
+    moment = local_now(account.company)
+    had = {(old.employee_id, old.role_id, old.start_date_time, old.end_date_time): old.break_minutes for old in (current.shifts if current else ())}
+    def break_of(shift):
+        same = had.get((shift.employee_id, shift.role_id, shift.start_date_time, shift.end_date_time))
+        return same if same is not None and shift.end_date_time <= moment else _break(shift)
     version = ScheduleVersion(
         branch_id=branch_id, week_start=week_start, number=last.number + 1 if last else 1, published_by_id=account.id, changes=counts,
         shifts=[
             PublishedShift(
-                start_date_time=shift.start_date_time, end_date_time=shift.end_date_time, date=shift.date, break_minutes=_break(shift),
+                start_date_time=shift.start_date_time, end_date_time=shift.end_date_time, date=shift.date, break_minutes=break_of(shift),
                 area_name=shift.role.area.name, role_name=shift.role.name or "", role_id=shift.role_id, employee_id=shift.employee_id,
             )
             for shift in shifts

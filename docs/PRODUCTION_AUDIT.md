@@ -68,7 +68,7 @@ The planner, the isolation between companies (every query passes through one fun
 
 ## Third round: the review of the corrections
 
-Two reviewers who had not taken part looked for mistakes in the corrections, by executing them. They approved with conditions, and all of these are corrected:
+Two reviewers who had not taken part looked for mistakes in the corrections, by executing them, and then checked these ones. Infrastructure and security: **approved**. Publication and documents: approved with the condition of C14, which is now corrected with its test. What it asked for on a real server is O1.
 
 | Id | Sev. | Finding | Solution | Verified by |
 |---|---|---|---|---|
@@ -85,6 +85,8 @@ Two reviewers who had not taken part looked for mistakes in the corrections, by 
 | C11 | P3 | A manager could take the account of an employee in two steps without them knowing | removing the access is told to them | `test_accounts.py` |
 | C12 | P3 | An email that could not be made was not shown to the manager | it is | `test_worker.py` |
 | C13 | P3 | A failed update left the new version checked out; a restore could leave the site stopped; `BACKUP_HOUR=08` | corrected | `test_deploy_scripts.py`; the hour, by hand |
+| C14 | P2 | Publishing again recorded today's break in shifts that were already worked, without showing it | they keep the one they had | `test_publication.py` |
+| C15 | P3 | Those hours could not be corrected on the screen; one shift with two errors was counted as two; messages of the scripts | corrected | by hand, `test_deploy_scripts.py` |
 
 ## Open
 

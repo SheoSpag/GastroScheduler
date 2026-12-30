@@ -30,11 +30,11 @@ companies=$(admin -d gastro_restoring -c "SELECT count(*) FROM company")
 echo "The backup has $companies companies and shifts until $(admin -d gastro_restoring -c "SELECT coalesce(max(date)::text, 'never') FROM shift")."
 
 compose stop app backup
-admin -d postgres -c "SELECT count(pg_terminate_backend(pid)) FROM pg_stat_activity WHERE datname IN ('gastro', 'gastro_restoring')" >/dev/null
 # Both names or none
-if ! admin -1 -d postgres -c "ALTER DATABASE gastro RENAME TO $before" -c "ALTER DATABASE gastro_restoring RENAME TO gastro"; then
-    compose up -d --no-build --wait --wait-timeout 240 || true
-    echo "The database could not be changed, and the application runs again with the one it had." >&2
+if ! admin -d postgres -c "SELECT count(pg_terminate_backend(pid)) FROM pg_stat_activity WHERE datname IN ('gastro', 'gastro_restoring')" >/dev/null ||
+    ! admin -1 -d postgres -c "ALTER DATABASE gastro RENAME TO $before" -c "ALTER DATABASE gastro_restoring RENAME TO gastro"; then
+    echo "The database could not be changed. Starting the application again with the one it had." >&2
+    compose up -d --no-build --wait --wait-timeout 240 || echo "It DOES NOT start: see docs/OPERATIONS.md" >&2
     exit 1
 fi
 status=0

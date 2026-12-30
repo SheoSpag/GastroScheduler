@@ -15,7 +15,7 @@ fail() { echo "$1" >&2; exit 1; }
 leave() {
     if [ -n "$old" ] && [ "$old" != "$new" ]; then
         git checkout --quiet --detach "$old"
-        fail "$1 Version $old still runs and is checked out again. To repeat it: git checkout $new"
+        fail "$1 The version in production is still $old, and it is checked out again. To repeat it: git checkout $new"
     fi
     fail "$1"
 }
@@ -44,18 +44,21 @@ update() {
     compose build --pull app backup || leave "It could not be built."
     compose run --rm --no-deps -T caddy caddy validate --config /etc/caddy/Caddyfile >/dev/null || leave "The Caddyfile is not valid."
 
-    # The database says if there is something to lose, not the file .deployed, which can be missing. If it does not
-    # answer, that is not a no.
-    compose up -d --no-recreate --wait db || leave "The database does not start."
-    tables=$(compose exec -T db psql -XU postgres -d gastro -Atc "SELECT to_regclass('alembic_version') IS NOT NULL" </dev/null) || tables=
-    case "$tables" in t|f) ;; *) leave "The database does not say if it has data." ;; esac
-    if [ "$tables" = t ]; then
-        if [ "$backup" = yes ]; then
-            echo "Backup before the change"
-            compose run --rm --no-deps -T backup now || leave "Without a backup nothing changes. In an emergency, --without-backup."
-        else
-            echo "WARNING: without a backup before the change" >&2
-        fi
+    if [ "$backup" = yes ]; then
+        # The database says if there is something to lose, not the file .deployed, which can be missing. If it does
+        # not answer, that is not a no.
+        compose up -d --no-recreate --wait db || leave "The database does not start. If this version repairs it, --without-backup."
+        tables=$(compose exec -T db psql -XU postgres -d gastro -Atc "SELECT to_regclass('alembic_version') IS NOT NULL" </dev/null) || tables=
+        case "$tables" in
+            t)
+                echo "Backup before the change"
+                compose run --rm --no-deps -T backup now || leave "Without a backup nothing changes. In an emergency, --without-backup."
+                ;;
+            f) ;;
+            *) leave "The database does not say if it has data." ;;
+        esac
+    else
+        echo "WARNING: without a backup before the change" >&2
     fi
 
     if ! start; then

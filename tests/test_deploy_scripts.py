@@ -118,6 +118,10 @@ def test_a_database_that_does_not_answer_is_not_an_empty_one(server):
     result = server.run("update.sh")
     assert result.returncode == 1 and "does not say if it has data" in result.stderr
     assert not server.calls("app caddy") and server.deployed["APP_VERSION"] == server.version == old
+    # A version that repairs the database can still be put in production
+    server.git("checkout", "-q", "-")
+    assert server.run("update.sh", "--without-backup").returncode == 0
+    assert server.deployed["APP_VERSION"] == server.version != old
 
 
 def test_going_back(server):

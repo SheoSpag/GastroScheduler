@@ -205,7 +205,13 @@ def test_a_different_break_is_published(branch, employee):  # noqa: F811
     assert (change["kind"], change["before"]["break_minutes"], change["after"]["break_minutes"]) == ("changed", 30, 60)
     publish(branch)
     assert [row["break_minutes"] for row in shifts_of(employee) if row["date"] == MONDAY] == [60]
-    assert branch.get(past).json()["changes"] == []  # that day it was the one of an adult
+    # That day it was the one of an adult, also if something else of that week is published now
+    assert branch.get(past).json()["changes"] == []
+    branch.post("/shift/", json=shift(day="2025-01-07", employee_id=2))
+    version = publish(branch, past).json()["version"]
+    assert version["changes"] == {"added": 1, "changed": 0, "removed": 0}
+    saved = branch.get(f"/version/{version['id']}").json()
+    assert [row["break_minutes"] for row in saved["shifts"] if row["employee_id"] == 1] == [30] and len(saved["changes"]) == 1
 
 
 def test_unpaid_breaks_do_not_count_for_the_contract(branch):  # noqa: F811

@@ -1,6 +1,6 @@
 // Dialogs opened from the week: create or edit a shift, see the coverage of an area, manage a blocked day.
 import { del, get, patch, post } from "../api.js";
-import { DAY_MINUTES, DAYS, clock, dateTimeAt, fullDate, minutesFrom, timeToMinutes } from "../dates.js";
+import { DAY_MINUTES, DAYS, clock, dateTimeAt, fullDate, minutesFrom, now, timeToMinutes, today } from "../dates.js";
 import { confirmDialog, openDialog } from "../dialogs.js";
 import { h, replace } from "../dom.js";
 import { changesOf, checkField, choiceField, createForm, selectField, textField } from "../forms.js";
@@ -72,9 +72,12 @@ export function openShiftDialog(context, { shift, to: target, employeeId, day = 
   const people = model.data.employees;
   const personOptions = people.map((person) => ({ value: person.id, label: person.name }));
   const before = model.employees.get(employeeId);
-  if (!before?.is_active) personOptions.unshift({ value: "", label: !before || !editing ? "Elegí una persona" : before.gone ? "Ya no está en la sucursal" : `${before.name}, ya no está activa` });
+  // What was already worked can be corrected although that person has left, or changed jobs.
+  const isRecord = editing && !target && !before?.gone && minutesFrom(today(), shift.end_date_time) <= now().minutes;
+  if (isRecord && !before.is_active) personOptions.unshift({ value: before.id, label: `${before.name}, ya no está activa` });
+  else if (!before?.is_active) personOptions.unshift({ value: "", label: !before || !editing ? "Elegí una persona" : before.gone ? "Ya no está en la sucursal" : `${before.name}, ya no está activa` });
 
-  const person = selectField({ name: "employee_id", label: "Persona", options: personOptions, value: before?.is_active ? employeeId : "" });
+  const person = selectField({ name: "employee_id", label: "Persona", options: personOptions, value: before?.is_active || isRecord ? employeeId : "" });
   const date = selectField({ name: "date", label: "Día", options: dayOptions(model, day), value: day });
   const role = selectField({ name: "role_id", label: "Puesto", options: [] });
   const from = textField({ name: "start_date_time", label: "Entrada", type: "time", value: start });
@@ -89,6 +92,7 @@ export function openShiftDialog(context, { shift, to: target, employeeId, day = 
 
   function drawRoles(selected) {
     const options = rolesFor(model, chosen());
+    if (isRecord && chosen() === before && !options.some((option) => option.value === shift.role_id)) options.push({ value: shift.role_id, label: model.roleName(shift.role_id) });
     role.setOptions(options.length > 0 ? options : [{ value: "", label: "Sin puestos" }], options.some((option) => option.value === Number(selected)) ? selected : options[0]?.value ?? "");
     role.setError(null);
     replace(noRoles, chosen() && options.length === 0 && notice("warn", h("p", null, `${chosen().name} no tiene ningún puesto. `, h("a", { href: "#/equipo" }, "Asignale uno en Equipo"), "."))); 

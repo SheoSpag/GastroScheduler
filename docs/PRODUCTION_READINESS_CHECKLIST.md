@@ -86,7 +86,7 @@ Last review: 30 December 2026, branch `saas-produccion`.
 
 | Stage | What was done | Reviewed by |
 |---|---|---|
-| A. Audit | three rounds, 59 findings | product, independent reviewer, security, QA |
+| A. Audit | three rounds, 61 findings | product, independent reviewer, security, QA |
 | B. Foundations | accounts, links, limits, backups, containers | security, QA |
 | C. Product | publication, portal, requests, rules, rush hours | independent reviewer, QA |
 | D. Infrastructure | update, going back, restore, CI, log, runbooks | independent reviewer, QA |

@@ -32,6 +32,9 @@ function issueLine(issue) {
   return h("li", null, h("strong", null, issue.name ?? when ?? detail), issue.name && when && h("span", { class: "muted" }, ` ${when}`), (issue.name || when) && h("span", { class: "cell-sub" }, detail));
 }
 
+/** How many shifts have an error: one can have several. */
+const wrongShifts = (issues) => new Set(issues.filter((issue) => issue.level === "error").map((issue) => issue.shift_id)).size;
+
 function changeLine(change) {
   const { before, after } = change;
   const place = (part) => [part.role, part.area].filter(Boolean).join(", ");
@@ -79,7 +82,7 @@ export function createPublisher({ branchId, reload, namesOf, onState = () => {},
     const { published, shifts, changes, issues } = week;
     el.hidden = !published && shifts === 0;
     if (el.hidden) return;
-    const errors = issues.filter((issue) => issue.level === "error").length;
+    const errors = wrongShifts(issues);
     const more = published && iconButton("Más sobre la publicación", "more", () => openMenu(more, [
       { label: "Versiones publicadas", hint: "Quién publicó y qué cambió", icon: "history", run: openHistory },
       changes.length > 0 && { label: "Volver a lo publicado", hint: "Descarta los cambios sin publicar", icon: "left", danger: true, run: restore },
@@ -113,8 +116,9 @@ export function createPublisher({ branchId, reload, namesOf, onState = () => {},
         return void dialog.el.querySelector(".dialog-foot .btn").focus();
       }
       const errors = week.issues.filter((issue) => issue.level === "error");
+      const wrong = wrongShifts(week.issues);
       const warnings = week.issues.filter((issue) => issue.level === "warning");
-      const accept = checkField({ name: "accept_issues", label: errors.length === 1 ? "Publicar igual, con ese turno así" : "Publicar igual, con esos turnos así" });
+      const accept = checkField({ name: "accept_issues", label: wrong === 1 ? "Publicar igual, con ese turno así" : "Publicar igual, con esos turnos así" });
       const affected = new Set(week.changes.map((change) => change.employee_id)).size;
       const first = !week.published;
       form = createForm({
@@ -133,7 +137,7 @@ export function createPublisher({ branchId, reload, namesOf, onState = () => {},
       });
       replace(body, message && notice("warn", message, { role: "status" }),
         h("p", null, first ? `${plural(week.changes.length, "turno", "turnos")} para ${people(affected)}. Quien tenga acceso recibe un aviso y ve sus turnos en el teléfono.` : `Cambian los turnos de ${people(affected)}. Reciben un aviso con los días que cambian.`),
-        errors.length > 0 && notice("bad", h("ul", { class: "plain-list issue-list" }, errors.map(issueLine)), { title: errors.length === 1 ? "Un turno no cumple una regla" : `${errors.length} turnos no cumplen alguna regla` }),
+        errors.length > 0 && notice("bad", h("ul", { class: "plain-list issue-list" }, errors.map(issueLine)), { title: wrong === 1 ? (errors.length === 1 ? "Un turno no cumple una regla" : "Un turno no cumple varias reglas") : `${wrong} turnos no cumplen alguna regla` }),
         warnings.length > 0 && notice("warn", h("ul", { class: "plain-list issue-list" }, warnings.map(issueLine)), { title: "Para que lo tengas en cuenta" }),
         errors.length + warnings.length === 0 && notice("good", "No encontramos problemas: respeta las reglas que revisa GastroScheduler y cubre los mínimos."),
         changeList(week.changes, !first), form.el);
