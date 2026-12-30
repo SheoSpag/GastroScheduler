@@ -1,5 +1,7 @@
 // Every message the API can send, in Spanish. Exact strings first, then patterns, then a fallback by status.
 import { language, t, translated } from "./i18n.js";
+import { clock } from "./dates.js";
+import { rules } from "./hours.js";
 import { minutesOfRetry } from "./retry.js";
 
 export const EXACT = {
@@ -89,7 +91,8 @@ export const EXACT = {
   "The employee works more than their contract": "Pasa las horas de su contrato",
   "The employee exceeds the weekly limit of hours": "Pasa el límite de horas por semana",
   "The employee works too many days in the week": "Trabaja demasiados días en la semana",
-  "The clocks change that night: the shift or the rest is one hour longer or shorter": "Esa noche cambia la hora: el turno o el descanso dura una hora más o una menos",
+  "The clocks change during the shift: it is one hour longer or shorter": "Cambia la hora durante el turno: dura una hora más o una menos",
+  "The clocks change before the shift: the rest is one hour shorter than it seems": "Cambia la hora antes del turno: el descanso es una hora más corto de lo que parece",
   "There is less staff than the minimum": "Hay menos gente que el mínimo",
   "Some shifts change with less notice than you set": "Hay turnos que cambian con menos aviso que el que definiste",
   "The week changed after you reviewed it. Review it again": "La semana cambió después de que la revisaste. Mirala de nuevo antes de publicar.",
@@ -114,7 +117,7 @@ export const PATTERNS = [
   [/^Area '([\s\S]*)' has a minimum staff greater than its maximum$/, (m) => `En ${m[1]} el mínimo de personas supera al máximo. Corregilo en Áreas y puestos.`],
   [/^Area '([\s\S]*)' never opens: its hours and the branch's hours do not overlap$/, (m) => `${m[1]} no abre nunca: su horario no coincide con el de la sucursal. Revisá los dos.`],
   [/^Area '([\s\S]*)' never opens: the branch is closed every day$/, (m) => `${m[1]} no abre nunca: la sucursal figura cerrada todos los días. Cargá el horario en Sucursal.`],
-  [/^Area '([\s\S]*)' opens on Sunday until too late on Monday/, (m) => `${m[1]} sigue abierta desde el domingo hasta muy entrado el lunes, y los turnos tienen que empezar antes de la medianoche del domingo. Hacé que cierre antes de las 8 del lunes.`],
+  [/^Area '([\s\S]*)' opens on Sunday until too late on Monday/, (m) => `${m[1]} sigue abierta desde el domingo hasta muy entrado el lunes, y los turnos tienen que empezar antes de la medianoche del domingo. Hacé que el lunes cierre antes de las ${clock(rules().max_shift_minutes)}.`],
   [/^There cannot be more than (\d+)/, (m) => `Se llegó al máximo de ${m[1]}. Si necesitás más, escribinos.`],
   [/^The range cannot be longer than (\d+) days$/, (m) => `Se pueden pedir hasta ${m[1]} días por vez.`],
   [/^(?:Internal|Interal) (?:server )?error/, () => "El servidor tuvo un problema y no completó la acción. Probá de nuevo en un momento."],

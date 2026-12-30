@@ -35,4 +35,5 @@ class EmployeeOut(BaseModel):
 class BranchEmployeeOut(EmployeeOut):
     role_ids: List[int]
     access: Literal["none", "invited", "active", "disabled"]
+    mail_failed: bool  # the last email to them could not be delivered
     login: Optional[str]

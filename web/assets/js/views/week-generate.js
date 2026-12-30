@@ -106,7 +106,7 @@ function done(entry, { dismiss }) {
   return h("section", { class: "gen gen-done", role: "status" },
     h("div", { class: "gen-text" }, h("h2", null, `Semana generada: ${plural(shifts.length, "turno nuevo", "turnos nuevos")}, ${hours(total)} en total`),
       h("p", null, short.length === 0 ? "Todos llegan a sus horas de contrato." : `Les faltan horas para llegar a su contrato a ${list(named)}.`),
-      status === "feasible" && h("p", { class: "muted" }, "Cumple todas las reglas, aunque con más tiempo quizás se podrían repartir mejor las horas."),
+      status === "feasible" && h("p", { class: "muted" }, "Cumple los límites de la empresa, aunque con más tiempo quizás se podrían repartir mejor las horas."),
       h("p", { class: "muted" }, "Es un borrador. Revisalo y publicalo para que el equipo lo vea.")),
     iconButton("Cerrar resumen", "close", dismiss));
 }

@@ -107,7 +107,7 @@ def check_can_write(request: Request, account: Annotated[Account, Depends(get_se
     if getattr(route, "name", "") not in ALWAYS_ALLOWED:
         raise CustomError(status.HTTP_403_FORBIDDEN, "The subscription has ended: nothing can be changed until it is renewed")
 
-ALWAYS_ALLOWED = ("delete_employee", "delete_branch", "delete_manager", "read_notifications", "update_preferences")
+ALWAYS_ALLOWED = ("delete_employee", "remove_employee_access", "delete_branch", "delete_manager", "read_notifications", "update_preferences")
 
 def is_read_only(company) -> bool:
     return company.subscription != "none" and company.paid_until is not None and company.paid_until < today(company)

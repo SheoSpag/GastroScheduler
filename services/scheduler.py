@@ -24,7 +24,7 @@ from time import monotonic
 
 from ortools.sat.python import cp_model
 
-from app.utils.shift_rules import MINUTES_PER_DAY, SchedulingRules, merge
+from app.utils.shift_rules import MINUTES_PER_DAY, SchedulingRules, break_minutes, merge
 
 DAYS = range(7)
 SOLVED = (cp_model.OPTIMAL, cp_model.FEASIBLE)
@@ -54,6 +54,11 @@ class Worker:
     area_ids: set
     blocked_days: set = field(default_factory=set)
     fixed_shifts: list = field(default_factory=list)  # (start, end) already worked elsewhere
+    breaks_paid: bool = True
+
+    def counted(self, minutes):
+        """What a shift of that length takes from the contracted hours."""
+        return minutes if self.breaks_paid else minutes - break_minutes(minutes)
 
 
 @dataclass
@@ -241,6 +246,7 @@ class _Draft:
 
     def __init__(self, areas, workers, rules, grid, plan=()):
         self.rules, self.plan = rules, []
+        self.workers = {worker.id: worker for worker in workers}
         self.left = {worker.id: _budget(worker) for worker in workers}
         self.days = {worker.id: _free_days(worker, rules) for worker in workers}
         self.taken = {worker.id: list(worker.fixed_shifts) for worker in workers}
@@ -260,7 +266,7 @@ class _Draft:
         rest = self.rules.min_rest_minutes
         return (
             self.days[worker.id] > 0
-            and end - start <= self.left[worker.id]
+            and worker.counted(end - start) <= self.left[worker.id]
             and start // MINUTES_PER_DAY not in self.blocked[worker.id]
             and all(end + rest <= s or e + rest <= start for s, e in self.taken[worker.id])
             and all(self.room[area_id, point] > 0 for point in self._slots(points, start, end))
@@ -268,7 +274,7 @@ class _Draft:
 
     def add(self, item, points):
         self.plan.append(item)
-        self.left[item.worker_id] -= item.end - item.start
+        self.left[item.worker_id] -= self.workers[item.worker_id].counted(item.end - item.start)
         self.days[item.worker_id] -= 1
         self.taken[item.worker_id].append((item.start, item.end))
         self.blocked[item.worker_id].add(item.day)
@@ -325,7 +331,7 @@ def _add_shifts(areas, workers, rules, grid, plan, deadline):
 
     def convenience(option):
         _, _, start, end = option
-        remaining = draft.left[worker.id] - (end - start)
+        remaining = draft.left[worker.id] - worker.counted(end - start)
         return remaining < grid or remaining >= rules.min_shift_minutes, end - start, -start
 
     while any(pending.values()) and monotonic() < deadline:
@@ -351,7 +357,7 @@ def _improve_by_groups(areas, workers, rules, grid, plan, goal, target, seconds)
 
     def useful():
         if goal == "hours":
-            worked = _worked_minutes(plan)
+            worked = _worked_minutes(workers, plan)
             return [worker for worker in workers if _budget(worker) - worked[worker.id] >= grid]
         short = {area_id for area_id, *_ in uncovered(areas, rules, plan)}
         return [worker for worker in workers if worker.area_ids & short]
@@ -434,7 +440,7 @@ def _hours_cost(workers, plan):
     What phase 2 minimizes. Each quarter of the contracted hours left unassigned costs more than
     the previous one, so the missing hours are spread fairly instead of falling on one person.
     """
-    worked = _worked_minutes(plan)
+    worked = _worked_minutes(workers, plan)
     return sum(_cost_of(_budget(worker) - worked[worker.id], _budget(worker)) for worker in workers)
 
 
@@ -447,19 +453,31 @@ def _unavoidable_cost(areas, workers, rules, grid):
     unit = _unit(points for area in areas for points in _grid(area, grid))
     cost = 0
     for worker in workers:
-        most = min(_budget(worker) // unit * unit, _free_days(worker, rules) * rules.max_shift_minutes)
-        cost += _cost_of(_budget(worker) - most, _budget(worker))
+        cost += _cost_of(_budget(worker) - _most_minutes(worker, rules, unit), _budget(worker))
     return cost
+
+
+def _most_minutes(worker, rules, unit):
+    """The most that shifts whose length is a multiple of `unit` can add up to without exceeding the contract."""
+    budget, days = _budget(worker), _free_days(worker, rules)
+    if worker.breaks_paid:
+        return min(budget // unit * unit, days * rules.max_shift_minutes)
+    lengths = {worker.counted(minutes) for minutes in range(unit, rules.max_shift_minutes + 1, unit)}
+    totals = {0}
+    for _ in range(days):
+        totals |= {total + length for total in totals for length in lengths if total + length <= budget}
+    return max(totals)
 
 
 def _quarters(budget):
     return [budget * quarter // 4 for quarter in (1, 2, 3)]
 
 
-def _worked_minutes(plan):
+def _worked_minutes(workers, plan):
+    by_id = {worker.id: worker for worker in workers}
     worked = defaultdict(int)
     for item in plan:
-        worked[item.worker_id] += item.end - item.start
+        worked[item.worker_id] += by_id[item.worker_id].counted(item.end - item.start)
     return worked
 
 
@@ -476,7 +494,7 @@ def _fixed_in_week(worker):
 
 
 def _budget(worker):
-    return max(0, worker.contracted_minutes - sum(end - start for start, end in _fixed_in_week(worker)))
+    return max(0, worker.contracted_minutes - sum(worker.counted(end - start) for start, end in _fixed_in_week(worker)))
 
 
 def _free_days(worker, rules):
@@ -522,7 +540,8 @@ def _minimum_missing(areas, workers, rules):
     unit = _unit(grids)
 
     for worker in workers:
-        budget = _budget(worker) // unit * unit
+        longest_break = rules.max_shift_minutes - worker.counted(rules.max_shift_minutes)
+        budget = _budget(worker) // unit * unit if worker.breaks_paid else _budget(worker)
         total, working = [], []
         for day in DAYS:
             if day in worker.blocked_days:
@@ -541,7 +560,7 @@ def _minimum_missing(areas, workers, rules):
                         received[area.id, index].append(minutes)
                         total.append(minutes)
             model.add(sum(given[worker.id, day]) <= rules.max_shift_minutes * works)
-        model.add(sum(total) <= budget)
+        model.add(sum(total) <= budget + longest_break * sum(working))
         model.add(sum(working) <= _free_days(worker, rules))
 
     missing = []
@@ -601,7 +620,7 @@ def _search_by_shifts(areas, workers, rules, step, seconds, goal=None, hint=()):
         for moment in {a.start for _, a in options}:
             model.add_at_most_one(var for var, a in options if a.start <= moment < a.end + rules.min_rest_minutes)
         model.add(sum(var for var, _ in options) <= _free_days(worker, rules))
-        minutes = sum((a.end - a.start) * var for var, a in options)
+        minutes = sum(worker.counted(a.end - a.start) * var for var, a in options)
         model.add(minutes <= _budget(worker))
         if goal == "hours":
             shortfall = model.new_int_var(0, _budget(worker), "")
@@ -640,14 +659,14 @@ def _shortfall_cost(model, shortfall, budget):
 def _possible_shifts(points, worker, rules):
     """Every shift the worker could do inside a continuous opening, looking at each one on its own."""
     shortest = min(rules.min_shift_minutes, points[-1] - points[0])
-    longest = min(rules.max_shift_minutes, _budget(worker))
+    budget = _budget(worker)
     rest = rules.min_rest_minutes
     for index, start in enumerate(points):
         # Sunday's shifts cannot start after midnight: they would belong to the next week.
         if start >= 7 * MINUTES_PER_DAY or start // MINUTES_PER_DAY in worker.blocked_days:
             continue
         for end in points[index + 1:]:
-            if shortest <= end - start <= longest and all(
+            if shortest <= end - start <= rules.max_shift_minutes and worker.counted(end - start) <= budget and all(
                 end + rest <= other_start or other_end + rest <= start for other_start, other_end in worker.fixed_shifts
             ):
                 yield start, end
@@ -736,7 +755,8 @@ class _WeekModel:
         # Also implied by the rest: how many shifts fit in the contracted hours.
         lengths = [min(rules.min_shift_minutes, slots[-1][1] - slots[0][0]) for *_, slots in duties]
         if lengths:
-            model.add(sum(starts for *_, starts in everything) <= _budget(worker) // min(lengths))
+            least = min(lengths) - (longest - worker.counted(longest))
+            model.add(sum(starts for *_, starts in everything) <= _budget(worker) // max(1, least))
 
         by_day = defaultdict(list)
         for start, _, _, starts in everything:
@@ -747,10 +767,29 @@ class _WeekModel:
 
         budget = _budget(worker)
         shortfall = model.new_int_var(0, budget, "")
-        model.add(sum((end - start) * working for start, end, working, _ in everything) + shortfall == budget)
+        unpaid = [] if worker.breaks_paid else [term for _, _, slots in duties for term in self._unpaid_breaks(slots)]
+        model.add(sum((end - start) * working for start, end, working, _ in everything) - sum(unpaid) + shortfall == budget)
         terms, excesses = _shortfall_cost(model, shortfall, budget)
         self.hours_cost += terms
         self.shortfalls.append((shortfall, excesses))
+
+    def _unpaid_breaks(self, slots):
+        """The breaks of the shifts of an opening: minutes that depend on how long each one is."""
+        taken = 0
+        for length in range(1, self.rules.max_shift_minutes + 1):
+            added = break_minutes(length) - taken
+            if not added:
+                continue
+            taken += added
+            for start, _, _, starts in slots:
+                # It is at least that long if they still work in the slot of that minute.
+                still = next((working for a, b, working, _ in slots if a < start + length <= b), None)
+                if still is not None:
+                    has_break = self.model.new_bool_var("")
+                    self.model.add_implication(has_break, starts)
+                    self.model.add_implication(has_break, still)
+                    self.model.add_bool_or(~starts, ~still, has_break)
+                    yield added * has_break
 
     def search(self, seconds):
         """Returns (solver status, assignments): infeasible means proven impossible on this grid."""
@@ -803,7 +842,7 @@ class _WeekModel:
                 self.model.add_hint(working, any(item.start <= start < item.end for item in shifts))
                 self.model.add_hint(starts, any(item.start == start for item in shifts))
 
-        worked = _worked_minutes(plan)
+        worked = _worked_minutes(self.workers, plan)
         for worker, (shortfall, excesses) in zip(self.workers, self.shortfalls):
             below = _budget(worker) - worked[worker.id]
             self.model.add_hint(shortfall, below)

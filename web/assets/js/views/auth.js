@@ -109,10 +109,10 @@ export function signup(main) {
 }
 
 function checkInbox(main, email) {
-  layout(main, "Revisá tu correo", null, null,
-    h("p", null, "Mandamos un enlace a ", h("strong", null, email), ". Abrilo y escribí tu contraseña para activar la cuenta."),
-    h("p", { class: "muted" }, "Si no aparece en unos minutos, mirá en correo no deseado."),
-    resend(email), linkButton("Ir a Entrar", "#/entrar"));
+  layout(main, t("Revisá tu correo"), null, null,
+    h("p", null, t("Mandamos un enlace a {email}. Abrilo y escribí tu contraseña para activar la cuenta.", { email })),
+    h("p", { class: "muted" }, t("Si no aparece en unos minutos, mirá en correo no deseado.")),
+    resend(email), linkButton(t("Volver a Entrar"), "#/entrar"));
   focusTitle(main);
 }
 
@@ -141,19 +141,20 @@ export function verify(main, { params }) {
   const token = takeToken("/verificar", params);
   setLanguage(savedLanguage());
 
-  const askAgain = (title, text) => {
+  const askAgain = (failed) => {
     const form = createForm({
-      fields: [emailField()], submitLabel: "Mandar otro enlace", busyLabel: "Enviando…",
+      fields: [emailField()], submitLabel: t("Mandar el enlace"), busyLabel: t("Enviando…"),
       validate: (values) => ({ email: emailError(values.email) }),
       async onSubmit(values) {
         await post("/auth/resend-verification", { email: values.email.trim() });
         checkInbox(main, values.email.trim());
       },
     });
-    layout(main, title, text, null, form.el, h("p", { class: "auth-alt" }, h("a", { href: "#/entrar" }, "Volver a Entrar")));
+    const [title, text] = failed ? [t("El enlace no sirve o ya venció"), t("Escribí tu correo y te mandamos uno nuevo. Si ya lo habías usado, entrá directamente.")] : [t("Verificar el correo"), t("Escribí tu correo y te mandamos un enlace nuevo.")];
+    layout(main, title, text, () => askAgain(failed), form.el, h("p", { class: "auth-alt" }, h("a", { href: "#/entrar" }, t("Volver a Entrar"))));
     focusTitle(main);
   };
-  if (!token) return askAgain("Verificar el correo", "Escribí tu correo y te mandamos un enlace nuevo.");
+  if (!token) return askAgain(false);
 
   const draw = () => {
     const form = createForm({
@@ -165,7 +166,7 @@ export function verify(main, { params }) {
           layout(main, t("Correo verificado"), t("La cuenta de {email} ya está activa.", { email }), null, linkButton(store.me ? t("Seguir") : t("Entrar"), store.me ? "#/" : "#/entrar", "primary"));
           focusTitle(main);
         } catch (error) {
-          if (error.code === "Invalid or expired token") return void askAgain("El enlace no sirve o ya venció", "Escribí tu correo y te mandamos uno nuevo. Si ya lo habías usado, entrá directamente.");
+          if (error.code === "Invalid or expired token") return void askAgain(true);
           throw error;
         }
       },
@@ -265,20 +266,26 @@ export function confirmEmail(main, { params }) {
   setLanguage(savedLanguage());
   const badLink = () => { layout(main, t("El enlace no sirve o ya venció"), t("Pedí uno nuevo. Cada enlace sirve una sola vez."), badLink, linkButton(t("Ir al inicio"), "#/", "primary")); focusTitle(main); };
   if (!token) return badLink();
-  const attempt = async () => {
-    layout(main, t("Confirmar la dirección"), null, null, skeleton(2, t("Confirmando…")));
-    try {
-      const { email } = await post("/auth/confirm-email", { token }, { quiet401: true });
-      clearSession(); // the server has just closed every session of the account
-      layout(main, t("Dirección confirmada"), t("Desde ahora entrás con {email}.", { email }), null, linkButton(t("Entrar"), "#/entrar", "primary"));
-      focusTitle(main);
-    } catch (error) {
-      if (error.name !== "ApiError") throw error;
-      if (isBadLink(error)) return badLink();
-      layout(main, t("No pudimos cargar esta pantalla"), error.message, null, button(t("Reintentar"), { kind: "primary", onClick: attempt }));
-    }
+  // With the password: if the address was mistyped, whoever reads that mailbox must not keep the account.
+  const draw = () => {
+    const form = createForm({
+      fields: [textField({ name: "password", label: t("Tu contraseña"), type: "password", autocomplete: "current-password", "data-autofocus": true })],
+      submitLabel: t("Confirmar la dirección"), busyLabel: t("Confirmando…"), validate: (values) => ({ password: required(values.password) }),
+      async onSubmit(values) {
+        let email;
+        try { ({ email } = await post("/auth/confirm-email", { token, password: values.password }, { quiet401: true })); } catch (error) {
+          if (isBadLink(error)) return void badLink();
+          if (error.code === "The current password is not correct") error.fields = { password: error.message };
+          throw error;
+        }
+        clearSession(); // the server has just closed every session of the account
+        layout(main, t("Dirección confirmada"), t("Desde ahora entrás con {email}.", { email }), null, linkButton(t("Entrar"), "#/entrar", "primary"));
+        focusTitle(main);
+      },
+    });
+    layout(main, t("Confirmar la dirección"), t("Escribí la contraseña de tu cuenta para terminar."), draw, form.el);
   };
-  attempt();
+  draw();
 }
 
 export function passwordForm({ submitLabel, onDone, currentLabel = t("Contraseña actual") }) {

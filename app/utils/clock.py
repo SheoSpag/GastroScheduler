@@ -9,7 +9,11 @@ def utcnow() -> datetime:
 def today(company) -> date:
     return datetime.now(ZoneInfo(company.time_zone)).date()
 
-def is_changing_clocks(company, day: date) -> bool:
-    """Whether that day has 23 or 25 hours: rests and shifts of that night are not as long as they look."""
+def now(company) -> datetime:
+    """What a clock on the wall of the company shows, as shifts are saved."""
+    return datetime.now(ZoneInfo(company.time_zone)).replace(tzinfo=None)
+
+def elapsed_minutes(company, start: datetime, end: datetime) -> int:
+    """What really passes between two local times. Twice a year it is one hour less or more than it seems."""
     zone = ZoneInfo(company.time_zone)
-    return datetime(day.year, day.month, day.day, tzinfo=zone).utcoffset() != datetime(day.year, day.month, day.day, 23, tzinfo=zone).utcoffset()
+    return round((end.replace(tzinfo=zone).astimezone(timezone.utc) - start.replace(tzinfo=zone).astimezone(timezone.utc)).total_seconds() / 60)

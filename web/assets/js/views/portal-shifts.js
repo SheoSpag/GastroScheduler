@@ -47,7 +47,7 @@ export function mount(main, { params, signal }) {
   }, options);
   refreshTop();
   // On a phone the application stays open for days: coming back to it has to show what is published now.
-  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && Date.now() - loadedAt > FRESH) refreshTop({ quiet: true, keep: true }); }, { signal });
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && Date.now() - loadedAt > FRESH) { refreshTop({ quiet: true, keep: true }); apply(state); } }, { signal });
 
   function drawChanges() {
     const fresh = unread().filter((item) => item.kind.startsWith("schedule_") && addDays(item.data.week_start, 6) >= today());

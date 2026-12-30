@@ -1,7 +1,9 @@
 """Roles of the employees, moves between branches, ranges of shifts and the limits of the fields."""
-from datetime import date, timedelta
+from datetime import date, datetime, time, timedelta
 
 import pytest
+
+from app.crud import employee as employees
 
 TODAY = date.today()
 YESTERDAY, TOMORROW = TODAY - timedelta(days=1), TODAY + timedelta(days=1)
@@ -38,7 +40,7 @@ def test_roles_of_the_branch_and_its_employees(branch):
 
 def test_remove_a_role(branch):
     add_shift(branch, YESTERDAY - timedelta(days=1), role_id=1)
-    add_shift(branch, TODAY, role_id=2)
+    add_shift(branch, TOMORROW, role_id=2)
 
     response = branch.delete("/employee/1/role/2")
     assert (response.status_code, response.json()) == (409, {"error": "The employee still has upcoming shifts with that role"})
@@ -129,3 +131,25 @@ def test_ids_that_do_not_exist(branch, url):
 @pytest.mark.parametrize("url", ["/branch/-1", "/branch/2147483648", "/branch/x", "/area/?skip=99999999999999999999"])
 def test_ids_that_cannot_exist(branch, url):
     assert branch.get(url).status_code == 422
+
+
+def test_a_shift_is_upcoming_until_it_ends(branch, monkeypatch):
+    add_shift(branch, TODAY, role_id=2)
+    for hour, code in ((9, 409), (13, 409), (14, 204)):
+        monkeypatch.setattr(employees, "now", lambda company, hour=hour: datetime.combine(TODAY, time(hour)))
+        assert branch.delete("/employee/1/role/2").status_code == code, hour
+
+
+def test_pinning_a_shift_that_breaks_a_rule(branch):
+    """It changes nothing of the shift, so there is nothing to check."""
+    shift = add_shift(branch, TOMORROW)
+    branch.post("/lock/", json={"locked_date": str(TOMORROW), "employee_id": 1})
+    assert branch.patch(f"/shift/{shift['id']}", json={"is_pinned": True}).json()["is_pinned"] is True
+    assert branch.patch(f"/shift/{shift['id']}", json={"end_date_time": f"{TOMORROW}T15:00:00"}).status_code == 409
+
+
+@pytest.mark.parametrize("separator", ["\n", "\r", "\x85", "\u2028", "\u2029"])
+def test_names_are_one_line(branch, separator):
+    """Python cuts a text at any of them, and the subject of an email cannot have two lines."""
+    assert branch.patch("/employee/1", json={"name": f"An{separator}a"}).status_code == 422
+    assert branch.patch("/employee/1", json={"name": f"Ana{separator}"}).json()["name"] == "Ana"

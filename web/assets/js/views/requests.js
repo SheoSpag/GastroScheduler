@@ -41,7 +41,7 @@ function answer(request, approve, reload, withdraw = false) {
   const form = createForm({
     fields: [text], foot: "dialog-foot", kind: approve ? "primary" : "danger", submitLabel: approve ? "Aprobar" : withdraw ? "Retirar la aprobación" : "No aprobar", busyLabel: "Enviando…", onStale: reload,
     async onSubmit(values) {
-      const { shifts } = await post(`/request/${request.id}/${approve ? "approve" : "reject"}`, { answer: values.answer.trim() || null });
+      const { shifts } = await post(`/request/${request.id}/${approve ? "approve" : "reject"}`, { answer: values.answer.trim() || null, seen: request.status });
       reload();
       if (!approve || shifts.length === 0) { dialog.close({ force: true }); return toast(approve ? "Pedido aprobado. Los días quedaron bloqueados." : withdraw ? "Aprobación retirada. Los días vuelven a estar disponibles." : "Pedido respondido."); }
       setTimeout(() => {

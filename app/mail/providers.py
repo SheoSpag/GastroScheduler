@@ -39,12 +39,12 @@ def _maileroo(to_email, subject, plain, html):
 
 
 def _smtp(to_email, subject, plain, html):
-    message = EmailMessage()
-    message["From"], message["To"], message["Subject"] = settings.sender_email, to_email, subject
-    message["Date"], message["Message-ID"] = formatdate(), make_msgid(domain=settings.sender_email.rpartition("@")[2].strip(" >"))
-    message.set_content(plain)
-    message.add_alternative(html, subtype="html")
     try:
+        message = EmailMessage()
+        message["From"], message["To"], message["Subject"] = settings.sender_email, to_email, subject
+        message["Date"], message["Message-ID"] = formatdate(), make_msgid(domain=settings.sender_email.rpartition("@")[2].strip(" >"))
+        message.set_content(plain)
+        message.add_alternative(html, subtype="html")
         if settings.smtp_security == "tls":
             server = smtplib.SMTP_SSL(settings.smtp_host, settings.smtp_port, timeout=TIMEOUT, context=ssl.create_default_context())
         else:

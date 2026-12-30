@@ -5,7 +5,7 @@ import { fetchBranch } from "../data.js";
 import { addDays, mondayOf, today } from "../dates.js";
 import { h, replace } from "../dom.js";
 import { fold, hours, money, plural } from "../format.js";
-import { weeklyHours } from "../hours.js";
+import { paidHours, weeklyHours } from "../hours.js";
 import { icon } from "../icons.js";
 import { openMenu } from "../menu.js";
 import { link, rewrite } from "../router.js";
@@ -55,7 +55,8 @@ export function mount(main, { params, signal }) {
     const monday = mondayOf(today());
     const [branch, shifts] = await Promise.all([fetchBranch(branchId, abort), listAll(`/branch/${branchId}/shifts?from=${monday}&to=${addDays(monday, 6)}`, { signal: abort })]);
     const worked = new Map();
-    for (const shift of shifts) worked.set(shift.employee_id, (worked.get(shift.employee_id) ?? 0) + (Date.parse(`${shift.end_date_time}Z`) - Date.parse(`${shift.start_date_time}Z`)) / 3600000);
+    const people = new Map([...branch.employees, ...branch.former].map((person) => [person.id, person]));
+    for (const shift of shifts) worked.set(shift.employee_id, (worked.get(shift.employee_id) ?? 0) + paidHours((Date.parse(`${shift.end_date_time}Z`) - Date.parse(`${shift.start_date_time}Z`)) / 60000, people.get(shift.employee_id)));
     return { ...branch, shifts, worked, styles: styleAreas(branch.areas), roleOf: new Map(branch.roles.map((role) => [role.id, role])) };
   }, (next) => { data = next; draw(); }, { quiet });
 
@@ -97,11 +98,11 @@ export function mount(main, { params, signal }) {
     const areaNames = (person) => [...new Set(person.role_ids.map((id) => data.styles.get(data.roleOf.get(id)?.area_id)?.area.name).filter(Boolean))];
     const worked = (person) => data.worked.get(person.id) ?? 0;
     const columns = [
-      { key: "name", label: "Nombre", header: true, sort: (person) => person.name, cell: (person) => h("span", { class: "person" }, avatar(person.name, mainStyle(person).tone), h("span", { class: "person-text" }, h("a", { class: "row-link", href: link("/equipo/persona", { id: person.id }), data: { focusKey: `p-${person.id}` } }, person.name), person.is_minor && h("span", { class: "cell-sub" }, "Menor de 18"))) },
+      { key: "name", label: "Nombre", header: true, sort: (person) => person.name, cell: (person) => h("span", { class: "person" }, avatar(person.name, mainStyle(person).tone), h("span", { class: "person-text" }, h("a", { class: "row-link", href: link("/equipo/persona", { id: person.id }), data: { focusKey: `p-${person.id}` } }, person.name), person.is_minor && h("span", { class: "cell-sub" }, "16 o 17 años"))) },
       { key: "roles", label: "Puestos", cell: (person) => (person.role_ids.length > 0 ? roleTags(person, data.roleOf, data.styles, NO_AREA) : h("span", { class: "text-warn" }, "Sin puesto")) },
       { key: "area", label: "Área", extra: true, sort: (person) => areaNames(person).join(), cell: (person) => areaNames(person).join(", ") || h("span", { class: "muted" }, "Ninguna") },
       { key: "state", label: "Hoy", sort: (person) => state.get(person.id).text, cell: (person) => { const item = state.get(person.id); return status(item.kind, item.text, item.icon); } },
-      { key: "access", label: "App", extra: true, sort: (person) => ACCESS[person.access].text, cell: (person) => status(ACCESS[person.access].kind, ACCESS[person.access].text) },
+      { key: "access", label: "App", extra: true, sort: (person) => ACCESS[person.access].text, cell: (person) => (person.mail_failed ? status("warn", "No le llega el correo", "alert") : status(ACCESS[person.access].kind, ACCESS[person.access].text)) },
       { key: "contract", label: "Contrato", num: true, wide: true, sort: (person) => person.monthly_hours, cell: (person) => h("span", { class: "nowrap" }, `${hours(weeklyHours(person.monthly_hours))} por semana`, h("span", { class: "cell-sub" }, `${person.monthly_hours} por mes`)) },
       { key: "worked", label: "Esta semana", sort: worked, cell: (person) => { const total = weeklyHours(person.monthly_hours); const over = worked(person) > total + 0.05; return h("span", { class: "load-cell" }, h("span", null, hours(worked(person)), over && h("span", { class: "text-warn" }, " (pasa el contrato)")), h("span", { class: ["meter", over && "is-over"], "aria-hidden": "true", vars: { fill: `${total > 0 ? Math.min(100, (worked(person) / total) * 100) : 0}%` } })); } },
       { key: "wage", label: "Valor hora", num: true, wide: true, sort: (person) => person.hourly_wage, cell: (person) => (typeof person.hourly_wage === "number" ? money(person.hourly_wage) : h("span", { class: "muted" }, "Sin cargar")) },

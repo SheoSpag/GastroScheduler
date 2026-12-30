@@ -101,11 +101,76 @@ def test_warnings(branch, db):  # noqa: F811
     assert details(week, "error") == []
     assert set(details(week, "warning")) == {
         "The employee works more than their contract", "There is less staff than the minimum",
-        "The clocks change that night: the shift or the rest is one hour longer or shorter",
+        "The clocks change during the shift: it is one hour longer or shorter",
     }
     gaps = [issue for issue in week["issues"] if issue["area"]]
     assert (gaps[0]["start"], gaps[0]["end"], gaps[0]["count"]) == ("2027-03-22T00:00:00", "2027-03-22T10:00:00", 1)
     assert publish(branch, "/branch/1/schedule/2027-03-22").status_code == 201  # they do not stop anyone
+
+
+def test_the_rest_of_the_night_the_clocks_change(branch, db):  # noqa: F811
+    """From 20:00 to 7:00 there are eleven hours on the clock, but only ten pass."""
+    db.get(Company, 1).time_zone = "Europe/Berlin"
+    db.commit()
+    branch.patch("/area/1", json={"opening_time": "00:00", "closing_time": "00:00"})
+    branch.post("/shift/", json=shift(day="2027-03-27", start="14:00:00", end="20:00:00"))
+    branch.post("/shift/", json=shift(day="2027-03-28", start="07:00:00", end="12:00:00"))
+    branch.post("/shift/", json=shift(day="2027-03-27", start="14:00:00", end="19:00:00", employee_id=2))
+    branch.post("/shift/", json=shift(day="2027-03-28", start="07:00:00", end="12:00:00", employee_id=2))
+    [issue] = [issue for issue in branch.get("/branch/1/schedule/2027-03-22").json()["issues"] if "clocks" in issue["detail"]]
+    assert (issue["level"], issue["employee_id"], issue["start"]) == ("warning", 1, "2027-03-28T07:00:00")
+    assert issue["detail"] == "The clocks change before the shift: the rest is one hour shorter than it seems"
+
+
+def test_an_error_that_appears_after_the_review(branch):  # noqa: F811
+    """Nobody accepts what they have not seen: the shifts are the same, but one is now on a blocked day."""
+    branch.post("/shift/", json=shift())
+    seen = branch.get(WEEK).json()["revision"]
+    branch.post("/lock/", json={"locked_date": MONDAY, "employee_id": 1})
+    response = branch.post(f"{WEEK}/publish", json={"revision": seen, "accept_issues": True})
+    assert (response.status_code, response.json()) == (409, {"error": "The week changed after you reviewed it. Review it again"})
+    assert publish(branch, accept_issues=True).status_code == 201
+
+
+def test_breaks_of_minors(branch, employee):  # noqa: F811
+    """German JArbSchG, section 11: more than for an adult."""
+    branch.patch("/employee/1", json={"is_minor": True})
+    for day, end in (("2027-01-04", "14:30:00"), ("2027-01-05", "15:00:00"), ("2027-01-06", "16:00:00"), ("2027-01-07", "17:00:00")):
+        assert branch.post("/shift/", json=shift(day=day, end=end)).status_code == 201
+    branch.post("/shift/", json=shift(employee_id=2, end="17:00:00"))
+    publish(branch)
+    assert [seen["break_minutes"] for seen in shifts_of(employee)] == [0, 30, 30, 60]
+    saved = branch.get("/version/1").json()["shifts"]
+    assert [row["break_minutes"] for row in saved if row["employee_id"] == 2] == [30]
+
+
+def test_the_past_does_not_need_whoever_left(branch):  # noqa: F811
+    """The shifts someone worked are neither an error nor lost when that person is not there any more."""
+    past = "/branch/1/schedule/2025-01-06"
+    branch.post("/shift/", json=shift(day="2025-01-06"))
+    branch.post("/shift/", json=shift(day="2025-01-06", employee_id=2))
+    publish(branch, past)
+    assert branch.patch("/employee/1", json={"is_active": False}).status_code == 200
+    assert details(branch.get(past).json(), "error") == []
+    branch.delete("/shift/2")
+    assert branch.post(f"{past}/restore").json() == {"left_out": 0}
+    assert branch.get(past).json()["changes"] == []
+
+
+def test_unpaid_breaks_do_not_count_for_the_contract(branch):  # noqa: F811
+    branch.patch("/company/1/settings", json={"breaks_paid": False})
+    for number in (1, 2, 3):
+        branch.patch(f"/employee/{number}", json={"monthly_hours": 130})  # 30 hours a week
+    body = branch.post(URL, json={"week_start": MONDAY}).json()
+    for person in body["employees"]:
+        lengths = [
+            (datetime.fromisoformat(s["end_date_time"]) - datetime.fromisoformat(s["start_date_time"])).total_seconds() / H
+            for s in body["shifts"] if s["employee_id"] == person["employee_id"]
+        ]
+        worked = sum(minutes - (30 if minutes > 6 * H else 0) for minutes in lengths) / H
+        assert person["assigned_hours"] == pytest.approx(worked, abs=0.05)
+        assert worked <= person["contracted_hours"]
+    assert "The employee works more than their contract" not in details(branch.get(WEEK).json(), "warning")
 
 
 def test_short_notice(branch):  # noqa: F811
@@ -289,8 +354,11 @@ def test_a_request(branch, employee, db, emails):  # noqa: F811
     absences = employee.get("/me/absences", params={"from": first.isoformat(), "to": (first + timedelta(days=5)).isoformat()}).json()
     assert [absence["lock_reason"] for absence in absences] == ["wish", "vacation", "vacation"]
 
+    # Someone with the page open since it was pending does not undo the approval without knowing
+    assert branch.post("/request/1/reject", json={"seen": "pending"}).status_code == 409
+
     # Withdrawing it frees only the days that it had blocked
-    assert branch.post("/request/1/reject", json={}).status_code == 200
+    assert branch.post("/request/1/reject", json={"seen": "approved"}).status_code == 200
     db.expire_all()
     assert [lock.locked_date for lock in db.query(Lock)] == [first]
     assert ask(start=0, end=0).status_code == 201
@@ -321,3 +389,22 @@ def test_deleting_an_area_does_not_change_the_history(branch, employee, db):  # 
     assert db.query(Shift).count() == 0
     assert shifts_of(employee)[0]["area"] == "Bar"
     assert db.get(Employee, 1)
+
+
+def test_announcements_have_a_limit(branch):  # noqa: F811
+    """Each one is an email for everyone."""
+    codes = [branch.post("/branch/1/announcements", json={"title": "x", "body": "x"}).status_code for _ in range(21)]
+    assert codes == [201] * 20 + [429]
+
+
+def test_what_employees_download_about_themselves(branch, employee):  # noqa: F811
+    """Neither the shifts that nobody has published nor what a manager wrote for the other managers."""
+    branch.post("/shift/", json=shift())
+    publish(branch)
+    branch.post("/shift/", json=shift(day="2027-01-05"))
+    branch.post("/lock/", json={"locked_date": "2027-01-06", "employee_id": 1, "note": "Written for the managers"})
+    own = employee.get("/me/export")
+    assert "Written for" not in own.text and "shifts" not in own.json() and len(own.json()["published_shifts"]) == 1
+    assert [absence["locked_date"] for absence in own.json()["absences"]] == ["2027-01-06"]
+    complete = branch.get("/employee/1/export")
+    assert "Written for" in complete.text and len(complete.json()["shifts"]) == 2

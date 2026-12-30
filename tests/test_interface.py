@@ -30,6 +30,11 @@ def test_every_asset_of_the_page_exists():
         assert (WEB / address.lstrip("/")).resolve().is_file(), address
 
 
+def test_no_text_is_translated_twice():
+    keys = re.findall(rf"^  {STRING}: \[", SCRIPTS[JS / "i18n.js"], re.M)
+    assert [key for key in TEXTS if keys.count(key) > 1] == []
+
+
 def test_the_translations_fill_in_the_same_data():
     assert len(TEXTS) > 100
     for spanish, translations in TEXTS.items():

@@ -12,7 +12,7 @@ import { setLeaveGuard, link, navigate } from "../router.js";
 import { currentBranch, store } from "../store.js";
 import { areaCode, avatar, button, cardHead, createLoader, emptyState, iconButton, linkButton, notice, pageHead, status, tabs } from "../ui.js";
 import { roleTags, withoutBranch } from "./common.js";
-import { ACCESS, downloadPerson, openAccessDialog, setActive } from "./access.js";
+import { ACCESS, MAIL_FAILED, downloadPerson, openAccessDialog, setActive } from "./access.js";
 import { openShiftDialog } from "./shift-dialog.js";
 import { todayOf } from "./team.js";
 import { locksPanel, openAbsenceDialog, openEmployeeDialog, removePerson } from "./team-dialogs.js";
@@ -73,7 +73,7 @@ export function mount(main, { params, signal }) {
 
   function summaryTab({ person, models, own, edit }) {
     const contract = weeklyHours(person.monthly_hours);
-    const total = (model) => own(model).reduce((sum, item) => sum + paidHours(item.end - item.start), 0);
+    const total = (model) => own(model).reduce((sum, item) => sum + paidHours(item.end - item.start, person), 0);
     const current = models[BACK];
     const worked = total(current);
     const priced = typeof person.hourly_wage === "number";
@@ -96,7 +96,7 @@ export function mount(main, { params, signal }) {
             h("div", null, h("dt", null, "Horas de contrato"), h("dd", null, `${person.monthly_hours} por mes, ${hours(contract)} por semana`)),
             h("div", null, h("dt", null, "Valor hora"), h("dd", null, priced ? money(person.hourly_wage) : "Sin cargar")),
             h("div", null, h("dt", null, "Costo de esta semana"), h("dd", null, priced ? moneyWhole(worked * person.hourly_wage) : "Hace falta el valor hora")),
-            person.is_minor && h("div", null, h("dt", null, "Edad"), h("dd", null, "Menor de 18")))),
+            person.is_minor && h("div", null, h("dt", null, "Edad"), h("dd", null, "16 o 17 años")))),
         accessCard(person),
         nextAbsence()));
   }
@@ -105,7 +105,7 @@ export function mount(main, { params, signal }) {
     if (!person.is_active) return null;
     const { text, kind } = ACCESS[person.access];
     return h("section", { class: "card" }, cardHead("Acceso a la app", button(person.access === "none" ? "Dar acceso" : "Cambiar", { kind: "quiet", "aria-label": "Cambiar el acceso a la app", "data-focus-key": "access", onClick: () => openAccessDialog(person, { reload }) })),
-      h("div", null, status(kind, text)), h("p", { class: "muted" }, person.login ? `Entra con ${person.login}.` : "Con su acceso ve sus turnos en el teléfono, pide días y recibe los avisos."));
+      h("div", null, status(kind, text)), person.mail_failed && h("p", { class: "text-warn" }, MAIL_FAILED), h("p", { class: "muted" }, person.login ? `Entra con ${person.login}.` : "Con su acceso ve sus turnos en el teléfono, pide días y recibe los avisos."));
   }
 
   function nextAbsence() {

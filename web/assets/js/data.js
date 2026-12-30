@@ -64,7 +64,7 @@ export function buildModel(monday, data, { areaId = null, roleId = null, query =
   const assigned = new Map();
   const byCell = new Map();
   for (const item of analysis.placed) {
-    assigned.set(item.shift.employee_id, (assigned.get(item.shift.employee_id) ?? 0) + paidHours(item.end - item.start));
+    assigned.set(item.shift.employee_id, (assigned.get(item.shift.employee_id) ?? 0) + paidHours(item.end - item.start, employees.get(item.shift.employee_id)));
     const key = `${item.shift.employee_id}/${item.day}`;
     byCell.set(key, [...(byCell.get(key) ?? []), item]);
   }
@@ -129,11 +129,13 @@ export function metricsOf(model) {
   const cells = model.areas.flatMap((area) => model.coverage.get(area.id));
   const required = cells.reduce((sum, cell) => sum + cell.required, 0);
   const missing = cells.reduce((sum, cell) => sum + cell.missing, 0);
-  const wage = (item) => model.employees.get(item.shift.employee_id)?.hourly_wage;
+  const personOf = (item) => model.employees.get(item.shift.employee_id);
+  const paid = (item) => paidHours(item.end - item.start, personOf(item));
+  const wage = (item) => personOf(item)?.hourly_wage;
   const priced = items.filter((item) => typeof wage(item) === "number");
   const hours = items.reduce((sum, item) => sum + hoursOf(item), 0);
-  const pricedHours = priced.reduce((sum, item) => sum + paidHours(item.end - item.start), 0);
-  const cost = priced.reduce((sum, item) => sum + paidHours(item.end - item.start) * wage(item), 0);
+  const pricedHours = priced.reduce((sum, item) => sum + paid(item), 0);
+  const cost = priced.reduce((sum, item) => sum + paid(item) * wage(item), 0);
   const people = new Set(items.map((item) => item.shift.employee_id));
   const contracted = model.people.filter((person) => person.is_active).reduce((sum, person) => sum + weeklyHours(person.monthly_hours), 0);
   const gone = items.filter((item) => model.employees.get(item.shift.employee_id).gone);
@@ -146,7 +148,7 @@ export function metricsOf(model) {
     costPerHour: pricedHours > 0 ? cost / pricedHours : null,
     average: people.size > 0 ? hours / people.size : null,
     contracted,
-    use: contracted > 0 ? items.filter((item) => !gone.includes(item)).reduce((sum, item) => sum + paidHours(item.end - item.start), 0) / contracted : null,
+    use: contracted > 0 ? items.filter((item) => !gone.includes(item)).reduce((sum, item) => sum + paid(item), 0) / contracted : null,
     over: model.people.reduce((sum, person) => sum + overContract(model, person), 0),
   };
 }

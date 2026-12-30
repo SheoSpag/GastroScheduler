@@ -43,15 +43,15 @@ TEXTS = {
         "Passwort wählen",
     )},
     "invitation": {"es": (
-        "Tus turnos en {company}",
+        "Tu acceso para ver tus turnos",
         "{company} usa GastroScheduler para organizar los turnos. Abrí este enlace para elegir tu contraseña y ver los tuyos desde el celular. El enlace sirve durante {days} días.\n\nSi no trabajás ahí, ignorá este mensaje.",
         "Ver mis turnos",
     ), "en": (
-        "Your shifts at {company}",
+        "Your access to see your shifts",
         "{company} uses GastroScheduler to plan shifts. Open this link to choose your password and see yours on your phone. The link works for {days} days.\n\nIf you do not work there, ignore this message.",
         "See my shifts",
     ), "de": (
-        "Deine Schichten bei {company}",
+        "Dein Zugang zu deinen Schichten",
         "{company} plant die Schichten mit GastroScheduler. Öffne diesen Link, um dein Passwort zu wählen und deine Schichten auf dem Handy zu sehen. Der Link gilt {days} Tage.\n\nWenn du dort nicht arbeitest, ignoriere diese Nachricht.",
         "Meine Schichten ansehen",
     )},
@@ -141,11 +141,11 @@ TEXTS = {
         "{company} hat deinen Antrag vom {first} bis {last} nicht genehmigt. Die Antwort siehst du in der App.", "Meine Anträge ansehen",
     )},
     "announcement": {"es": (
-        "Aviso de {company}", "{company} publicó un aviso para el equipo: {title}", "Leer el aviso",
+        "Hay un aviso para el equipo", "{company} publicó un aviso para el equipo: {title}", "Leer el aviso",
     ), "en": (
-        "Notice from {company}", "{company} has a notice for the team: {title}", "Read the notice",
+        "There is a notice for the team", "{company} has a notice for the team: {title}", "Read the notice",
     ), "de": (
-        "Mitteilung von {company}", "{company} hat eine Mitteilung für das Team: {title}", "Mitteilung lesen",
+        "Es gibt eine Mitteilung für das Team", "{company} hat eine Mitteilung für das Team: {title}", "Mitteilung lesen",
     )},
 }
 
@@ -193,4 +193,4 @@ def render(kind: str, account: Account, data: dict):
 
 def _harmless(name: str) -> str:
     """Names are chosen by customers: mail programs would turn an address inside one into a link."""
-    return name.replace("://", " ").replace("www.", "www ").replace("\n", " ").replace("\r", " ")[:120]
+    return " ".join(name.replace("://", " ").replace("www.", "www ").split())[:120]

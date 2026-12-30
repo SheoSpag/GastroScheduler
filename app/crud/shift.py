@@ -119,7 +119,8 @@ def update_shift(db: Session, account: Account, shift_id: int, shift: ShiftUpdat
 
     lock_branch(db, employee.branch_id)
     lock_row(db, employee)
-    validate_shift(db, account, employee, role, start, end, shift_id=shift_id)
+    if updated_data.keys() - {"is_pinned"}:  # pinning changes nothing of the shift itself
+        validate_shift(db, account, employee, role, start, end, shift_id=shift_id)
 
     for key, value in updated_data.items():
         setattr(searched_shift, key, value)

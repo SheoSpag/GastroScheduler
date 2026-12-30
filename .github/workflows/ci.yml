@@ -18,8 +18,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09  # v5
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1  # v6.3.0
         with: {python-version: "3.12"}
       - run: pip install ruff==0.17.8 uv==0.14.0 pip-audit==2.10.1
       - name: Mistakes in the code
@@ -50,8 +50,8 @@ jobs:
         ports: ["5432:5432"]
         options: --health-cmd "pg_isready" --health-interval 5s --health-timeout 5s --health-retries 12
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09  # v5
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1  # v6.3.0
         with:
           python-version: "3.12"
           cache: pip
@@ -84,8 +84,8 @@ jobs:
       SENDER_EMAIL: nobody@example.com
       ALLOW_SIGNUP: "true"
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09  # v5
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1  # v6.3.0
         with:
           python-version: "3.12"
           cache: pip
@@ -101,7 +101,7 @@ jobs:
           mkdir shots
           python e2e/restaurant.py --url http://localhost:8000 --log server.log --browser ${{ matrix.browser }} --shots shots
       - if: failure()
-        uses: actions/upload-artifact@v5
+        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4  # v5
         with: {name: "${{ matrix.browser }}", path: shots}
 
   deployment:
@@ -111,13 +111,13 @@ jobs:
       ENV_FILE: .env.production
       OWNER: owner@example.com
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09  # v5
       - name: Production settings and keys for this run
         run: |
           python3 - > .env.production <<'PY'
           import secrets
           names = ("SECRET_KEY", "DB_PASSWORD", "DB_ADMIN_PASSWORD")
-          print("DOMAIN=localhost", *(f"{name}={secrets.token_hex(32)}" for name in names), sep="\n")
+          print("DOMAIN=localhost", "BACKUP_REMOTE=none", "BACKUP_PING_URL=none", *(f"{name}={secrets.token_hex(32)}" for name in names), sep="\n")
           PY
           python3 -c "import secrets; print(secrets.token_urlsafe(20))" > password
           gpg --batch --quiet --passphrase '' --quick-generate-key 'Only for this run' rsa3072 encr never
@@ -125,14 +125,14 @@ jobs:
       - name: The first deployment
         run: |
           sh deploy/update.sh
-          { echo "$OWNER"; cat password; } | docker compose --env-file "$ENV_FILE" exec -T app python -m app.cli create-owner --company-name "Smoke test" --password-stdin
+          { echo "$OWNER"; cat password; } | sh deploy/compose.sh exec -T app python -m app.cli create-owner --company-name "Smoke test" --password-stdin
       - name: Use it over HTTPS
         run: |
           python3 scripts/smoke.py https://localhost --insecure --only-public
           python3 scripts/smoke.py https://localhost --insecure --login "$OWNER" < password
       - name: The application is not a superuser of the database, and nobody else can use it
         run: |
-          compose() { docker compose --env-file "$ENV_FILE" "$@"; }
+          compose() { sh deploy/compose.sh "$@"; }
           test "$(compose exec -T db psql -U postgres -Atc "SELECT rolsuper OR rolcreatedb OR rolcreaterole FROM pg_roles WHERE rolname = 'gastro'")" = f
           ! timeout 5 bash -c '</dev/tcp/127.0.0.1/5432' 2>/dev/null
       - name: Updating makes a backup first, and keeps the data
@@ -142,15 +142,20 @@ jobs:
           python3 scripts/smoke.py https://localhost --insecure --login "$OWNER" < password
       - name: An update that does not work goes back to the previous version
         run: |
-          before=$(cat .deployed)
+          before=$(git rev-parse --short=12 HEAD)
+          grep -qx "APP_VERSION=$before" .deployed
           sed -i '1i raise SystemExit("broken on purpose")' main.py
           git -c user.name=ci -c user.email=ci@example.com commit -qam "Broken version"
           if sh deploy/update.sh; then exit 1; fi
-          test "$(cat .deployed)" = "$before"
+          # It is the one that runs, the one that is checked out and the one that will run after any restart
+          test "$(git rev-parse --short=12 HEAD)" = "$before"
+          grep -qx "APP_VERSION=$before" .deployed && grep -qx "ALLOW_NEWER_SCHEMA=true" .deployed
+          sh deploy/compose.sh up -d --no-build --wait
+          test "$(sh deploy/compose.sh images app --format json | python3 -c 'import json, sys; print(json.load(sys.stdin)[0]["Tag"])')" = "$before"
           python3 scripts/smoke.py https://localhost --insecure --only-public
       - name: Restore a backup
         run: |
-          compose() { docker compose --env-file "$ENV_FILE" "$@"; }
+          compose() { sh deploy/compose.sh "$@"; }
           rows() { compose exec -T db psql -U postgres -d gastro -Atc "SELECT count(*), sum(id) FROM shift" </dev/null; }
           compose exec -T backup backup now
           name=$(compose exec -T backup sh -c 'ls -t /backups/*.gpg | head -1')
@@ -159,7 +164,9 @@ jobs:
           compose exec -T db psql -U postgres -d gastro -c "DELETE FROM shift"
           gpg --batch --quiet --decrypt backup.gpg | sh deploy/restore.sh --replace
           test "$(rows)" = "$before"
+          # Nothing was restored by the administrator, whose objects the application could not change later
+          test "$(compose exec -T db psql -U postgres -d gastro -Atc "SELECT count(*) FROM pg_tables WHERE schemaname = 'public' AND tableowner <> 'gastro'" </dev/null)" = 0
           python3 scripts/smoke.py https://localhost --insecure --login "$OWNER" < password
       - name: Logs
         if: always()
-        run: docker compose --env-file .env.production logs --tail 200
+        run: sh deploy/compose.sh logs --tail 200

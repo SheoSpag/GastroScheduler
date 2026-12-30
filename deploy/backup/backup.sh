@@ -14,6 +14,9 @@ KEY=${BACKUP_KEY:-/key.asc}
 KEEP_DAYS=${BACKUP_KEEP_DAYS:-30}
 PORT=${BACKUP_SCRATCH_PORT:-5499}
 LAST="$DIR/last-success"
+# Written on purpose by whoever does not want them.
+[ "${BACKUP_REMOTE:-}" != none ] || BACKUP_REMOTE=
+[ "${BACKUP_PING_URL:-}" != none ] || BACKUP_PING_URL=
 
 say() { printf '{"time":"%s","level":"%s","logger":"backup","message":"%s"}\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$1" "$2"; }
 
@@ -76,17 +79,22 @@ attempt() {
     return 1
 }
 
+# What fails because of a restart or of the network works a bit later.
+insist() {
+    attempt || { sleep 600; attempt; } || { sleep 3600; attempt; } || true
+}
+
 loop() {
     hour=${BACKUP_HOUR:-3}
-    [ -n "${BACKUP_REMOTE:-}" ] || say WARNING "BACKUP_REMOTE is not set: if this server is lost, so are its backups"
-    [ -n "${BACKUP_PING_URL:-}" ] || say WARNING "BACKUP_PING_URL is not set: nobody will know if the backups stop"
-    [ "$(age)" -lt 86400 ] || attempt || true
+    [ -n "${BACKUP_REMOTE:-}" ] || say WARNING "BACKUP_REMOTE is none: if this server is lost, so are its backups"
+    [ -n "${BACKUP_PING_URL:-}" ] || say WARNING "BACKUP_PING_URL is none: nobody will know if the backups stop"
+    [ "$(age)" -lt 86400 ] || insist
     while :; do
         time=$(date +%s)
         next=$((time / 86400 * 86400 + hour * 3600))
         [ "$next" -gt "$time" ] || next=$((next + 86400))
         sleep $((next - time))
-        attempt || { sleep 3600; attempt || true; }
+        insist
     done
 }
 

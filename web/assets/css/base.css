@@ -31,8 +31,10 @@ button:disabled { cursor: default; }
 .text-warn { color: var(--warn); }
 .text-good { color: var(--good); }
 h1, h2, h3, p, li, td, th { overflow-wrap: break-word; }
-.stack { display: grid; gap: 0.5rem; }
-.stack-l { display: grid; gap: 1.25rem; }
+/* What is only one thing under another is a column of flex and not a grid: a grid inside a grid inside a grid makes
+   Safari measure everything again at each level, and with eight levels the page hangs. */
+.stack { display: flex; flex-direction: column; gap: 0.5rem; }
+.stack-l { display: flex; flex-direction: column; gap: 1.25rem; }
 .noscript { padding: 2rem; }
 
 .skip { position: fixed; z-index: 60; top: 0.5rem; left: 0.5rem; padding: 0.6rem 1rem; background: var(--surface); border-radius: var(--r-s); box-shadow: var(--pop); transform: translateY(-200%); }
@@ -62,6 +64,6 @@ main.bare { max-width: none; padding: 0; min-height: 100dvh; }
 }
 
 /* One-column grids never grow with their content: long names wrap or are cut instead. */
-.stack, .stack-l, .form, .field, .panel, .boxed, .dialog-body, .notice-body, .gen-text, .facts, .plain-list, .week-body, .day-view, .day-cover, .cover-line, .shift-list, .shift-line, .shift-text, .quick-times, .shift-info, .auth-box, .state, .choice-list { grid-template-columns: minmax(0, 1fr); }
+.boxed, .dialog-body, .notice-body, .gen-text, .facts, .plain-list, .week-body, .day-view, .day-cover, .cover-line, .shift-list, .shift-line, .shift-text, .quick-times, .shift-info, .auth-box, .state, .choice-list { grid-template-columns: minmax(0, 1fr); }
 .shift-line-head, .shift-role, .cover-line-head { min-width: 0; }
 .shift-line-head > :last-child, .cover-line-head > :last-child { flex: none; }

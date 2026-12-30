@@ -7,13 +7,14 @@ import pytest
 import requests
 
 from app import alerts, worker
+from app.auth.jwt_auth import INVITATION_DAYS
 from app.config import settings
 from app.mail import providers
 from app.mail.messages import TEXTS, render
 from app.mail.outbox import queue_mail
 from app.models import Account, AuditEntry, Branch, Company, Employee, Lock, Mail, Notification
 from app.utils.clock import utcnow
-from tests.conftest import PASSWORD, add_account
+from tests.conftest import PASSWORD, add_account, client_of
 
 
 @pytest.fixture
@@ -60,6 +61,40 @@ def test_it_is_not_tried_for_ever(db, account, emails, monkeypatch):
         worker.deliver_pending()
     db.refresh(mail)
     assert (mail.status, mail.attempts, mail.data) == ("failed", len(worker.RETRIES) + 1, {})
+
+
+def test_one_broken_email_does_not_stop_the_others(db, account, emails, monkeypatch, caplog):
+    """Whatever is wrong with it, also a fault of ours: the others are of other people."""
+    monkeypatch.setattr(worker, "wake", lambda: None)
+    broken, good = queue(db, account, "a kind that does not exist"), queue(db, account)
+    for _ in range(10):
+        due_now(db)
+        worker.deliver_pending()
+    db.expire_all()
+    assert (good.status, broken.status, broken.attempts, len(emails)) == ("sent", "failed", len(worker.RETRIES) + 1, 1)
+
+
+def test_the_emails_about_an_account_go_first(db, account, emails, monkeypatch):
+    monkeypatch.setattr(worker, "wake", lambda: None)
+    for number in range(worker.BATCH + 5):
+        queue(db, account, "announcement", title=str(number))
+    queue(db, account)
+    worker.deliver_pending()
+    assert len(emails) == worker.BATCH + 6 and "token=" in emails[0]["data"]["plain"]
+
+
+def test_managers_see_that_an_email_did_not_arrive(db, account, emails, monkeypatch):
+    works = providers._maileroo
+    owner = client_of(add_account(db, "owner@example.com", 1))
+    def failed():
+        return owner.get("/branch/1/employees").json()[0]["mail_failed"]
+    monkeypatch.setattr(providers, "_maileroo", lambda *args: (_ for _ in ()).throw(providers.MailError("no")))
+    queue(db, account)
+    assert failed() is True
+    monkeypatch.setattr(providers, "_maileroo", works)
+    due_now(db)
+    worker.deliver_pending()
+    assert failed() is False
 
 
 @pytest.mark.parametrize("change, kind, sent", [
@@ -126,6 +161,19 @@ def test_sign_ups_that_were_never_verified_do_not_keep_the_address(browser, db, 
     worker.clean()
     assert db.query(Company).count() == 0
     assert browser.post("/auth/signup", json=signup).status_code == 201
+
+
+def test_invitations_that_nobody_accepts_do_not_keep_the_address(db, account):
+    old = utcnow() - timedelta(days=INVITATION_DAYS + 2)
+    db.add_all([Employee(name=name, monthly_hours=100, branch_id=1) for name in "abcd"])
+    db.commit()
+    waiting = {"role": "employee", "must_change_password": True, "is_verified": False}
+    add_account(db, "expired@example.com", 1, employee_id=2, **waiting, created_at=old)
+    add_account(db, "recent@example.com", 1, employee_id=3, **waiting)
+    add_account(db, "employee.4.abc", 1, employee_id=4, **waiting, created_at=old)  # without an email, it keeps nothing from anyone
+    add_account(db, "accepted@example.com", 1, employee_id=5, role="employee", is_verified=False, created_at=old)
+    worker.clean()
+    assert {row.email for row in db.query(Account.email)} == {"ana@example.com", "recent@example.com", "employee.4.abc", "accepted@example.com"}
 
 
 def test_companies_in_use_are_never_abandoned(db, account, emails):

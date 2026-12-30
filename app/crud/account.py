@@ -18,7 +18,7 @@ from app.mail.outbox import queue_mail
 from app.models import Account, Branch, Company, Employee
 from app.models.account import EMPLOYEE, MANAGER, OWNER
 from app.schemas.account import ManagerCreate, ManagerUpdate, Signup
-from app.utils.clock import today
+from app.utils.clock import today, utcnow
 
 EMAIL_IN_USE = "Email already registered"
 BAD_LINK = "Invalid or expired token"
@@ -139,8 +139,11 @@ def ask_for_email_change(db: Session, account: Account, new_email: str, password
     queue_mail(db, account, "change_email", to_email=new_email, new_email=new_email)
     db.commit()
 
-def confirm_email_change(db: Session, token: str):
+def confirm_email_change(db: Session, token: str, password: str):
+    """With the password for the same reason as in `verify_email`: opening the link is not enough."""
     account, claims = _open_link(db, token, CHANGE_EMAIL)
+    if not verify_password(password, account.hashed_password):
+        raise CustomError(status.HTTP_400_BAD_REQUEST, "The current password is not correct")
     _check_email_is_free(db, claims["email"])
     old_email, had_email = account.email, account.has_email
     if had_email:
@@ -193,11 +196,15 @@ def invite_employee(db: Session, account: Account, employee_id: int, email: str 
         invited = Account(role=EMPLOYEE, employee_id=employee_id, company_id=account.company_id, email=email or user_name_for(db, employee.name), token_version=0)
         db.add(invited)
     elif email and email != invited.email:
+        if invited.has_email:
+            queue_mail(db, invited, "email_changed", to_email=invited.email)
+        record(db, account, "employee.login_changed", employee_id)
         invited.email, invited.is_verified = email, False
     invited.language = language
     invited.is_active = True
     invited.hashed_password = hash_password(temporary_password())  # nobody knows it
     invited.must_change_password = True
+    invited.created_at, invited.mail_failed = utcnow(), False  # an invitation that nobody accepts is deleted: see app/worker.py
     if invited.id:
         end_sessions(invited)
     by_mail = settings.mail_enabled and invited.has_email

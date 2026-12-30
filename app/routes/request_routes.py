@@ -20,4 +20,4 @@ def approve_request(request_id: PathId, data: RequestAnswer, account: CurrentAcc
 
 @router.post("/{request_id}/reject", response_model=AnsweredRequest)
 def reject_request(request_id: PathId, data: RequestAnswer, account: CurrentAccount, db: DB):
-    return requests.reject(db, account, request_id, data.answer)
+    return requests.reject(db, account, request_id, data.answer, data.seen)

@@ -106,6 +106,10 @@ export function createPublisher({ branchId, reload, namesOf, onState = () => {},
       }
       draw();
       onState(week);
+      if (week.changes.length === 0) {
+        replace(body, notice("good", week.published ? "El equipo ya ve la semana como está ahora." : "La semana no tiene turnos.", { title: "No hay nada nuevo para publicar", role: "status" }), h("div", { class: "dialog-foot" }, button("Listo", { kind: "primary", onClick: () => dialog.close() })));
+        return void dialog.el.querySelector(".dialog-foot .btn").focus();
+      }
       const errors = week.issues.filter((issue) => issue.level === "error");
       const warnings = week.issues.filter((issue) => issue.level === "warning");
       const accept = checkField({ name: "accept_issues", label: errors.length === 1 ? "Publicar igual, con ese turno así" : "Publicar igual, con esos turnos así" });
@@ -129,7 +133,7 @@ export function createPublisher({ branchId, reload, namesOf, onState = () => {},
         h("p", null, first ? `${plural(week.changes.length, "turno", "turnos")} para ${people(affected)}. Quien tenga acceso recibe un aviso y ve sus turnos en el teléfono.` : `Cambian los turnos de ${people(affected)}. Reciben un aviso con los días que cambian.`),
         errors.length > 0 && notice("bad", h("ul", { class: "plain-list issue-list" }, errors.map(issueLine)), { title: errors.length === 1 ? "Un turno no cumple una regla" : `${errors.length} turnos no cumplen alguna regla` }),
         warnings.length > 0 && notice("warn", h("ul", { class: "plain-list issue-list" }, warnings.map(issueLine)), { title: "Para que lo tengas en cuenta" }),
-        errors.length + warnings.length === 0 && notice("good", "Cumple todas las reglas y cubre los mínimos."),
+        errors.length + warnings.length === 0 && notice("good", "No encontramos problemas: respeta las reglas que revisa GastroScheduler y cubre los mínimos."),
         changeList(week.changes, !first), form.el);
       // Moved here by the skeleton: the keyboard goes on from the title.
       if (!body.contains(document.activeElement)) dialog.el.querySelector("h2").focus();

@@ -18,7 +18,7 @@ def area(id=1, min_staff=1, max_staff=2, window=(10 * H, 18 * H), days=range(7))
 
 
 def worker(id, hours=40, areas=(1,), **kwargs):
-    return Worker(id, hours * H, set(areas), **kwargs)
+    return Worker(id, round(hours * H), set(areas), **kwargs)
 
 
 def assert_valid(solution, areas, workers):
@@ -32,7 +32,9 @@ def assert_valid(solution, areas, workers):
         assert len({s.day for s in shifts}) == len(shifts) <= RULES.max_days_per_week
         assert not {s.day for s in shifts} & w.blocked_days
         assert {s.area_id for s in shifts} <= w.area_ids
-        assert sum(s.end - s.start for s in shifts) <= w.contracted_minutes
+        lengths = [s.end - s.start for s in shifts]
+        unpaid = 0 if w.breaks_paid else sum(45 if length > 9 * H else 30 if length > 6 * H else 0 for length in lengths)
+        assert sum(lengths) - unpaid <= w.contracted_minutes
         intervals = sorted([(s.start, s.end) for s in shifts] + w.fixed_shifts)
         for (_, end), (start, _) in zip(intervals, intervals[1:]):
             assert start - end >= RULES.min_rest_minutes
@@ -78,6 +80,35 @@ def test_contracted_hours_are_reached_and_shared():
         hours[item.worker_id] += (item.end - item.start) / H
     assert solution.status == "optimal"
     assert hours == {1: 20, 2: 20}
+
+
+def test_unpaid_breaks_do_not_use_contracted_hours():
+    """Five shifts of eight hours are 37.5 hours of work: with 37.5 hours of contract they only fit if breaks are not paid."""
+    areas = [area(max_staff=1, days=range(5))]
+    paid, unpaid = worker(1, hours=37.5), worker(1, hours=37.5, breaks_paid=False)
+    assert solve_week(areas, [paid]).status == "infeasible"
+    solution = solve_week(areas, [unpaid])
+    assert solution.status == "optimal"
+    assert [item.end - item.start for item in solution.assignments] == [8 * H] * 5
+    # Fewer hours are really not enough
+    assert solve_week(areas, [worker(1, hours=37, breaks_paid=False)]).status == "infeasible"
+
+
+def test_a_team_with_unpaid_breaks():
+    areas = [area(1, window=(9 * H, 23 * H)), area(2, max_staff=1, window=(11 * H + 30, 20 * H))]
+    workers = [worker(number, hours=hours, areas=(1, 2), breaks_paid=False) for number, hours in enumerate((38, 38, 30, 30, 20, 20), 1)]
+    solution = solve_week(areas, workers)
+    assert solution.status in ("optimal", "feasible")
+    assert_valid(solution, areas, workers)
+
+
+def test_a_large_branch_with_unpaid_breaks():
+    areas = [area(number, 2, 5, window=(10 * H, 24 * H)) for number in (1, 2, 3)]
+    workers = [worker(number, hours=38, areas=(number % 3 + 1,), breaks_paid=False) for number in range(1, 31)]
+    start = perf_counter()
+    solution = solve_week(areas, workers)
+    assert solution.status in ("optimal", "feasible") and perf_counter() - start < 60
+    assert_valid(solution, areas, workers)
 
 
 def test_infeasible_explains_the_exact_gap():

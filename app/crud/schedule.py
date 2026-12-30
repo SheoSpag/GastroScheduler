@@ -11,7 +11,7 @@ from app.crud.audit import record
 from app.exceptions.customError import CustomError
 from app.models import Account, Area, Branch, Employee, Lock, Role, Shift
 from app.utils.clock import today
-from app.utils.shift_rules import MINUTES_PER_DAY, SchedulingRules, open_intervals, weekly_minutes
+from app.utils.shift_rules import MINUTES_PER_DAY, SchedulingRules, break_minutes, open_intervals, weekly_minutes
 from services.scheduler import AreaDemand, Worker, solve_week
 
 # Each generation takes all the processor, a thread and a connection for up to a minute.
@@ -59,7 +59,7 @@ def generate_weekly_schedule(db: Session, account: Account, branch_id: int, week
 
     employees = db.query(Employee).filter(Employee.branch_id == branch_id, Employee.is_active, Employee.is_minor.is_(False)).order_by(Employee.id).all()
     areas = build_areas(db, branch, week_start, old_shift_ids, rules)
-    workers = _build_workers(db, employees, week_start, old_shift_ids)
+    workers = _build_workers(db, employees, week_start, old_shift_ids, rules)
 
     with _turn(account.company_id):
         solution = solve_week(areas, workers, rules)
@@ -80,7 +80,8 @@ def generate_weekly_schedule(db: Session, account: Account, branch_id: int, week
     # With the pinned ones, which are also hours of their contract.
     assigned = defaultdict(float)
     for shift in db.query(Shift).filter(Shift.employee_id.in_([employee.id for employee in employees]), Shift.date >= week_start, Shift.date < week_start + timedelta(days=7)):
-        assigned[shift.employee_id] += (shift.end_date_time - shift.start_date_time).total_seconds() / 3600
+        minutes = (shift.end_date_time - shift.start_date_time).total_seconds() / 60
+        assigned[shift.employee_id] += (minutes if rules.breaks_paid else minutes - break_minutes(minutes)) / 60
 
     return {
         "week_start": week_start,
@@ -162,7 +163,7 @@ def build_areas(db: Session, branch: Branch, week_start: date, ignored_shift_ids
     return list(by_id.values())
 
 
-def _build_workers(db: Session, employees, week_start: date, ignored_shift_ids):
+def _build_workers(db: Session, employees, week_start: date, ignored_shift_ids, rules: SchedulingRules):
     ids = [employee.id for employee in employees]
     ignored = set(ignored_shift_ids)
     blocked, fixed = defaultdict(set), defaultdict(list)
@@ -186,6 +187,7 @@ def _build_workers(db: Session, employees, week_start: date, ignored_shift_ids):
             area_ids={role.area_id for role in employee.roles},
             blocked_days=blocked[employee.id],
             fixed_shifts=fixed[employee.id],
+            breaks_paid=rules.breaks_paid,
         )
         for employee in employees
     ]

@@ -9,9 +9,9 @@ export const rules = () => store.me?.settings ?? DEFAULT_RULES;
 export const rulesFor = (person) => (person?.is_minor ? { ...rules(), max_shift_minutes: Math.min(480, rules().max_shift_minutes), min_rest_minutes: Math.max(720, rules().min_rest_minutes) } : rules());
 
 /** The breaks that a shift must include, as the server works them out. They are part of its length. */
-export const breakMinutes = (minutes) => (minutes > 540 ? 45 : minutes > 360 ? 30 : 0);
+export const breakMinutes = (minutes, person) => (person?.is_minor ? (minutes > 360 ? 60 : minutes > 270 ? 30 : 0) : minutes > 540 ? 45 : minutes > 360 ? 30 : 0);
 /** What counts against the contract, in hours. */
-export const paidHours = (minutes) => (minutes - (rules().breaks_paid ? 0 : breakMinutes(minutes))) / 60;
+export const paidHours = (minutes, person) => (minutes - (rules().breaks_paid ? 0 : breakMinutes(minutes, person))) / 60;
 
 /** Minutes from midnight, or null when equal times mean "no restriction". Closing earlier is the next day. */
 export function span(opening, closing) {

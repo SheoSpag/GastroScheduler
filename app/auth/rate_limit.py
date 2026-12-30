@@ -161,6 +161,11 @@ def limit_invitation(company_id: int, email: str | None):
     limiter.hit(*limits, (("invitations", company_id), 120, HOUR))
 
 
+def limit_announcement(company_id: int):
+    """Each one is an email for everyone in the branch."""
+    limiter.hit((("announcement", company_id), 20, HOUR))
+
+
 def limit_generation(company_id: int):
     """Planning a week takes the whole processor for up to a minute."""
     limiter.hit((("generate", company_id), 40, HOUR))

@@ -11,7 +11,7 @@ import { CURRENCIES, timeZones } from "../regions.js";
 import { isOwner, isReadOnly, store, updateSettings } from "../store.js";
 import { button, createLoader, emptyState, notice, status, toast } from "../ui.js";
 import { once } from "./portal-account.js";
-import { ruleList } from "./rules.js";
+import { ruleList, uncheckedList } from "./rules.js";
 
 const path = (rest = "") => `/company/${store.me.company.id}${rest}`;
 
@@ -67,7 +67,7 @@ function halfHours(text, min, max) {
 export function rulesSection(content) {
   const editable = isOwner();
   const current = h("section", { class: "panel" }, editable && h("h2", null, "Qué se cumple con estos valores"), ruleList());
-  if (!editable) return replace(content, h("p", { class: "muted" }, "Los límites los define el dueño de la empresa y valen para todas las sucursales."), current);
+  if (!editable) return replace(content, h("p", { class: "muted" }, "Los límites los define el dueño de la empresa y valen para todas las sucursales."), current, unchecked());
 
   const value = rules();
   const field = (name, label, hint) => textField({ name, label, value: inHours(value[name]), inputmode: "decimal", maxlength: 5, hint });
@@ -77,7 +77,7 @@ export function rulesSection(content) {
   const week = field("max_week_minutes", "Horas por semana antes de avisar", "Hasta 60. No impide cargar el turno: avisa al publicar.");
   const days = textField({ name: "max_days_per_week", label: "Días por semana", value: value.max_days_per_week, inputmode: "numeric", maxlength: 1, hint: "De 1 a 6, para el planificador." });
   const notify = textField({ name: "notice_days", label: "Aviso previo, en días", value: value.notice_days, inputmode: "numeric", maxlength: 2, hint: "Te avisa si publicás un cambio con menos tiempo. 0 no avisa nunca." });
-  const paid = choiceField({ name: "breaks_paid", legend: "Pausas", value: value.breaks_paid ? "yes" : "no", hint: "30 minutos en turnos de más de 6 horas, 45 en los de más de 9.", options: [{ value: "yes", label: "Se pagan y cuentan para el contrato" }, { value: "no", label: "No se pagan: se descuentan del costo y del contrato" }] });
+  const paid = choiceField({ name: "breaks_paid", legend: "Pausas", value: value.breaks_paid ? "yes" : "no", hint: "30 minutos en turnos de más de 6 horas, 45 en los de más de 9. Con 16 o 17 años, 30 desde 4,5 horas y 60 desde 6.", options: [{ value: "yes", label: "Se pagan y cuentan para el contrato" }, { value: "no", label: "No se pagan: se descuentan del costo y del contrato" }] });
   const limits = { min_shift_minutes: [60, 600, "de 1 a 10"], max_shift_minutes: [60, 600, "de 1 a 10"], min_rest_minutes: [660, 1440, "de 11 a 24"], max_week_minutes: [60, 3600, "de 1 a 60"] };
   const form = createForm({
     fields: [min, max, rest, days, week, notify, paid], submitLabel: "Guardar reglas",
@@ -94,14 +94,16 @@ export function rulesSection(content) {
     },
   });
   replace(content, h("section", { class: "panel" }, h("h2", null, "Límites de la empresa"), form.el),
-    notice("info", "Los valores iniciales siguen la ley alemana de jornada (ArbZG). Tu convenio puede pedir otra cosa, y la responsabilidad de cumplirlo es de tu empresa: revisalos con tu asesor laboral. Los turnos ya cargados no cambian."), current);
+    notice("info", "Los valores iniciales siguen la ley alemana de jornada (ArbZG). Tu convenio puede pedir otra cosa, y la responsabilidad de cumplirlo es de tu empresa: revisalos con tu asesor laboral. Los turnos ya cargados no cambian."), current, unchecked());
 }
+
+const unchecked = () => h("section", { class: "panel" }, h("h2", null, "Qué no revisa GastroScheduler"), h("p", { class: "muted" }, "Si algo de esto vale en tu restaurante, tenés que controlarlo vos."), uncheckedList());
 
 const ACTIONS = {
   "absence.created": "Cargó una ausencia", "absence.updated": "Cambió una ausencia", "absence.deleted": "Liberó un día", "announcement.created": "Envió un mensaje al equipo", "announcement.deleted": "Borró un mensaje al equipo",
   "area.created": "Creó un área", "area.updated": "Cambió un área", "area.deleted": "Eliminó un área", "area.peaks_updated": "Cambió las horas pico de un área", "branch.created": "Creó una sucursal", "branch.updated": "Cambió una sucursal", "branch.deleted": "Eliminó una sucursal",
   "company.created": "Creó la empresa", "company.updated": "Cambió el nombre de la empresa", "company.settings_updated": "Cambió los ajustes de la empresa", "day_settings.updated": "Cambió el horario de un día", "email.changed": "Cambió su correo",
-  "employee.created": "Sumó a una persona", "employee.updated": "Cambió los datos de una persona", "employee.erased": "Eliminó a una persona", "employee.invited": "Dio acceso a la app", "employee.access_removed": "Quitó un acceso a la app", "employee.role_added": "Dio un puesto", "employee.role_removed": "Quitó un puesto",
+  "employee.created": "Sumó a una persona", "employee.updated": "Cambió los datos de una persona", "employee.erased": "Eliminó a una persona", "employee.invited": "Dio acceso a la app", "employee.login_changed": "Cambió el correo de un acceso", "employee.access_removed": "Quitó un acceso a la app", "employee.role_added": "Dio un puesto", "employee.role_removed": "Quitó un puesto",
   "invitation.accepted": "Aceptó su invitación", "manager.created": "Creó un encargado", "manager.updated": "Cambió un encargado", "manager.deleted": "Eliminó un encargado", "manager.password_reset": "Dio una contraseña nueva a un encargado", "password.changed": "Cambió su contraseña", "password.reset": "Recuperó su contraseña",
   "request.created": "Pidió días", "request.cancelled": "Canceló un pedido", "request.approved": "Aprobó un pedido", "request.rejected": "No aprobó un pedido", "role.created": "Creó un puesto", "role.updated": "Cambió un puesto", "role.deleted": "Eliminó un puesto",
   "schedule.generated": "Generó una semana", "schedule.published": "Publicó una semana", "schedule.restored": "Volvió a lo publicado", "shift.created": "Agregó un turno", "shift.updated": "Cambió un turno", "shift.deleted": "Borró un turno",

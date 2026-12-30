@@ -27,7 +27,8 @@ def _encodable(text: str) -> str:
 
 
 def _single_line(text: str) -> str:
-    if any(char in text for char in "\n\r\t"):
+    # splitlines also knows the ones of Unicode, which would break the subject of an email
+    if "\t" in text or len(text.splitlines()) > 1 or text != text.rstrip("\n\r\x85\u2028\u2029"):
         raise PydanticCustomError("control_characters", "Control characters are not allowed")
     return _printable(text)
 

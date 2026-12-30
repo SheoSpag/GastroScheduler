@@ -12,14 +12,16 @@ from threading import Event, Thread
 from time import monotonic
 
 from sqlalchemy import text
+from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
+from app.auth.jwt_auth import INVITATION_DAYS
 from app.config import settings
 from app.db.db import SessionLocal
 from app.mail.messages import ABOUT_THE_ACCOUNT, render
 from app.mail.providers import MailError, send
 from app.models import Account, AuditEntry, Branch, Company, Employee, Lock, Mail, Notification, ScheduleVersion, Shift, TimeOffRequest
-from app.models.account import OWNER
+from app.models.account import EMPLOYEE, OWNER
 from app.utils.clock import today, utcnow
 
 logger = logging.getLogger(__name__)
@@ -43,12 +45,20 @@ def deliver_pending():
     """Sends everything that is due. It is also what the tests call."""
     while ids := _take():
         for mail_id in ids:
-            _deliver(mail_id)
+            try:
+                _deliver(mail_id)
+            except OperationalError:
+                raise  # without a database there is nothing to do with the others either
+            except Exception:
+                # Only this one: the others are of other people. It stays waiting, with its attempts counted.
+                logger.exception("The email %s could not be made", mail_id)
+                _give_up_if_it_was_the_last(mail_id)
 
 def _take() -> list:
     with SessionLocal() as db:
         due = db.query(Mail).filter(Mail.status == "pending", Mail.next_attempt_at <= utcnow())
-        mails = due.order_by(Mail.id).limit(BATCH).with_for_update(skip_locked=True).all()
+        # Someone is waiting for the ones about their account, and an announcement can be hundreds.
+        mails = due.order_by(Mail.kind.not_in(ABOUT_THE_ACCOUNT), Mail.id).limit(BATCH).with_for_update(skip_locked=True).all()
         for mail in mails:
             mail.attempts += 1
             mail.next_attempt_at = utcnow() + RETRIES[min(mail.attempts, len(RETRIES)) - 1]
@@ -61,7 +71,7 @@ def _deliver(mail_id: int):
         mail = db.get(Mail, mail_id)
         if not mail:
             return
-        kind, attempts, to_email = mail.kind, mail.attempts, mail.to_email or mail.account.email
+        kind, attempts, to_email, account_id = mail.kind, mail.attempts, mail.to_email or mail.account.email, None if mail.to_email else mail.account_id
         content = render(kind, mail.account, mail.data) if _is_wanted(mail) else None
     # Without a connection to the database while the provider answers.
     status = "sent" if content else "dropped"
@@ -71,9 +81,20 @@ def _deliver(mail_id: int):
         except MailError as e:
             status = "failed" if attempts > len(RETRIES) else "pending"
             logger.error("The email %s (%s) was not sent, attempt %s: %s", mail_id, kind, attempts, e)
-    if status != "pending":
-        with SessionLocal() as db:
-            db.query(Mail).filter(Mail.id == mail_id).update({"status": status, "data": {}, "to_email": None})
+    with SessionLocal() as db:
+        if account_id and status != "dropped":
+            db.query(Account).filter(Account.id == account_id).update({"mail_failed": status != "sent"})
+        if status != "pending":
+            _finish(db, mail_id, status)
+        db.commit()
+
+def _finish(db: Session, mail_id: int, status: str):
+    db.query(Mail).filter(Mail.id == mail_id).update({"status": status, "data": {}, "to_email": None})
+
+def _give_up_if_it_was_the_last(mail_id: int):
+    with SessionLocal() as db:
+        if db.query(Mail.id).filter(Mail.id == mail_id, Mail.attempts > len(RETRIES)).first():
+            _finish(db, mail_id, "failed")
             db.commit()
 
 def _is_wanted(mail: Mail) -> bool:
@@ -94,6 +115,7 @@ def clean():
             db.query(model).filter(moment < now - timedelta(days=days)).delete(synchronize_session=False)
         if settings.mail_enabled:
             _delete_abandoned_companies(db, now)
+        _delete_expired_invitations(db, now)
         for company in db.query(Company).filter(Company.retention_months.is_not(None)):
             _apply_retention(db, company)
         db.commit()
@@ -110,6 +132,11 @@ def _delete_abandoned_companies(db: Session, now):
     if ids:
         db.query(Company).filter(Company.id.in_(ids)).delete(synchronize_session=False)
         logger.info("%s sign-ups that were never verified were deleted", len(ids))
+
+def _delete_expired_invitations(db: Session, now):
+    """Nobody chose a password and the link does not work any more. The address may be needed by another company, or be of someone else."""
+    waiting = db.query(Account).filter(Account.role == EMPLOYEE, Account.must_change_password, Account.is_verified.is_(False), Account.email.contains("@"))
+    waiting.filter(Account.created_at < now - timedelta(days=INVITATION_DAYS + 1)).delete(synchronize_session=False)
 
 def _apply_retention(db: Session, company: Company):
     limit = today(company) - timedelta(days=round(company.retention_months * 30.44))

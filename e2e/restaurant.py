@@ -43,7 +43,10 @@ class Restaurant:
         print(f"{len(self.steps):>2}. {text}", flush=True)
         if self.shots and page:
             page.wait_for_timeout(300)
+            before = len(self.faults)
             page.screenshot(path=str(self.shots / f"{len(self.steps):02}.png"), full_page=True)
+            page.wait_for_timeout(50)
+            del self.faults[before:]  # to take it, WebKit adds a style that the page rightly refuses
 
     def link(self, path, email):
         """The last one that the server would have sent to that address."""
@@ -337,6 +340,24 @@ class Restaurant:
         for path in (f"/branch/{branch}/employees", f"/employee/{person}", "/audit/", f"/version/{version}"):
             self.api(employee, "GET", path, status=403)
         self.done("Another company, and an employee, cannot reach any of it", other)
+
+        new = f"nuevo-{self.stamp}@example.com"
+        self.go(other, "/ajustes?seccion=cuenta")
+        change = other.locator("section", has=other.get_by_role("heading", name="Cambiar el correo"))
+        change.get_by_label("Correo nuevo").fill(new)
+        change.get_by_label("Tu contraseña").fill(PASSWORD)
+        change.get_by_role("button", name="Mandar el enlace").click()
+        other.goto(self.link("confirmar-email", new))
+        other.get_by_label("Tu contraseña").fill("not this one, really")
+        other.get_by_role("button", name="Confirmar la dirección").click()
+        expect(other.get_by_text("La contraseña actual no es correcta.").first).to_be_visible()
+        other.get_by_label("Tu contraseña").fill(PASSWORD)
+        other.get_by_role("button", name="Confirmar la dirección").click()
+        expect(other.get_by_role("heading", name="Dirección confirmada")).to_be_visible()
+        other.get_by_role("link", name="Entrar").click()
+        self.sign_in(other, new)
+        expect(other.get_by_role("heading", name="Preparemos El Puerto")).to_be_visible()
+        self.done("An owner changes the email of the account", other)
 
 
 def main():

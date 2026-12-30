@@ -53,10 +53,10 @@ def approve(db: Session, account: Account, request_id: int, answer: str | None):
     commit_unique(db, "There is already a block for that employee on that date")
     return {"request": request, "shifts": shifts}
 
-def reject(db: Session, account: Account, request_id: int, answer: str | None):
+def reject(db: Session, account: Account, request_id: int, answer: str | None, seen: str | None = None):
     """Also withdraws an approval: the days it blocked are free again."""
     request = _get_locked(db, account, request_id)
-    if request.status not in (PENDING, APPROVED):
+    if request.status not in (PENDING, APPROVED) or (seen and seen != request.status):
         raise CustomError(status.HTTP_409_CONFLICT, "The request was already answered")
     db.query(Lock).filter(Lock.request_id == request.id).delete(synchronize_session=False)
     _decide(db, account, request, REJECTED, answer)

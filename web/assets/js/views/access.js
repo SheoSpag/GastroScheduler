@@ -12,6 +12,7 @@ export const ACCESS = {
   active: { text: "Con acceso", kind: "good" }, disabled: { text: "Acceso cortado", kind: "bad" },
 };
 
+export const MAIL_FAILED = "No pudimos entregarle el último correo. Revisá la dirección, o pasale el enlace vos.";
 const isEmail = (login) => Boolean(login?.includes("@"));
 
 /** A text to hand over, with its button. */
@@ -51,6 +52,7 @@ export function openAccessDialog(person, { reload }) {
   const body = h("div", { class: "stack-l" },
     h("p", { class: "muted" }, "Ve en su teléfono solo sus propios turnos publicados, pide vacaciones o días libres y recibe los avisos. No ve sueldos ni datos de nadie más."),
     !first && notice(person.access === "active" ? "info" : "warn", person.access === "active" ? `Ya entra con ${person.login}. Si perdió la contraseña, un enlace nuevo le deja elegir otra: la actual deja de servir y se cierran sus sesiones.` : `Tiene una invitación para ${person.login} y todavía no eligió su contraseña. Un enlace nuevo anula el anterior.`),
+    person.mail_failed && notice("warn", MAIL_FAILED),
     form.el);
   const dialog = openDialog({ title: `Acceso de ${person.name}`, body, isDirty: form.isDirty, isBusy: () => form.busy });
 

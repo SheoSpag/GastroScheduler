@@ -48,4 +48,5 @@ class Company(Base):
         return SchedulingRules(
             min_shift_minutes=self.min_shift_minutes, max_shift_minutes=self.max_shift_minutes,
             min_rest_minutes=self.min_rest_minutes, max_days_per_week=self.max_days_per_week, max_week_minutes=self.max_week_minutes,
+            breaks_paid=self.breaks_paid,
         )

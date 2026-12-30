@@ -36,6 +36,10 @@ class Employee(Base):
         return "invited" if self.account.must_change_password else "active"
 
     @property
+    def mail_failed(self) -> bool:
+        return bool(self.account and self.account.mail_failed)
+
+    @property
     def login(self):
         return self.account.email if self.account else None
 

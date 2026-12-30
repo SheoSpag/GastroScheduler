@@ -7,7 +7,7 @@ import { DAYS, addDays, diffDays, isIsoDate, mondayOf, today, weekLabel, weekLab
 import { confirmDialog } from "../dialogs.js";
 import { h, replace } from "../dom.js";
 import { hours, list, moneyWhole, num, percent, plural, sentence } from "../format.js";
-import { openIntervals, peaksOf, rules, weeklyHours } from "../hours.js";
+import { openIntervals, paidHours, peaksOf, rules, weeklyHours } from "../hours.js";
 import { icon } from "../icons.js";
 import { link, rewrite } from "../router.js";
 import { alertRow } from "../shell.js";
@@ -15,7 +15,7 @@ import { isOwner, store } from "../store.js";
 import { areaCode, button, createLoader, linkButton, metric, pageHead, status, toast, weekPicker } from "../ui.js";
 import { costGaps, withoutBranch } from "./common.js";
 import { areaKey, miniWeek } from "./mini-week.js";
-import { ruleList } from "./rules.js";
+import { ruleList, uncheckedList } from "./rules.js";
 import { askGenerate, countsOf, generationPanel, isGenerating, onGenerationChange } from "./week-generate.js";
 import { LOCK_TEXT, dateOf } from "./week-parts.js";
 
@@ -96,7 +96,7 @@ export function mount(main, { params, signal }) {
     return step(3, `Generá la semana del ${weekLabelLong(monday)}`, null, h("div", { class: "stack-l" },
       generationPanel({ branchId, monday, model, reload }),
       h("div", { class: "step-go" }, generate, h("p", { class: "muted grow" }, blocked ? "Resolvé los problemas marcados para poder generar." : count > 0 ? `Reemplaza ${count === 1 ? "el turno que no está fijo" : `los ${count} turnos que no están fijos`}${pinned > 0 ? ` y arma la semana alrededor de ${pinned === 1 ? "el que fijaste" : `los ${pinned} que fijaste`}` : ""}. Antes te pide confirmación.` : `${pinned > 0 ? `${pinned === 1 ? "El turno que fijaste queda" : `Los ${pinned} turnos que fijaste quedan`} donde ${pinned === 1 ? "está" : "están"}. ` : ""}Es un borrador: el equipo no lo ve hasta que lo publiques.`)),
-      h("details", { class: "fold" }, h("summary", null, "Reglas que siempre se cumplen"), ruleList())), null);
+      h("details", { class: "fold" }, h("summary", null, "Reglas que siempre se cumplen, y qué no se revisa"), ruleList(), uncheckedList())), null);
   }
 
   function resultStep() {
@@ -137,7 +137,12 @@ export function mount(main, { params, signal }) {
 }
 
 const daysOff = (model, person) => WEEK.filter((day) => model.isClosed(day) || model.locks.has(`${person.id}/${dateOf(model, day)}`));
-const canWork = (model, person) => Math.min(weeklyHours(person.monthly_hours), Math.min(rules().max_days_per_week, 7 - daysOff(model, person).length) * (rules().max_shift_minutes / 60));
+/** Hours of presence: breaks that are not paid come on top of the contract. */
+function canWork(model, person) {
+  const days = Math.min(rules().max_days_per_week, 7 - daysOff(model, person).length);
+  const longest = rules().max_shift_minutes;
+  return Math.min(weeklyHours(person.monthly_hours) + days * (longest / 60 - paidHours(longest)), days * (longest / 60));
+}
 
 /** The planner leaves people under 18 to a person. */
 const plannable = (model) => model.data.employees.filter((person) => !person.is_minor);

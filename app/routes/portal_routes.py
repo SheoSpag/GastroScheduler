@@ -59,4 +59,4 @@ def update_preferences(data: PreferencesUpdate, account: CurrentEmployee, db: DB
 
 @router.get("/export")
 def export_own_data(account: CurrentEmployee, db: DB):
-    return export_employee(db, account.employee)
+    return export_employee(db, account.employee, by_themselves=True)

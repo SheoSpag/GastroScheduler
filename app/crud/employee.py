@@ -10,7 +10,7 @@ from app.exceptions.customError import CustomError
 from app.models import Account, Branch, Employee, Lock, PublishedShift, Role, ScheduleVersion, Shift
 from app.models.account import OWNER
 from app.schemas.employee import EmployeeCreate, EmployeeUpdate
-from app.utils.clock import today
+from app.utils.clock import now
 
 
 def get_employee(db: Session, account: Account, employee_id: int):
@@ -28,12 +28,12 @@ def get_employee_roles(db: Session, account: Account, employee_id: int, skip: in
     return visible(db, account, Role).filter(Role.employees.any(Employee.id == employee_id)).order_by(Role.id).offset(skip).limit(limit).all()
 
 def _upcoming_shifts(db: Session, account: Account, employee_id: int):
-    return db.query(Shift.id).filter(Shift.employee_id == employee_id, Shift.date >= today(account.company))
+    return db.query(Shift.id).filter(Shift.employee_id == employee_id, Shift.end_date_time > now(account.company))
 
 def _check_nothing_is_published(db: Session, account: Account, employee_id: int):
     """What they were told they would work must be cancelled and published first, so that they hear about it."""
     published = db.query(PublishedShift.id).join(ScheduleVersion).filter(
-        ScheduleVersion.is_current, PublishedShift.employee_id == employee_id, PublishedShift.date >= today(account.company),
+        ScheduleVersion.is_current, PublishedShift.employee_id == employee_id, PublishedShift.end_date_time > now(account.company),
     )
     if published.first():
         raise CustomError(status_code=status.HTTP_409_CONFLICT, detail="The employee still has published shifts. Remove them and publish the week first")

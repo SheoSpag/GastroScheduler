@@ -136,7 +136,7 @@ export function chart({ caption, points, series, kind = "stack", format, axis = 
   });
   new ResizeObserver(([entry]) => {
     const wide = Math.floor(entry.contentRect.width);
-    if (wide > 0 && wide !== width) { width = wide; draw(); }
+    if (wide > 0 && wide !== width) { width = wide; requestAnimationFrame(draw); }
   }).observe(plot);
 
   return h("div", { class: "chart" },

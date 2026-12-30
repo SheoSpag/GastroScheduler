@@ -16,6 +16,7 @@ class RequestCreate(BaseModel):
 
 class RequestAnswer(BaseModel):
     answer: Optional[Note] = None
+    seen: Optional[Literal["pending", "approved"]] = None  # as whoever answers saw it: nobody undoes an answer without knowing that there is one
 
 class RequestOut(BaseModel):
     id: int

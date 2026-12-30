@@ -14,19 +14,22 @@ def _row(row, *without):
 def _rows(query, *without):
     return [_row(row, *without) for row in query]
 
-def export_employee(db: Session, employee: Employee):
+def export_employee(db: Session, employee: Employee, by_themselves: bool = False):
+    """If they download it themselves, without what the company has not told them yet: drafts and the notes of managers."""
     account = employee.account
     published = db.query(PublishedShift).join(ScheduleVersion).filter(ScheduleVersion.is_current, PublishedShift.employee_id == employee.id)
-    return {
+    data = {
         "employee": _row(employee),
         "roles": [{"role": role.name, "area": role.area.name} for role in employee.roles],
         "account": _row(account) if account else None,
-        "shifts": _rows(db.query(Shift).filter(Shift.employee_id == employee.id).order_by(Shift.date)),
         "published_shifts": _rows(published.order_by(PublishedShift.date), "role_id"),
-        "absences": _rows(db.query(Lock).filter(Lock.employee_id == employee.id).order_by(Lock.locked_date)),
+        "absences": _rows(db.query(Lock).filter(Lock.employee_id == employee.id).order_by(Lock.locked_date), *(["note"] if by_themselves else [])),
         "requests": _rows(db.query(TimeOffRequest).filter(TimeOffRequest.employee_id == employee.id).order_by(TimeOffRequest.id)),
         "notifications": _rows(db.query(Notification).filter(Notification.account_id == account.id).order_by(Notification.id)) if account else [],
     }
+    if not by_themselves:
+        data["shifts"] = _rows(db.query(Shift).filter(Shift.employee_id == employee.id).order_by(Shift.date))
+    return data
 
 def export_company(db: Session, account: Account):
     company_id = account.company_id

@@ -73,6 +73,7 @@ def upgrade():
     op.create_unique_constraint("account_employee_id_key", "account", ["employee_id"])
     op.add_column("account", sa.Column("language", sa.String, nullable=False, server_default="es"))
     op.add_column("account", sa.Column("email_notifications", sa.Boolean, nullable=False, server_default=sa.true()))
+    op.add_column("account", sa.Column("mail_failed", sa.Boolean, nullable=False, server_default=sa.false()))
     op.add_column("account", sa.Column("created_at", sa.DateTime, nullable=False, server_default=sa.text("(now() AT TIME ZONE 'utc')")))
     op.alter_column("account", "created_at", server_default=None)
     op.drop_constraint("account_role_check", "account", type_="check")
@@ -171,7 +172,7 @@ def downgrade():
     op.execute("DELETE FROM account WHERE role = 'employee'")
     op.drop_constraint("account_role_check", "account", type_="check")
     op.create_check_constraint("account_role_check", "account", OLD_ROLES)
-    for column in ("created_at", "email_notifications", "language", "employee_id"):
+    for column in ("created_at", "mail_failed", "email_notifications", "language", "employee_id"):
         op.drop_column("account", column)
     for table, column in (("shift", "version"), ("shift", "is_pinned"), ("employee", "is_minor"), ("employee", "is_active")):
         op.drop_column(table, column)

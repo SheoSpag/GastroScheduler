@@ -1,6 +1,7 @@
 from fastapi import APIRouter, BackgroundTasks, Depends, Request, Response, status
 from fastapi.security import OAuth2PasswordRequestForm
 from pydantic import TypeAdapter, ValidationError
+from sqlalchemy import text
 from typing import Annotated
 
 from app.auth.jwt_auth import create_access_token
@@ -81,8 +82,9 @@ def _ask_for_reset(email: str):
         accounts.ask_for_password_reset(db, email)
 
 @public_router.post("/forgot-password", status_code=status.HTTP_202_ACCEPTED)
-def forgot_password(data: ForgotPassword, request: Request, background: BackgroundTasks):
+def forgot_password(data: ForgotPassword, request: Request, background: BackgroundTasks, db: DB):
     """It answers the same for any address."""
+    db.execute(text("SELECT 1"))  # without a database, whoever asks has to know it now
     if limit_resend(client_address(request), data.email, "reset"):
         background.add_task(_ask_for_reset, data.email)
     return {}
@@ -106,9 +108,9 @@ def accept_invitation(data: AcceptInvitation, request: Request, response: Respon
     return account
 
 @public_router.post("/confirm-email", response_model=VerifiedEmail)
-def confirm_email_change(data: LinkToken, request: Request, db: DB):
+def confirm_email_change(data: VerificationToken, request: Request, db: DB):
     limit_link(client_address(request))
-    return {"email": accounts.confirm_email_change(db, data.token).email}
+    return {"email": accounts.confirm_email_change(db, data.token, data.password).email}
 
 @router.get("/me", response_model=Me)
 def get_me(account: SessionAccount):

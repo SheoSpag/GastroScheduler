@@ -1,5 +1,6 @@
 # Caddy (HTTPS) -> app -> PostgreSQL, and the backups. Only Caddy is reachable from outside.
-#   sh deploy/update.sh          see docs/DEPLOYMENT.md
+#   sh deploy/update.sh          a new version: see docs/DEPLOYMENT.md
+#   sh deploy/compose.sh ps      everything else: it knows the settings and the version that runs
 # The images are pinned: Dependabot proposes the new ones, and the checks of the repository try them first.
 name: gastroscheduler
 
@@ -81,6 +82,7 @@ services:
       app: {condition: service_healthy}
     environment:
       DOMAIN: ${DOMAIN:?set it in the environment file}
+      CADDYFILE_HASH: ${CADDYFILE_HASH:?use deploy/compose.sh}
     ports: ["80:80", "443:443"]
     volumes:
       - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
@@ -99,8 +101,9 @@ services:
     image: gastroscheduler-backup:${APP_VERSION:-local}
     build: deploy/backup
     init: true
+    # After the application, that makes the tables: before that there is nothing to store.
     depends_on:
-      db: {condition: service_healthy}
+      app: {condition: service_healthy}
     environment:
       PGHOST: db
       PGUSER: gastro
@@ -108,8 +111,8 @@ services:
       PGDATABASE: gastro
       BACKUP_HOUR: ${BACKUP_HOUR:-3}
       BACKUP_KEEP_DAYS: ${BACKUP_KEEP_DAYS:-30}
-      BACKUP_REMOTE: ${BACKUP_REMOTE:-}
-      BACKUP_PING_URL: ${BACKUP_PING_URL:-}
+      BACKUP_REMOTE: ${BACKUP_REMOTE:?where the copies go, or none if they only stay on this server}
+      BACKUP_PING_URL: ${BACKUP_PING_URL:?who warns if there are no backups, or none}
       RCLONE_CONFIG_OFFSITE_TYPE: s3
       RCLONE_CONFIG_OFFSITE_PROVIDER: ${OFFSITE_PROVIDER:-Other}
       RCLONE_CONFIG_OFFSITE_ENDPOINT: ${OFFSITE_ENDPOINT:-}
@@ -133,6 +136,7 @@ services:
       interval: 10m
       timeout: 10s
       start_period: 15m
+      start_interval: 5s
 
 networks:
   private:

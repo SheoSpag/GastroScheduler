@@ -91,11 +91,15 @@ def test_changing_the_email(browser, db, owner, emails):
     assert browser.get("/auth/me").json()["email"] == "owner@example.com"  # not until it is confirmed
 
     token = token_in(emails[0])
-    assert answer(browser.post("/auth/confirm-email", json={"token": token})) == (200, {"email": "new@example.com"})
+    def confirm(password=PASSWORD):
+        return browser.post("/auth/confirm-email", json={"token": token, "password": password})
+    # Reading the new mailbox is not enough: if the address was mistyped, it is of someone else
+    assert answer(confirm("wrong password")) == (400, {"error": "The current password is not correct"})
+    assert answer(confirm()) == (200, {"email": "new@example.com"})
     assert emails[-1]["data"]["to"] == "owner@example.com"  # so that a thief cannot do it in silence
     assert browser.get("/auth/me").status_code == 401
     assert log_in(browser, "new@example.com").status_code == 200
-    assert answer(browser.post("/auth/confirm-email", json={"token": token})) == BAD_LINK
+    assert answer(confirm()) == BAD_LINK
 
 
 def test_changing_to_the_email_of_someone_else(browser, db, owner, emails):
@@ -103,7 +107,7 @@ def test_changing_to_the_email_of_someone_else(browser, db, owner, emails):
     log_in(browser, "owner@example.com")
     # It is not told when asking, only to whoever reads that mailbox
     assert browser.post("/auth/change-email", json={"new_email": "taken@example.com", "password": PASSWORD}).status_code == 202
-    assert answer(browser.post("/auth/confirm-email", json={"token": token_in(emails[0])})) == (409, {"error": "Email already registered"})
+    assert answer(browser.post("/auth/confirm-email", json={"token": token_in(emails[0]), "password": PASSWORD})) == (409, {"error": "Email already registered"})
 
 
 def test_without_mail_there_is_no_change_of_email(browser, owner):
@@ -142,11 +146,22 @@ def test_inviting_an_employee_by_email(branch, browser, emails):  # noqa: F811
     # The link is not shown: only whoever reads that mailbox proves that it is theirs
     assert invitation == {"login": "ana@example.com", "sent": True, "link": None}
     [email] = emails
-    assert (email["data"]["to"], email["data"]["subject"]) == ("ana@example.com", "Deine Schichten bei Test Company")
+    assert (email["data"]["to"], email["data"]["subject"]) == ("ana@example.com", "Dein Zugang zu deinen Schichten")
     me = browser.post("/auth/accept-invitation", json={"token": token_in(email), "password": NEW_PASSWORD, "language": "de"}).json()
     assert me["is_verified"] is True
     assert answer(branch.post("/employee/2/invite", json={"email": "ana@example.com"})) == (409, {"error": "Email already registered"})
     assert answer(branch.post("/employee/2/invite", json={"email": "owner@example.com"})) == (409, {"error": "Email already registered"})
+
+
+def test_inviting_again_with_another_email(branch, browser, emails, db):  # noqa: F811
+    """It takes the account to another mailbox, so the one it had hears about it and it is written down."""
+    branch.post("/employee/1/invite", json={"email": "ana@example.com"})
+    me = browser.post("/auth/accept-invitation", json={"token": token_in(emails[0]), "password": NEW_PASSWORD})
+    assert me.status_code == 200
+    branch.post("/employee/1/invite", json={"email": "other@example.com"})
+    assert {email["data"]["to"] for email in emails[1:]} == {"ana@example.com", "other@example.com"}
+    assert browser.get("/me/shifts", params={"from": "2027-01-04", "to": "2027-01-10"}).status_code == 401
+    assert db.query(AuditEntry).filter(AuditEntry.action == "employee.login_changed").count() == 1
 
 
 def test_an_invitation_handed_over_does_not_verify_the_email(branch, browser, db):  # noqa: F811
@@ -204,6 +219,9 @@ def test_when_the_subscription_ends(branch, browser, db, monkeypatch):  # noqa: 
     # Nothing is held hostage: reading, taking the data away, erasing people, and the account itself
     for url in ("/branch/1/employees", "/company/1/export", "/employee/1/export", "/audit/"):
         assert branch.get(url).status_code == 200
+    db.add(Account(email="ana@example.com", hashed_password="x", role="employee", company_id=1, employee_id=1))
+    db.commit()
+    assert branch.delete("/employee/1/access").status_code in (200, 204)
     assert branch.delete("/employee/2").status_code == 200
     assert branch.post("/auth/change-password", json={"current_password": PASSWORD, "new_password": NEW_PASSWORD}).status_code == 200
 

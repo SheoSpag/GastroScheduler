@@ -222,7 +222,7 @@ export function mount(main, { params, signal }) {
         if (!model.matches(item) || !shown.has(item.shift.employee_id) || (isMonth() && !item.shift.date.startsWith(month))) continue;
         const person = model.employees.get(item.shift.employee_id);
         const length = (item.end - item.start) / 60;
-        const paid = paidHours(item.end - item.start);
+        const paid = paidHours(item.end - item.start, person);
         const wage = typeof person.hourly_wage === "number" ? person.hourly_wage : "";
         rows.push([item.shift.date, sentence(DAYS[item.day]), person.name, model.roleName(item.shift.role_id), model.styleOf(item.areaId).area?.name ?? "", clock(item.start), clock(item.end), length, paid, wage, wage === "" ? "" : paid * wage]);
       }

@@ -32,7 +32,7 @@ export function openEmployeeDialog({ data, branchId, reload, person }) {
     options: rolesByArea.flatMap(({ area, roles: items }) => items.map((role) => ({ value: role.id, label: [role.name, h("span", { class: "muted" }, ` ${area.name}`)], extra: areaCode(data.styles.get(area.id)) }))),
   });
 
-  const minor = checkField({ name: "is_minor", label: "Es menor de 18 años", value: person?.is_minor ?? false, hint: "Trabaja solo entre las 6 y las 22, con más descanso. El planificador no le asigna turnos: se cargan a mano." });
+  const minor = checkField({ name: "is_minor", label: "Tiene 16 o 17 años", value: person?.is_minor ?? false, hint: "Trabaja solo entre las 6 y las 22, con más pausa y más descanso. El planificador no le asigna turnos: se cargan a mano. Con menos de 16 rigen otras reglas, que la app no revisa." });
 
   const fields = [name, monthly, wage, roles, minor];
   let branch = null;
@@ -260,8 +260,10 @@ export function openAbsenceDialog({ people, person, branchId, reload, from, reas
 }
 
 export async function removePerson(person) {
+  // What is left without anybody. If it cannot be known, the question is asked anyway.
+  const next = await listAll(`/branch/${person.branch_id}/shifts?from=${today()}&to=${addDays(today(), 60)}`).then((shifts) => shifts.filter((shift) => shift.employee_id === person.id).length, () => 0);
   const done = await confirmDialog({
-    title: `¿Eliminar a ${person.name}?`, points: ["Se borran todos sus turnos, los pasados y los futuros.", "Se borran sus días bloqueados, sus pedidos y su acceso.", "No se puede deshacer. Si dejó de trabajar, desactivala: así conservás el historial."],
+    title: `¿Eliminar a ${person.name}?`, points: [next > 0 && `Tiene ${plural(next, "turno", "turnos")} de hoy en adelante: ${next === 1 ? "queda" : "quedan"} sin cubrir, y nadie recibe un aviso.`, "Se borran todos sus turnos, los pasados y los futuros.", "Se borran sus días bloqueados, sus pedidos y su acceso.", "No se puede deshacer. Si dejó de trabajar, desactivala: así conservás el historial."].filter(Boolean),
     confirmLabel: "Eliminar", busyLabel: "Eliminando…", danger: true,
     action: () => del(`/employee/${person.id}`).catch((error) => { if (error.status !== 404) throw error; }),
   });

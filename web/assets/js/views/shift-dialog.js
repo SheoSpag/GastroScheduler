@@ -110,12 +110,12 @@ export function openShiftDialog(context, { shift, to: target, employeeId, day = 
     if (from.value && to.value && from.value !== to.value) {
       const minutes = lengthOf(from.value, to.value);
       const nextDay = timeToMinutes(to.value) <= timeToMinutes(from.value);
-      const pause = breakMinutes(minutes);
+      const pause = breakMinutes(minutes, chosen());
       lines.push(h("p", null, h("strong", null, hours(minutes / 60)), pause > 0 && `, con ${pause} minutos de pausa${rules().breaks_paid ? "" : " sin pagar"}`, nextDay ? `, termina el ${DAYS[(d + 1) % 7]} a las ${to.value}.` : "."));
       const someone = chosen();
       if (someone && d < 7) {
-        const others = (model.assigned.get(someone.id) ?? 0) - (editing && someone.id === shift.employee_id ? paidHours(minutesFrom(shift.date, shift.end_date_time) - minutesFrom(shift.date, shift.start_date_time)) : 0);
-        const total = others + paidHours(minutes);
+        const others = (model.assigned.get(someone.id) ?? 0) - (editing && someone.id === shift.employee_id ? paidHours(minutesFrom(shift.date, shift.end_date_time) - minutesFrom(shift.date, shift.start_date_time), someone) : 0);
+        const total = others + paidHours(minutes, someone);
         const contracted = weeklyHours(someone.monthly_hours);
         lines.push(h("p", { class: total > contracted + 0.05 ? "text-warn" : "muted" }, `${someone.name} queda con ${hours(total)} de ${hours(contracted)} esta semana.`));
       }
