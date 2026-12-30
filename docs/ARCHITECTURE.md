@@ -1,0 +1,71 @@
+# Architecture
+
+One Python process and one PostgreSQL. There are no queues, caches nor other services: one person operates this, and the size of the first customers does not need them.
+
+```
+browser ── HTTPS ── Caddy ── app (FastAPI, one process) ── PostgreSQL 17
+                              ├─ requests, in threads          ▲
+                              ├─ planner (OR-Tools), 2 at once │
+                              └─ background thread: emails ────┘ ── SMTP
+                    backup (every night) ── PostgreSQL, off-site bucket, external monitor
+```
+
+## Layers
+
+| | |
+|---|---|
+| `main.py`, `app/web.py` | the application, errors, headers, log of requests |
+| `app/routes/` | which address does what and who may use it. No logic |
+| `app/schemas/` | what is accepted and what is returned |
+| `app/crud/` | the rules of each thing, with its transaction |
+| `app/auth/` | sessions, links by email, limits of attempts, and `scope.py`: **what each account can see** |
+| `services/scheduler.py` | the planner. It knows nothing about the database or the web |
+| `app/utils/shift_rules.py` | the working-time rules, shared by the planner and by manual shifts |
+| `app/worker.py`, `app/mail/` | emails and hourly cleaning |
+| `app/cli.py` | administration of the platform, only from the server |
+| `web/` | the interface: [its own README](../web/README.md) |
+
+SQLAlchemy is used **synchronously**: the requests run in threads. (The initial brief said asynchronous; it never was, and changing it would bring nothing at this size.)
+
+## Data
+
+`company` → `branch` → `area` → `role` → `shift` ← `employee`, and each `account` belongs to one company.
+
+- `shift` is the **working copy** that managers edit. `schedule_version` and `published_shift` are what employees see: copies that are never changed. See [D1](ARCHITECTURAL_DECISIONS.md#d1-draft-and-published-weeks).
+- `account.role` is `owner` (whole company), `manager` (one branch) or `employee` (their own shifts). Constraints in the database keep each one with the data it needs.
+- `lock` is an absence (wish, holiday or sick), `time_off_request` what an employee asks for, `area_peak` the hours that need more people.
+- `mail` is the queue of emails, `notification` the ones of the portal, `audit_entry` who did what.
+- Shifts are kept in the local time of the restaurant, without offset, and the company has a time zone. The rest is in UTC.
+
+## How a request is protected
+
+1. **Limits**: body of 1 MB, known host names, attempts by address and account.
+2. **CSRF**: every change needs a header and an origin that other sites cannot send.
+3. **Session**: signed cookie, compared with `token_version` in the database, so closing a session works at once.
+4. **Role**: `get_account` refuses employees, and `get_employee_account` everyone else. All the private routes are in one router that demands it.
+5. **Company**: every query starts in `visible()`, which only returns what belongs to the company, or to the branch for a manager. An unknown role gets nothing. What belongs to somebody else answers 404, like what does not exist.
+6. **Subscription**: when it ends, only a short list of routes may write.
+
+A test goes through **every** route as nobody, employee, manager and owner of another company, and fails if a new route is not in its list.
+
+## Two people at once
+
+- Whoever generates or publishes holds the branch alone (`FOR NO KEY UPDATE`), and whoever edits holds it together with others (`FOR SHARE`). Nobody waits: they get a 409 at once.
+- Publishing sends the mark of what was reviewed: the shifts and the errors. If anything has changed, 409 and it is reviewed again.
+- A shift has a version, which the interface always sends: whoever saves over another person's change gets a 409.
+
+## Emails
+
+The change and its email are written in the same transaction, so there is not one without the other. The queue has the kind and the account, **never the link**, which is signed when sending. The thread takes them with `SKIP LOCKED`, sends them outside the transaction, and tries again for some eight hours. A crash can repeat one, never lose it.
+
+## Limits of this design
+
+| | When it matters | What to do |
+|---|---|---|
+| One process: the limits of attempts and the turns of the planner are in its memory | when one server is not enough | Redis or a table, and then several processes |
+| Two plans at once in the whole server | dozens of customers planning on the same Sunday night | a queue and a separate process |
+| Isolation only in the application | many customers or a security certification | PostgreSQL row-level security, as a second barrier |
+| Some seconds without service in each update | contracts with a guaranteed availability | two processes behind Caddy |
+| Some rules are written twice: Python decides and JavaScript warns earlier (`hours.js`) | when a rule changes | change both. If they differ, the server's answer wins |
+
+Measured with 60 people, 52 weeks and 15,600 shifts: [TESTING_REPORT.md](TESTING_REPORT.md#speed).

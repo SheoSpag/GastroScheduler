@@ -1,0 +1,84 @@
+# GDPR and legal readiness
+
+> **This is a technical inventory, not legal advice.** It was written without a lawyer. No text here nor in the application may be presented as legally reviewed. The articles are there so that a professional can check them quickly.
+
+**State: the technical part is done. The legal part is not started, and it is a condition to have a customer with real data.**
+
+## Who is who
+
+- **The restaurant is the controller**: it decides which people it plans and why.
+- **You are the processor**: you keep and process that data by its order. That needs a **written contract (article 28)** with each restaurant, before they load the first real name.
+- For the accounts of the owners (their email, invoices) you are the controller.
+- The hosting, email and backup providers are your **subprocessors**: a contract with each one, and the restaurants have to know the list.
+
+## Which data there is
+
+| | Why | Who sees it | How long |
+|---|---|---|---|
+| Name, job, contracted hours | to plan | owner, manager of the branch | until they are erased |
+| Hourly wage (optional) | to calculate cost | owner, manager of the branch. **Never** other employees | the same |
+| Shifts and published versions | the plan | the same, and each person theirs | `retention_months` of each company, if it chooses one |
+| Absences: wish, holiday, **sick** | not to plan them | the same, and each person theirs | the same |
+| "16 or 17 years old" | rules for minors | owner, manager | until they are erased |
+| Email, language | access and notices | owner, manager, themselves | until access is removed |
+| Record of activity | who did what | owner | 2 years |
+| Emails sent | delivery | nobody: kind and account, and the content is deleted once sent | 30 days |
+| Log of the server | faults | you. Without names, emails nor addresses | 50 MB |
+| Backups | recovery | you, with the key | `BACKUP_KEEP_DAYS`, and the rule of the bucket |
+
+**"Sick" is health data (article 9).** It is the most delicate one. The application asks for no diagnosis, does not show it to colleagues and does not write it in the record. A lawyer has to say whether it should be kept at all: the alternative is to write only "absent", which is a small change.
+
+Not collected: date of birth, address, telephone, identity number, bank account, location, photograph. There are no cookies apart from the session, nor analytics, nor external fonts or scripts, so a cookie notice should not be necessary (to confirm).
+
+## Implemented
+
+| Right or duty | How |
+|---|---|
+| Access and copy (15, 20) | each employee downloads theirs from the portal; the owner, that of a person or of the whole company |
+| Correction (16) | the manager; each one their email and language |
+| Erasure (17) | deleting a person removes their data and leaves the published shifts without a name. A company, from the console |
+| Limited time (5) | `retention_months` deletes shifts, absences, requests and versions every hour. **It comes switched off: the company chooses** |
+| Minimum data (5) | wage and email are optional; employees do not see drafts, wages nor reasons of others |
+| Security (32) | [SECURITY_AUDIT.md](SECURITY_AUDIT.md) |
+| Record of who sees or changes | *Actividad*, also of what the support does |
+| Links to privacy, imprint and terms | `PRIVACY_URL`, `IMPRINT_URL`, `TERMS_URL`, on the login page |
+
+**Erasing and backups.** What is erased stays in the encrypted backups until they expire (30 days by default). After a restore, the erasures have to be [repeated](DISASTER_RECOVERY.md#restore-on-the-same-server). Keep a list with date and number, without names, of the companies that were deleted.
+
+## A breach
+
+The procedure is in [OPERATIONS.md](OPERATIONS.md#security-incident). You tell the restaurant **without delay** (article 33.2), and it has 72 hours to tell its authority. Prepare now the telephone of each customer and a list of the subprocessors.
+
+## Working time
+
+The application **checks some rules and does not guarantee that a plan is legal**. It says so where the plan is published.
+
+| Checked | Source |
+|---|---|
+| Shifts of 8 h at most, breaks included. A company can raise it to 10, and then has to watch the average itself | ArbZG §3 |
+| Breaks: 30 min over 6 h, 45 over 9 h | ArbZG §4 |
+| Rest of 11 h between shifts, also when the clock changes | ArbZG §5 |
+| Up to 48 h a week by default: a warning | ArbZG §3 |
+| 16 and 17 years: from 6 to 22, up to 8 h, 12 h of rest, their breaks | JArbSchG §§8, 11, 13, 14 |
+| Notice of 4 days: a warning | TzBfG §12 (on-call work) |
+
+**Not checked**, and the interface says it: the average of 8 h, free Sundays and holidays, night work, minors under 16, school days, pregnancy, disability, other jobs, collective agreements.
+
+**It is not a record of hours worked.** German hospitality has to write down the start, end and duration of each day (MiLoG §17). Say it to the customer in writing: if they think that this does it, they can be fined.
+
+**Works council.** Where there is one, it decides together with the owner about schedules and about systems that can control people (BetrVG §87). The restaurant has to ask it **before** using the application.
+
+## What is missing
+
+**With a lawyer, before the first real name:**
+
+1. Processing contract (AVV, article 28), with its annex of technical measures. [SECURITY_AUDIT.md](SECURITY_AUDIT.md) and [DISASTER_RECOVERY.md](DISASTER_RECOVERY.md) have the content.
+2. Privacy notice of the platform, and a model that the restaurant can give to its employees.
+3. Imprint (*Impressum*, DDG §5).
+4. Terms: what is promised, up to 24 h of data that can be lost, that it is not a record of hours nor a guarantee of legality, liability.
+5. Whether "sick" is kept.
+6. Whether an impact assessment is necessary (article 35), and the record of activities (article 30).
+
+**You decide:** the legal form of the business; the providers, all of them in the EU with a signed contract; how long the backups are kept; which `retention_months` is recommended.
+
+**Licence.** The repository is public with the MIT licence: anybody may copy, host and sell it, this work included if it is published there. See [SAAS_READINESS.md](SAAS_READINESS.md#decisions-that-only-you-can-take).

@@ -1,63 +1,125 @@
 # Architectural decisions
 
-Status: PROPOSAL of the lead architect, before review.
+How each one was made: the lead architect proposed it with its alternatives, and an independent reviewer who had not taken part, a security engineer and a product analyst answered. When they disagreed, here is who was right and why.
 
-Facts that limit every decision: one operator with no on-call team; no customers yet; one FastAPI process (synchronous
-SQLAlchemy, not async as the brief assumed); PostgreSQL 17; vanilla JS interface without a build step; 383 tests that must keep passing.
+Facts that limit every decision: one operator with no on-call team, no customers yet, one FastAPI process, PostgreSQL 17, an interface without a build step, and 383 tests that had to keep passing.
 
-## D1. Draft and published schedules
-- **A (proposed). `shift` stays as the working copy; publishing copies the week into immutable `schedule_version` + `published_shift` rows.** Employees only ever read published rows. The diff compares the week with its last version by (employee, day), which is unique because nobody works two shifts in a day. A `schedule_week` row (branch, monday, revision) counts changes; publishing sends the revision that was previewed and fails with 409 if it moved. Shifts also get a `version`, checked when the client sends it.
-- B. A `status` column on `shift` and copy-on-write of published ones. Every existing query, rule and the solver would have to choose which copy they mean.
-- C. A JSON snapshot per version. Simple, but cannot be queried by employee or cleaned for GDPR easily.
+| | Decision | Reviewer | Result |
+|---|---|---|---|
+| D1 | Working copy and immutable published versions | with changes | accepted, with one disagreement |
+| D2 | `employee` role in the same table of accounts | with changes | accepted |
+| D3 | Signed links instead of a table of tokens | with changes | accepted |
+| D4 | Queue of emails in PostgreSQL | with changes | accepted |
+| D5 | Nightly backups that are restored on trial | with changes | accepted |
+| D6 | Administration from the console | yes | accepted |
+| D7 | Audit with automatic session events | **no** | **the reviewer's option** |
+| D8 | One gateway for the isolation, no row-level security | with changes | accepted |
+| D9 | Rules of each company, in a safe range | with changes | accepted |
+| D10 | Stripe now | **no** | **the reviewer's option** |
+| D11 | Inactive people; companies are deleted from the console | with changes | accepted |
+| D12 | One server in the EU with Compose | yes | accepted |
+| D13 | Time zone of each company | with changes | accepted |
 
-## D2. Employee access
-- **A (proposed). A third role `employee` in the existing `account` table**, linked to one employee, activated with a single-use invitation where they choose a password. FK `(employee_id, branch_id)` with ON UPDATE CASCADE keeps the tenant consistent in the database. Every existing private route rejects this role by default; the portal is a separate `/me` router that never takes an employee id. If there is no mail provider the manager gets the link to hand over.
-- B. Passwordless links by email on each login. Depends completely on email, which many kitchen staff do not check, and on a delivery that is not proven yet.
-- C. A permanent secret link per employee. Rejected: it is a bearer credential that ends in group chats.
-- Known limit of A: an email belongs to one account in the whole system, so somebody who works for two customers needs two addresses. A membership table would solve it but touches every query.
+## D1. Draft and published weeks
 
-## D3. Tokens for password reset, invitation and change of email
-- **A (proposed). Signed tokens (the existing JWT helper) that include `token_version` and a purpose.** Using one adds one to `token_version`, so it and any other become invalid: single use with no table. 60 minutes for resets, 7 days for invitations.
-- B. A table with hashed random tokens. Independent of SECRET_KEY and revocable one by one; costs a table, cleaning and more code.
+**Decision.** `shift` stays as the working copy. Publishing copies the week to `schedule_version` and `published_shift`, which are never changed. Employees only read those.
 
-## D4. Email and notifications
-- **A (proposed). Transactional outbox in PostgreSQL**, sent by a background thread of the same process (`FOR UPDATE SKIP LOCKED`, retries with backoff, content erased once sent). Providers behind one function: SMTP (any EU provider), Maileroo (existing) and `log` for development. In-app `notification` rows are written in the same transaction as the change.
-- B. Keep `BackgroundTasks`: messages are lost on a restart or when the provider fails.
-- C. Celery/RQ + Redis: two more services to run and back up for a few hundred emails a day.
+- *A state in each shift*: every existing query, rule and the planner would have to choose which copy they mean.
+- *A JSON for each version*: simple, but it cannot be searched by person nor cleaned for the GDPR.
+
+**From the reviewer.** Publish with the branch locked for oneself. Check everything again on publishing, because an absence can arrive after the review. Store the names of area and job as text, so that deleting an area does not delete history. Do not invent versions for old weeks. All accepted.
+
+**Changed from the proposal.** The counter of changes became a hash of the content of the week (`_revision`). A counter has to be raised in every place that touches a shift, cascades included, and one that is forgotten publishes something nobody saw. The later audit added the errors to it: before, accepting one error also accepted a second one that had just appeared.
+
+**Disagreement.** The reviewer wanted to remove `shift.version`, because an optional check protects nobody. It was kept, because the interface **always** sends it. Without it, two managers with the same shift open overwrite each other without knowing.
+
+## D2. Access of employees
+
+**Decision.** A third role in `account`, linked to one employee, with an invitation in which they choose their password. If they have no email, a user name and a link that the manager hands over.
+
+- *A link by email each time*: it depends on an email that much of a kitchen does not look at.
+- *A permanent secret link*: rejected. It ends up in the WhatsApp group.
+
+**From the reviewer.** `visible()` treated any role that was not owner as a manager: with this, an employee would have seen wages. Now an unknown role gets nothing, and `branch_id` is empty for employees, so even a forgotten check returns nothing. Sessions of 30 days on their phones.
+
+**Known limit.** An address belongs to one account in the whole platform: whoever works for two customers needs two. A table of memberships would solve it and touches every query, so it waits for a real case.
+
+## D3. Links by email
+
+**Decision.** Signed (JWT with a purpose), and tied to a mark of the password and the address. Using one changes the password, so it works only once, without a table. 60 minutes to recover a password, 7 days for an invitation.
+
+**From the reviewer.** The proposal tied them to `token_version`, which changes on logging out: somebody who closed their session would have cancelled their own link. Accepted. Changing the email also asks for the password on confirming, after the security audit.
+
+- *A table of random tokens*: can be cancelled one by one and does not depend on `SECRET_KEY`. More code and more to clean, for nothing that is needed now.
+
+## D4. Emails and notices
+
+**Decision.** A queue in PostgreSQL that a thread of the same process sends, through any SMTP provider.
+
+- *`BackgroundTasks`*, as before: they are lost on a restart or if the provider fails.
+- *Celery with Redis*: two more services for some hundreds of emails a day.
+
+The product analyst would have postponed it. It was kept because "the employees were told" is precisely what is being sold. **From the reviewer:** the queue never stores the link, because it would be in every backup. **From the audits:** an email that cannot be made does not stop the others, those of the account go first, and the manager sees when somebody's do not arrive.
 
 ## D5. Backups
-- **A (proposed). A `backup` container: `pg_dump` every 6 hours, checked with `pg_restore --list`, encrypted with a GPG public key (the private one is not on the server), copied off-site with rclone when configured, daily/weekly/monthly retention, and an automatic weekly restore into a temporary database.** Each run is written in `job_run`; the application emails the operator if there has been no good backup for too long.
-- B. pgBackRest/WAL-G with point-in-time recovery: RPO of minutes, but much more to operate and test alone. Recommended through a managed PostgreSQL when there are several paying customers.
-- C. Only provider snapshots: cheap, but same provider and not tested.
 
-## D6. Platform administration
-- **A (proposed). Command line on the server (`python -m app.cli`)**: companies, suspend, subscription, diagnostics, audit, export, deletion. Protected by SSH, separate from every web permission, and adds no attack surface.
-- B. A web panel with its own accounts and TOTP. Better when somebody who is not technical gives support.
+**Decision.** Every night, restored on trial, encrypted with a public key, off-site with a key that cannot delete, and an external service that notices the silence. See [DISASTER_RECOVERY.md](DISASTER_RECOVERY.md).
 
-## D7. Audit trail
-- **A (proposed). SQLAlchemy session events write `audit_log` rows** for the audited models, with the actor taken from the session, in the same transaction. Before/after only for shifts; for people and absences only which fields changed, never their values.
-- B. Explicit calls in every function: easy to forget one.
-- C. Database triggers: cover everything, but do not know the actor and have to be maintained in PL/pgSQL.
+**Changed from the proposal.** Every night and not every six hours, and the trial restore is done every time and not weekly. The table `job_run` was removed: an application that is down cannot say that it is down.
 
-## D8. Tenant isolation
-- **A (proposed). Keep the single `visible()` gateway**, make it fail closed for unknown roles, composite foreign keys, and a test that attacks every route with the ids of another company.
-- B. PostgreSQL row-level security: a second barrier, but needs a session variable on every transaction, a non-owner database role and does not exist in the SQLite tests.
+- *Point-in-time recovery*: loses minutes instead of a day, and is much more to operate alone. Better with a managed PostgreSQL, later.
+- *Only snapshots of the provider*: the same provider, and nobody tries them.
 
-## D9. Scheduling rules
-- **A (proposed). Per company, limited to a safe range**: longest shift (<= 10 h), rest (>= 10 h), days per week (<= 6), hours per week for manual shifts, notice before a week starts. Breaks are computed (30 min over 6 h, 45 over 9 h, configurable) and shown. Presence time counts as working time: conservative with respect to the German ArbZG. The product says which rules it checks and never says "legal".
-- B. A country rule engine. Too much for the first customers.
+## D6. Administration of the platform
+
+**Decision.** Commands on the server. SSH protects them, and there is no web page that can be attacked. A web panel makes sense when somebody who does not use a console gives support.
+
+## D7. Record of activity
+
+**The proposal was rejected.** It wrote it with events of SQLAlchemy. The reviewer showed that these miss the most important: planning again erases shifts with one query, and deleting a job erases its shifts by cascade, both without events.
+
+**Decision.** Each function calls `record()`, and a test tries every route that changes something and fails if it leaves nothing. That removes the only disadvantage, that somebody forgets it. It keeps which fields changed, never wages, notes or reasons. Two years.
+
+## D8. Isolation between companies
+
+**Decision.** One function, `visible()`, where every query starts, and a test that attacks all the routes. Row-level security would be a second barrier, but it needs a variable in each transaction and does not exist in the SQLite tests. **Look at it again** with many customers or before opening the sign-up. The application no longer connects as superuser, which would have made it useless.
+
+## D9. Rules of working time
+
+**Decision.** Each company adjusts them within a range that the server and the database enforce: shift up to 10 h, rest of 11 h or more, up to 6 days. The hours in a week only warn on manual shifts. Breaks are calculated, and can be paid or not.
+
+**Changed from the proposal.** The minimum rest is 11 h and not 10: hospitality may use 10 only if it is compensated later (ArbZG §5), and the product does not follow that. **From the reviewer:** with unpaid breaks, 40 hours of contract are not 40 hours of presence, and the planner had to know it.
+
+What is not checked is written in the interface: averages, free Sundays, night work, school days. The product **never** says "legal". A person has to check it: see [GDPR_AND_LEGAL_READINESS.md](GDPR_AND_LEGAL_READINESS.md#working-time).
 
 ## D10. Subscriptions
-- **A (proposed). Our own state machine (`trialing, active, past_due, canceled, expired`) in `subscription`, off by default (`BILLING_ENABLED`), with Stripe as an adapter**: signed webhooks, idempotent `billing_event`, hosted checkout and portal, so no card data touches us. An expired company is read-only; its employees can still see what is published. Bank transfer customers are managed with the CLI. No prices or limits are invented: a plan is a row with optional limits.
-- B. Merchant of record (Paddle, Lemon Squeezy): handles EU VAT, costs about 5 % + 0.50 EUR.
-- C. Nothing until there is a customer.
+
+**The proposal was rejected.** It built Stripe now. The reviewer and the product analyst agreed: with no customers nor price, it is code that nobody can try, and five customers can be charged by invoice.
+
+**Decision.** State and "paid until" in the company, changed from the console. When it ends the company can only read, export and delete, and its employees still see their shifts. The states are the ones that Stripe needs, so it can be added without changing them. See [SAAS_READINESS.md](SAAS_READINESS.md#charging).
 
 ## D11. Deleting
-- Employees can be marked as inactive (kept in history, excluded from planning, access closed); the present delete remains as the permanent erasure. A company is deleted 14 days after its owner asks for it, and it can be cancelled meanwhile.
 
-## D12. Hosting
-- **A (proposed). One EU VPS with the existing Docker Compose** (about 5-10 EUR a month) plus an external uptime check and off-site backups.
-- B. PaaS + managed PostgreSQL (30-60 EUR a month): point-in-time recovery and less to operate. The next step.
+**Decision.** Who leaves is marked as inactive and their history stays. Deleting a person is for ever, and their published shifts stay without a name. A company is deleted from the console, writing its name.
+
+**Changed from the proposal.** Without a wait of 14 days that a process would have to remember: the operator does it, after speaking with the owner.
+
+## D12. Where it runs
+
+**Decision.** One server in the EU with Docker Compose, some 5 to 10 € a month. The next step, with several customers, is a managed PostgreSQL (some 30 to 60 €): point-in-time recovery and less to operate.
 
 ## D13. Time zone
-- `company.time_zone` (IANA name) decides "today". Shifts stay in local time without offset. On the two nights a year when the clock changes, a rest is one hour shorter or longer than shown.
+
+**Decision.** Each company has one, and it decides what "today" is. Shifts keep the local time. On the two nights when the clock changes, the review measures the real rest and the real length.
+
+## Decided during the audits
+
+| | Decision | Why |
+|---|---|---|
+| Going back | The previous version can use newer tables, and there are no downgrade migrations | going down would delete what was written since. It works from this release onwards: the older code cannot use migration `0003` |
+| Safari | Columns with `flex` instead of nested `grid` | some eight nested grids blocked WebKit in "Tu cuenta". The end-to-end test found it |
+| Accepting an email change | It asks for the password again | otherwise somebody could take another person's address, waiting for them to open the link |
+| Invitations | Deleted a day after they expire, and the address is free again | a company could keep somebody else's address for itself. During that week it still can: a known limit |
+| Notes of an absence | They go with the person to another branch of the same company | the owner moves the person and their file. The other branch had it before |
+| Limits of size | 200 people in each branch and 100 branches (`app/crud/limits.py`) | only to protect the server. They are not commercial. To raise them, change that file and measure |
+| Tests of deployment | With a simulated `docker` | there is none on the development computer. They try the decisions of the scripts, not Docker itself, which the CI does |
