@@ -16,7 +16,7 @@ from app.config import ROOT, settings
 from app.crud import assistant as chat, guide as guides, schedule, shift as shifts
 from app.db.migrate import BASELINE, MigrationError, migrate
 from app.db.db import Base, SessionLocal, engine
-from app.models import Account, Area, AssistantUsage, Branch, Lock, Mail, ScheduleVersion, Shift
+from app.models import Account, Area, AssistantUsage, Branch, Company, Lock, Mail, ScheduleVersion, Shift
 from app.schemas.guide import GuideDraft
 from services import assistant
 from services.scheduler import solve_week
@@ -155,7 +155,7 @@ def test_the_assistant_cannot_be_made_to_spend_more_at_once(client, db, provider
     for number in range(8):
         client.post("/branch/", json={"address": f"Fake Street {number}", "company_id": 1})
     client.post("/branch/1/guide/messages", json={"version": 0, "text": "Hola"})
-    highest = assistant.highest_cost([{"text": "Hola"}], chat.state_of(GuideDraft(), guides.existing(db, db.get(Branch, 2)), 39))
+    highest = assistant.highest_cost([{"text": "Hola"}], chat.state_of(GuideDraft(), guides.existing(db, db.get(Branch, 2)), db.get(Company, 1), 39))
     db.commit()
     monkeypatch.setattr(settings, "assistant_company_limit", db.query(AssistantUsage).one().cost + highest * 2)
     db.commit()

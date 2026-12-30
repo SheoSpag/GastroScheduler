@@ -91,7 +91,7 @@ def test_support_and_legal_links():
 
 def test_the_assistant():
     settings = load_settings(PRODUCTION)
-    assert (settings.anthropic_api_key, settings.assistant_model) == ("", "claude-haiku-5-5")
+    assert (settings.anthropic_api_key, settings.assistant_model) == ("", "claude-sonnet-5-6")
     assert (settings.assistant_company_limit, settings.assistant_total_limit) == (500_000, 20_000_000)
     assert load_settings({**PRODUCTION, "ASSISTANT_COMPANY_LIMIT_USD": "0"}).assistant_company_limit == 0
     # What each answer costs has to be known, or the limits would be worth nothing

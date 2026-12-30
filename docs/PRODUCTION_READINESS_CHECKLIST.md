@@ -28,7 +28,7 @@ Last review: 30 December 2026, branch `mejoras-revision-1`.
 | **Product** | | |
 | Managers plan, correct and publish | ✔ verified | end to end |
 | Employees see their shifts on a phone | ✔ verified | end to end; not on a real iPhone |
-| The assistant of the guide | ◐ not verified outside | tried with a simulated Claude. Without a key it is switched off and the guide works the same |
+| The assistant of the guide | ◐ not verified outside | tried with a simulated Claude and with the real one, with invented restaurants, not with real owners. Without a key it is switched off and the guide works the same |
 | Notices | ◐ not verified outside | tried with a simulated mail server, not with a real provider |
 | **Commercial** | | |
 | How to start with a customer | ✔ written | [business](SAAS_READINESS.md) |

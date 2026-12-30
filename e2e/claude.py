@@ -48,7 +48,7 @@ class Claude:
         time.sleep(wait)
         text = {"days": [], "areas": [], "management": MANAGEMENT, "rules": RULES, "unclear": [], "ready": False, "reply": "¿Y qué más?", **answer}
         return 200, {
-            "id": "msg_1", "type": "message", "role": "assistant", "model": "claude-haiku-5-5", "stop_reason": "end_turn", "stop_sequence": None,
+            "id": "msg_1", "type": "message", "role": "assistant", "model": "claude-sonnet-5-6", "stop_reason": "end_turn", "stop_sequence": None,
             "content": [{"type": "text", "text": json.dumps(text)}],
             "usage": {"input_tokens": 1000, "output_tokens": tokens, "cache_read_input_tokens": 0, "cache_creation_input_tokens": 0},
         }

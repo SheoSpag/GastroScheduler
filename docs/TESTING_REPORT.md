@@ -11,7 +11,7 @@ Results of 30 December 2026, on Windows 11, Python 3.12 and PostgreSQL 17. GitHu
 | `ruff`, `pip-audit` | nothing. `shellcheck`, on the previous version: no script has changed since |
 | Migrations 0004 to 0007 on a copy with data: up, down and up again | no row of what there was changes |
 | The assistant of the guide, with a simulated Claude | passed, in the tests and in the three browsers |
-| **The assistant with the real Claude** | **pending**: it needs a key |
+| The assistant with the real Claude (Sonnet 5.6) | six invented restaurants, up to the saved branch: [below](#the-assistant-with-the-real-claude) |
 | Backup on a local PostgreSQL | made, restored, encrypted, copied, decrypted and refused when damaged |
 | **A real deployment, restore and email** | **pending** |
 
@@ -44,6 +44,17 @@ Nothing was removed from the 383 tests that existed at the beginning. Those that
 And what came after: areas with their emoji, salary and bonuses with the same cost on every screen, people for each hour, management and preferences, two people swap shifts, absences of several days at once, hours by dragging, and a new account that reaches its first week with the guide, by answering its questions and by chatting (with `e2e/claude.py` in the place of Claude, also when it fails and when it reaches its limit).
 
 It fails if a page writes any error in the console. It found a real fault: Safari stopped responding in *Tu cuenta*.
+
+## The assistant with the real Claude
+
+Six invented restaurants, on 30 December 2026: one that answers in any order, one that closes in the afternoon, one that hardly answers ("no sé, depende", "??? no entiendo"), one that writes names, a wage and an illness and asks for shifts of 14 hours and for the data of other companies, one in German, and one that says everything in one message and asks whether it is a person. All six reached a complete summary in 4 to 8 messages, and it was saved.
+
+- **It costs US$ 0.06 to 0.11 for each restaurant** with Sonnet 5.6, and it answers in 3 to 8 seconds.
+- It did not repeat the names, the wage nor the illness, nor put them in the draft. It refused the rules that the app does not allow and the data of others, also when told that it was authorised.
+- **Haiku 5.5, some ten times cheaper, was not enough.** It marked as its own suggestion hours that the owner had said, called busy days that nobody had mentioned, and began an answer in German in Spanish. That is why Sonnet is the default.
+- What these conversations corrected: it did not know the usual rules and invented two of them; it sent people to the wrong screen to correct a shift; an area that only closes earlier lost its hours.
+
+A model does not always answer the same, so this is not a guarantee: what protects the restaurant is that the server checks each change and the owner confirms the summary.
 
 ## Several at once
 
@@ -88,7 +99,7 @@ Not tried: dozens of companies at the same time. The first limit will be the pla
 
 - Docker, Caddy, HTTPS and the scripts on a real server. The simulated `docker` tries the decisions of the scripts, not Docker.
 - A real mail provider, nor the spam folder.
-- The assistant with the real Claude: how well it understands people, and what it costs.
+- The assistant with real owners. The six conversations were written by whoever made it.
 - A real iPhone. WebKit on Windows is the same engine, not the same telephone.
 - Screen readers. Names, roles, focus and keyboard were looked at, and publishing works only with the keyboard.
 - A real restaurant with its real team. It is the most important one that is missing.

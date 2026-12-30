@@ -888,7 +888,7 @@ class Restaurant:
         self.go(page, f"/guia?sucursal={other}")
         page.reload()
         expect(log.get_by_text("Soy el asistente automático")).to_be_visible()
-        self.claude.next = [{"days": on("monday", state="closed"), "tokens": 1_200_000, "reply": "Los lunes no, entonces."}]
+        self.claude.next = [{"days": on("monday", state="closed"), "tokens": 60_000, "reply": "Los lunes no, entonces."}]
         field.fill("Los lunes cerramos")
         submit.click()
         expect(page.get_by_text("Por ahora no se puede seguir charlando.")).to_be_visible()

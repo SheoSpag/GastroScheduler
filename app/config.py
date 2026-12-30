@@ -10,7 +10,7 @@ from sqlalchemy.engine import URL, make_url
 from sqlalchemy.exc import ArgumentError
 
 ROOT = Path(__file__).resolve().parent.parent
-ASSISTANT_MODELS = ("claude-haiku-5-5", "claude-sonnet-5-6")  # those whose price is in services/assistant.py
+ASSISTANT_MODELS = ("claude-sonnet-5-6", "claude-haiku-5-5")  # the first one by default. Their prices are in services/assistant.py
 PLACEHOLDERS = ("changeme", "change-me", "change_me", "replace", "placeholder", "example", "secret", "password", "your-", "your_")
 
 
@@ -44,7 +44,7 @@ class Settings:
     run_worker: bool = True
     json_logs: bool = False
     anthropic_api_key: str = ""  # without it, the guide is only the questions
-    assistant_model: str = "claude-haiku-5-5"
+    assistant_model: str = "claude-sonnet-5-6"
     assistant_company_limit: int = 500_000  # millionths of a dollar in 30 days
     assistant_total_limit: int = 20_000_000
 
