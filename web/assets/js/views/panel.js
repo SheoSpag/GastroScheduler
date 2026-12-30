@@ -116,7 +116,7 @@ export function mount(main, { params, signal }) {
     const delta = compare && deltaText(now.cost, before.cost, moneyWhole, false);
     return h("section", { class: "card" }, cardHead("Costo laboral", h("a", { href: link("/analisis", { semana: monday, ver: "costo" }) }, "Ver análisis")),
       h("div", null, h("p", { class: "metric-value" }, now.cost > 0 ? moneyWhole(now.cost) : "–"),
-        h("p", { class: "metric-note" }, delta ? [h("span", { class: ["delta", delta.good === true && "delta-good", delta.good === false && "delta-bad"] }, delta.text), " que la semana anterior"] : now.cost > 0 ? "En sueldos esta semana" : model.isEmpty ? "La semana no tiene turnos" : now.unpriced > 0 ? "Cargá el valor hora de cada persona para verlo" : costGaps(now) ?? "Sin costo esta semana",
+        h("p", { class: "metric-note" }, delta ? [h("span", { class: ["delta", delta.good === true && "delta-good", delta.good === false && "delta-bad"] }, delta.text), " que la semana anterior"] : now.cost > 0 ? "En sueldos esta semana" : model.isEmpty ? "La semana no tiene turnos" : now.unpriced > 0 ? "Cargá cuánto gana cada persona para verlo" : costGaps(now) ?? "Sin costo esta semana",
           now.cost > 0 && costGaps(now) && `. ${costGaps(now)}`)),
       some && chart({ caption: "Costo laboral por semana", series: [{ name: "Costo", tone: "tone-1" }], height: 170, format: moneyWhole, axis: moneyShort,
         points: models.map((one, i) => ({ label: `${dayNumber(one.monday)} ${monthShort(one.monday)}`, spoken: `Semana del ${weekLabel(one.monday)}`, values: [one.isEmpty ? null : totals[i].cost] })) }));

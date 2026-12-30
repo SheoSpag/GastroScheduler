@@ -9,7 +9,7 @@ from app.crud import account as accounts, employee as employees
 from app.crud.export import export_employee as export
 from app.schemas.account import InvitedEmployee, InviteEmployee
 from app.schemas.common import Limit, PathId, Skip
-from app.schemas.employee import EmployeeCreate, EmployeeOut, EmployeeUpdate
+from app.schemas.employee import BonusesUpdate, BranchEmployeeOut, EmployeeCreate, EmployeeOut, EmployeeUpdate
 from app.schemas.employee_role import EmployeeRoleOut
 from app.schemas.lock import LockOut
 from app.schemas.role import RoleOut
@@ -48,6 +48,10 @@ def remove_employee_role(employee_id: PathId, role_id: PathId, account: CurrentA
 @router.patch("/{employee_id}", response_model=EmployeeOut)
 def update_employee(employee_id: PathId, employee: EmployeeUpdate, account: CurrentAccount, db: DB):
     return employees.update_employee(db, account, employee_id, employee)
+
+@router.put("/{employee_id}/bonuses", response_model=BranchEmployeeOut)
+def set_employee_bonuses(employee_id: PathId, data: BonusesUpdate, account: CurrentAccount, db: DB):
+    return employees.set_bonuses(db, account, employee_id, data.bonuses)
 
 @router.delete("/{employee_id}", response_model=EmployeeOut)
 def delete_employee(employee_id: PathId, account: CurrentAccount, db: DB):

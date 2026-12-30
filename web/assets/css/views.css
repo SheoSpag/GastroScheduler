@@ -143,6 +143,7 @@
 
 /* Análisis */
 .charts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
+.metrics + p { margin: 0 0 1rem; }
 .charts > .is-wide { grid-column: 1 / -1; }
 @media (max-width: 1099px) { .charts { grid-template-columns: minmax(0, 1fr); } }
 

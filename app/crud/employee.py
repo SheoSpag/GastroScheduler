@@ -7,9 +7,9 @@ from app.crud.audit import record
 from app.crud.limits import MAX_EMPLOYEES, check_room
 from app.db.errors import commit_unique
 from app.exceptions.customError import CustomError
-from app.models import Account, Branch, Employee, Lock, PublishedShift, Role, ScheduleVersion, Shift
+from app.models import Account, Branch, Employee, EmployeeBonus, Lock, PublishedShift, Role, ScheduleVersion, Shift
 from app.models.account import OWNER
-from app.schemas.employee import EmployeeCreate, EmployeeUpdate
+from app.schemas.employee import Bonus, EmployeeCreate, EmployeeUpdate
 from app.utils.clock import now
 
 
@@ -38,11 +38,19 @@ def _check_nothing_is_published(db: Session, account: Account, employee_id: int)
     if published.first():
         raise CustomError(status_code=status.HTTP_409_CONFLICT, detail="The employee still has published shifts. Remove them and publish the week first")
 
+def _settle_pay(employee: Employee, sent: dict):
+    """Only the amount of the way they are paid is kept: the other one would be there without anybody seeing it."""
+    other = "hourly_wage" if employee.pay_type == "salary" else "monthly_salary"
+    if sent.get(other) is not None:
+        raise CustomError(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail="That amount is not for the way they are paid")
+    setattr(employee, other, None)
+
 def create_employee(db: Session, account: Account, employee: EmployeeCreate):
     get_visible(db, account, Branch, employee.branch_id)
     check_room(db, Employee, Employee.branch_id == employee.branch_id, MAX_EMPLOYEES)
 
     created_employee = Employee(**employee.model_dump())
+    _settle_pay(created_employee, employee.model_dump())
     db.add(created_employee)
     db.flush()
     record(db, account, "employee.created", created_employee.id, branch_id=employee.branch_id)
@@ -51,8 +59,8 @@ def create_employee(db: Session, account: Account, employee: EmployeeCreate):
 
 def update_employee(db: Session, account: Account, employee_id: int, employee: EmployeeUpdate):
     searched_employee = get_employee(db, account, employee_id)
-    # Only the wage can be cleared with null
-    update_data = {key: value for key, value in employee.model_dump(exclude_unset=True).items() if value is not None or key == "hourly_wage"}
+    # Only the amounts can be cleared with null
+    update_data = {key: value for key, value in employee.model_dump(exclude_unset=True).items() if value is not None or key in ("hourly_wage", "monthly_salary")}
 
     new_branch_id = update_data.get("branch_id", searched_employee.branch_id)
     if new_branch_id != searched_employee.branch_id:
@@ -79,7 +87,19 @@ def update_employee(db: Session, account: Account, employee_id: int, employee: E
 
     for key, value in update_data.items():
         setattr(searched_employee, key, value)
+    _settle_pay(searched_employee, update_data)
     record(db, account, "employee.updated", employee_id, fields=sorted(update_data))
+    db.commit()
+    return searched_employee
+
+def set_bonuses(db: Session, account: Account, employee_id: int, bonuses: list[Bonus]):
+    """All of them at once: what is not sent is deleted."""
+    searched_employee = get_employee(db, account, employee_id)
+    lock_branch(db, searched_employee.branch_id)
+    lock_row(db, searched_employee)
+
+    searched_employee.bonuses = [EmployeeBonus(**bonus.model_dump()) for bonus in bonuses]
+    record(db, account, "employee.bonuses_updated", employee_id)
     db.commit()
     return searched_employee
 

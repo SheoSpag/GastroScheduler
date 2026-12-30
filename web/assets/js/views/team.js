@@ -7,12 +7,14 @@ import { fold, hours, money, plural } from "../format.js";
 import { paidHours, weeklyHours } from "../hours.js";
 import { icon } from "../icons.js";
 import { openMenu } from "../menu.js";
+import { amountOf, hourBase, isSalaried } from "../pay.js";
 import { link, rewrite } from "../router.js";
 import { store } from "../store.js";
 import { dataTable } from "../table.js";
 import { avatar, button, createLoader, emptyState, iconButton, linkButton, pageHead, status } from "../ui.js";
 import { roleTags, withoutBranch } from "./common.js";
 import { ACCESS, openAccessDialog, setActive } from "./access.js";
+import { openBonusesDialog } from "./pay-dialogs.js";
 import { openAbsenceDialog, openEmployeeDialog, openLocksDialog, removePerson } from "./team-dialogs.js";
 import { lockText } from "./week-parts.js";
 
@@ -104,7 +106,7 @@ export function mount(main, { params, signal }) {
       { key: "access", label: "App", extra: true, sort: (person) => ACCESS[person.access].text, cell: (person) => (person.mail_failed ? status("warn", "No le llega el correo", "alert") : status(ACCESS[person.access].kind, ACCESS[person.access].text)) },
       { key: "contract", label: "Contrato", num: true, wide: true, sort: (person) => person.monthly_hours, cell: (person) => h("span", { class: "nowrap" }, `${hours(weeklyHours(person.monthly_hours))} por semana`, h("span", { class: "cell-sub" }, `${person.monthly_hours} por mes`)) },
       { key: "worked", label: "Esta semana", sort: worked, cell: (person) => { const total = weeklyHours(person.monthly_hours); const over = worked(person) > total + 0.05; return h("span", { class: "load-cell" }, h("span", null, hours(worked(person)), over && h("span", { class: "text-warn" }, " (pasa el contrato)")), h("span", { class: ["meter", over && "is-over"], "aria-hidden": "true", vars: { fill: `${total > 0 ? Math.min(100, (worked(person) / total) * 100) : 0}%` } })); } },
-      { key: "wage", label: "Valor hora", num: true, wide: true, sort: (person) => person.hourly_wage, cell: (person) => (typeof person.hourly_wage === "number" ? money(person.hourly_wage) : h("span", { class: "muted" }, "Sin cargar")) },
+      { key: "wage", label: "Paga", num: true, wide: true, sort: (person) => hourBase(person), cell: (person) => (amountOf(person) === null ? h("span", { class: "muted" }, "Sin cargar") : h("span", { class: "nowrap" }, money(amountOf(person)), h("span", { class: "cell-sub" }, isSalaried(person) ? "por mes" : "por hora", person.bonuses.length > 0 && `, ${plural(person.bonuses.length, "bono", "bonos")}`))) },
       { key: "more", label: "Acciones", hidden: true, className: "row-actions", cell: (person) => { const more = iconButton(`Acciones de ${person.name}`, "more", () => menuOf(person, more), { "aria-haspopup": "menu", "aria-expanded": "false" }); return more; } },
     ];
     replace(body, dataTable({ caption: "Personas del equipo", columns, rows, state: table, one: "persona", many: "personas" }));
@@ -119,6 +121,7 @@ export function mount(main, { params, signal }) {
   ] : [
     { label: "Ver la ficha", icon: "user", href: link("/equipo/persona", { id: person.id }) },
     { label: "Editar datos y puestos", icon: "edit", run: () => openEmployeeDialog({ data, branchId, reload, person }) },
+    { label: "Bonos", icon: "money", run: () => openBonusesDialog(person, { reload }) },
     { label: "Cargar ausencia", icon: "vacation", run: () => openAbsenceDialog({ people: data.employees, person, branchId, reload }) },
     { label: "Ver sus días bloqueados", icon: "lock", run: () => openLocksDialog({ person, branchId, reload }) },
     { label: person.access === "none" ? "Dar acceso a la app" : "Acceso a la app", icon: "key", run: () => openAccessDialog(person, { reload }) },

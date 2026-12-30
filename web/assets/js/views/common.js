@@ -28,9 +28,10 @@ export function jumpToShifts({ branchId, monday, signal, onJump }) {
 }
 
 /** Who is left out of a labour cost and why, or null when nobody is. */
-export function costGaps({ unpriced, gone }) {
+export function costGaps({ unpriced, gone, baseless }) {
   return [
-    unpriced > 0 && `Falta el valor hora de ${plural(unpriced, "persona", "personas")}.`,
+    unpriced > 0 && `Falta cargar cuánto ${unpriced === 1 ? "gana 1 persona" : `ganan ${unpriced} personas`}.`,
+    baseless > 0 && `Faltan las horas de contrato de ${plural(baseless, "persona", "personas")} para calcular su bono en porcentaje.`,
     gone > 0 && `No incluye a ${plural(gone, "persona", "personas")} que ya no ${gone === 1 ? "está" : "están"} en la sucursal.`,
   ].filter(Boolean).join(" ") || null;
 }

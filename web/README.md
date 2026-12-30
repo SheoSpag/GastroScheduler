@@ -10,7 +10,7 @@ To work on it, start the application (see the main README), open http://localhos
 |---|---|---|
 | `#/panel` | the day or the week at a glance, alerts, labour cost | `panel.js`, `mini-week.js` |
 | `#/semana` | shifts by week (drag and drop), day, month or list; review, publish and versions; print and CSV | `week*.js`, `shift-dialog.js` |
-| `#/equipo`, `#/equipo/persona` | people, jobs, contract, hourly wage, access to the portal | `team.js`, `team-dialogs.js`, `person.js`, `access.js` |
+| `#/equipo`, `#/equipo/persona` | people, jobs, contract, pay and bonuses, access to the portal | `team.js`, `team-dialogs.js`, `pay-dialogs.js`, `person.js`, `access.js` |
 | `#/disponibilidad` | blocked days by month, and what employees ask for | `availability.js`, `requests.js` |
 | `#/areas`, `#/areas/detalle` | departments, their hours, minimums, rush hours and jobs | `areas.js`, `area.js`, `area-dialogs.js` |
 | `#/analisis` | cost, coverage and hours over 4, 8 or 12 weeks | `analytics.js` |
@@ -29,6 +29,7 @@ To work on it, start the application (see the main README), open http://localhos
 | `shell.js`, `search.js`, `menu.js`, `theme.js` | sidebar, top bar, search (Ctrl K), menus, light and dark |
 | `ui.js`, `forms.js`, `dialogs.js`, `table.js`, `charts.js` | buttons, status, empty/loading/error states, forms, dialogs, sortable tables, SVG charts |
 | `data.js`, `hours.js`, `alerts.js`, `pulse.js` | coverage, conflicts, hours, cost and alerts, worked out from what the API returns |
+| `pay.js` | what each shift costs: by the hour, salaries shared out among the shifts of the week, and bonuses |
 | `drag.js`, `csv.js`, `dates.js`, `format.js`, `dom.js` | helpers |
 
 Colours, type and spacing are variables in `assets/css/tokens.css`. `dom.js` creates every element and writes text as text, so data never becomes HTML.
@@ -47,6 +48,7 @@ The page is the only thing that the browser asks for again each time. The server
 - Columns are `flex`, not `grid`: some eight nested grids stop Safari.
 - A text for employees goes through `t()`, with its translations in `i18n.js`. A test fails if one is missing.
 - The server decides. The interface repeats a rule only to warn earlier, and shows the server's answer if they differ.
+- Costs come from `costOf(model, shift)` and `metricsOf(model)`, never from the wage: this way every screen and every sheet add up to the same. The salary of who has no shifts that week is *sin asignar*, and a week without any shift costs nothing, because nobody loaded it. It is an estimate to plan, not payroll.
 - A number that cannot be calculated says so; it is never shown as zero.
 - Preferences of one device (theme, sidebar, which alerts to show) live in `localStorage`. Everything else is in the API.
 

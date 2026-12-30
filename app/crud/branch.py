@@ -25,7 +25,7 @@ def _inside(db: Session, account: Account, model, branch_id: int):
     return visible(db, account, model).filter(Branch.id == branch_id)
 
 def get_branch_employees(db: Session, account: Account, branch_id: int, skip: int, limit: int):
-    query = _inside(db, account, Employee, branch_id).options(selectinload(Employee.roles), selectinload(Employee.account))
+    query = _inside(db, account, Employee, branch_id).options(selectinload(Employee.roles), selectinload(Employee.account), selectinload(Employee.bonuses))
     return query.order_by(Employee.id).offset(skip).limit(limit).all()
 
 def get_branch_base(db: Session, account: Account, branch_id: int, since: date):
@@ -35,7 +35,7 @@ def get_branch_base(db: Session, account: Account, branch_id: int, since: date):
         return visible(db, account, model).filter(Branch.id == branch_id).options(*options).order_by(order).all()
     return {
         "areas": all_of(Area, Area.id), "roles": all_of(Role, Role.id), "settings": all_of(DaySettings, DaySettings.week_day),
-        "employees": all_of(Employee, Employee.id, selectinload(Employee.roles), selectinload(Employee.account)),
+        "employees": all_of(Employee, Employee.id, selectinload(Employee.roles), selectinload(Employee.account), selectinload(Employee.bonuses)),
         "locks": visible(db, account, Lock).filter(Branch.id == branch_id, Lock.locked_date >= since).order_by(Lock.id).all(),
     }
 

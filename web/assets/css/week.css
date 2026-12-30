@@ -271,6 +271,9 @@ td.is-saving > * { opacity: 0.45; }
 .peak-times input[type="time"] { width: 7.5rem; }
 .peak-staff { display: flex; align-items: center; gap: 0.5rem; margin-left: auto; }
 .peak-staff input { width: 4rem; }
+.peak-times > select { flex: 1 1 7rem; width: auto; }
+.peak-times > input[type="date"] { width: 9.5rem; }
+.peak-times > .bonus-amount { width: 6rem; }
 @media (max-width: 480px) { .peak-staff { margin-left: 0; } .day-chips span { min-width: 2.45rem; padding: 0; } }
 
 /* The emoji of an area: what is used now, and the others to choose from */

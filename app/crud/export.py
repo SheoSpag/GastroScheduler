@@ -6,6 +6,7 @@ from app.models import (
 )
 
 SECRET = {"hashed_password", "token_version"}
+PAY = ("pay_type", "hourly_wage", "monthly_salary")
 
 
 def _row(row, *without):
@@ -15,11 +16,14 @@ def _rows(query, *without):
     return [_row(row, *without) for row in query]
 
 def export_employee(db: Session, employee: Employee, by_themselves: bool = False):
-    """If they download it themselves, without what the company has not told them yet: drafts and the notes of managers."""
+    """
+    If they download it themselves, without what the company has not told them yet (drafts and the notes of managers)
+    nor their pay, which the portal never shows. The copy says so, and the manager can give them the complete one.
+    """
     account = employee.account
     published = db.query(PublishedShift).join(ScheduleVersion).filter(ScheduleVersion.is_current, PublishedShift.employee_id == employee.id)
     data = {
-        "employee": _row(employee),
+        "employee": _row(employee, *(PAY if by_themselves else [])),
         "roles": [{"role": role.name, "area": role.area.name} for role in employee.roles],
         "account": _row(account) if account else None,
         "published_shifts": _rows(published.order_by(PublishedShift.date), "role_id"),
@@ -27,7 +31,10 @@ def export_employee(db: Session, employee: Employee, by_themselves: bool = False
         "requests": _rows(db.query(TimeOffRequest).filter(TimeOffRequest.employee_id == employee.id).order_by(TimeOffRequest.id)),
         "notifications": _rows(db.query(Notification).filter(Notification.account_id == account.id).order_by(Notification.id)) if account else [],
     }
-    if not by_themselves:
+    if by_themselves:
+        data["not_included"] = "Pay, drafts and internal notes. The company can give you the complete copy."
+    else:
+        data["bonuses"] = _rows(employee.bonuses)
         data["shifts"] = _rows(db.query(Shift).filter(Shift.employee_id == employee.id).order_by(Shift.date))
     return data
 
@@ -45,7 +52,7 @@ def export_company(db: Session, account: Account):
         "day_settings": _rows(db.query(DaySettings).filter(DaySettings.branch_id.in_(branches))),
         "areas": [{**_row(area), "peaks": _rows(area.peaks)} for area in company_areas],
         "roles": _rows(db.query(Role).filter(Role.area_id.in_(areas)).order_by(Role.id)),
-        "employees": [{**_row(employee), "role_ids": employee.role_ids} for employee in db.query(Employee).filter(Employee.id.in_(employees)).order_by(Employee.id)],
+        "employees": [{**_row(employee), "role_ids": employee.role_ids, "bonuses": _rows(employee.bonuses)} for employee in db.query(Employee).filter(Employee.id.in_(employees)).order_by(Employee.id)],
         "absences": _rows(db.query(Lock).filter(Lock.employee_id.in_(employees)).order_by(Lock.id)),
         "requests": _rows(db.query(TimeOffRequest).filter(TimeOffRequest.employee_id.in_(employees)).order_by(TimeOffRequest.id)),
         "shifts": _rows(db.query(Shift).filter(Shift.employee_id.in_(employees)).order_by(Shift.id)),

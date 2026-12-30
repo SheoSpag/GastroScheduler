@@ -1,0 +1,118 @@
+// The bonuses of a person: when they earn more, and how much.
+import { put } from "../api.js";
+import { DAYS, DAYS_SHORT, clock, isIsoDate, numericDate, timeToMinutes } from "../dates.js";
+import { openDialog } from "../dialogs.js";
+import { h, replace, uid } from "../dom.js";
+import { createForm } from "../forms.js";
+import { currencySign, decimalForInput, list, money, moneyCents, num, parseDecimal, sentence } from "../format.js";
+import { icon } from "../icons.js";
+import { amountOf, hourBase, isSalaried } from "../pay.js";
+import { button, iconButton, notice, toast } from "../ui.js";
+
+const MAX_BONUSES = 20;
+export const ESTIMATE = "Es una estimación para planificar, no una liquidación de sueldos.";
+
+/** "€ 14,50 por hora", "€ 2.600 por mes", or null. */
+export const payText = (person) => (amountOf(person) === null ? null : isSalaried(person) ? `${money(person.monthly_salary)} por mes` : `${money(person.hourly_wage)} por hora`);
+
+const PLURALS = ["lunes", "martes", "miércoles", "jueves", "viernes", "sábados", "domingos"];
+/** Consecutive days read as "lunes a viernes". */
+function daysText(days) {
+  if (days.length === 7) return "Todos los días";
+  if (days.length > 2 && days.at(-1) - days[0] === days.length - 1) return `De ${DAYS[days[0]]} a ${DAYS[days.at(-1)]}`;
+  return `Los ${list(days.map((day) => PLURALS[day]))}`;
+}
+
+/** A bonus in words: {when, much}. */
+export function bonusText(bonus, person) {
+  const time = bonus.start_time ? `, de ${clock(timeToMinutes(bonus.start_time))} a ${clock(timeToMinutes(bonus.end_time))}` : "";
+  const base = hourBase(person);
+  return {
+    when: (bonus.on_date ? `El ${numericDate(bonus.on_date)}` : daysText(bonus.week_days)) + time,
+    much: bonus.kind === "per_hour" ? `${money(bonus.amount)} más por hora` : bonus.kind === "per_shift" ? `${money(bonus.amount)} por turno`
+      : `${num(bonus.amount)} % más por hora${base === null ? "" : ` (${moneyCents((base * bonus.amount) / 100)})`}`,
+  };
+}
+
+/** Why percentages cannot be offered for that person, or null. */
+const noPercent = (person) => (hourBase(person) !== null ? null : amountOf(person) === null ? `Para poner un porcentaje, primero cargá ${isSalaried(person) ? "el sueldo" : "el valor hora"}.` : "Para poner un porcentaje, primero cargá sus horas de contrato: con eso se calcula cuánto vale su hora.");
+
+export function openBonusesDialog(person, { reload }) {
+  const rows = [];
+  const listing = h("ul", { class: "peak-rows" });
+  const empty = h("p", { class: "muted" }, "Todavía no tiene bonos.");
+  const missing = noPercent(person);
+
+  function addRow(bonus = { kind: "per_hour", amount: null, week_days: [], on_date: null, start_time: null, end_time: null }, focus = false) {
+    const id = uid("bn");
+    const days = DAYS.map((day, i) => ({ i, input: h("input", { type: "checkbox", id: `${id}-${i}`, checked: bonus.week_days?.includes(i) ?? false, "aria-label": day }) }));
+    const chips = h("div", { class: "day-chips" }, days.map((day) => h("label", { for: day.input.id }, day.input, h("span", { "aria-hidden": "true" }, DAYS_SHORT[day.i]))));
+    const date = h("input", { type: "date", value: bonus.on_date ?? "", min: "2000-01-01", max: "2099-12-31", "aria-label": "Fecha" });
+    const when = h("select", { "aria-label": "Cuándo" }, [["week", "Todas las semanas"], ["date", "Una fecha"]].map(([value, text]) => h("option", { value, selected: (value === "date") === Boolean(bonus.on_date) }, text)));
+    const start = h("input", { type: "time", value: bonus.start_time?.slice(0, 5) ?? "", "aria-label": "Desde" });
+    const end = h("input", { type: "time", value: bonus.end_time?.slice(0, 5) ?? "", "aria-label": "Hasta" });
+    const amount = h("input", { type: "text", inputmode: "decimal", maxlength: 14, class: "bonus-amount", value: decimalForInput(bonus.amount), "aria-label": "Cuánto" });
+    const kind = h("select", { "aria-label": "Cómo se calcula" }, [["per_hour", `${currencySign} más por hora`], ["percent", "% más por hora"], ["per_shift", `${currencySign} por turno`]]
+      .map(([value, text]) => h("option", { value, selected: value === bonus.kind, disabled: value === "percent" && Boolean(missing) && bonus.kind !== "percent" }, text)));
+    const error = h("p", { class: "field-error", hidden: true, role: "alert" });
+    const said = h("p", { class: "field-hint", "aria-live": "polite" });
+    const read = () => ({
+      kind: kind.value, amount: parseDecimal(amount.value.trim() || "x"), week_days: when.value === "week" ? days.filter((day) => day.input.checked).map((day) => day.i) : null, on_date: when.value === "date" ? date.value : null,
+      start_time: start.value ? `${start.value}:00` : null, end_time: end.value ? `${end.value}:00` : null,
+    });
+    const problem = (one) => (one.week_days?.length === 0 ? ["Marcá al menos un día.", days[0].input] : one.on_date !== null && !isIsoDate(one.on_date) ? ["Elegí la fecha.", date]
+      : Boolean(one.start_time) !== Boolean(one.end_time) ? ["Escribí desde y hasta qué hora, o dejá las dos vacías.", one.start_time ? end : start] : one.start_time && one.start_time === one.end_time ? ["Tiene que terminar a otra hora de la que empieza.", end]
+      : !(one.amount > 0) ? ["Escribí cuánto, por ejemplo 2,50.", amount] : one.kind === "percent" && one.amount > 1000 ? ["El porcentaje puede ser hasta 1000.", amount] : null);
+    const row = {
+      value: read,
+      check() {
+        const found = problem(read());
+        error.hidden = !found;
+        replace(error, found && [icon("alert", 16), h("span", null, found[0])]);
+        return found?.[1] ?? null;
+      },
+      el: h("li", { class: "peak-row", role: "group", "aria-label": `Bono ${rows.length + 1}` },
+        h("div", { class: "peak-times" }, when, date, iconButton("Quitar el bono", "trash", () => { rows.splice(rows.indexOf(row), 1); row.el.remove(); draw(); add.focus(); })),
+        chips,
+        h("div", { class: "peak-times" }, h("span", null, "De"), start, h("span", null, "a"), end, h("span", { class: "muted" }, "o vacío: todo el día")),
+        h("div", { class: "peak-times" }, amount, kind),
+        said, error),
+    };
+    const describe = () => {
+      date.hidden = when.value !== "date";
+      chips.hidden = when.value === "date";
+      const one = read();
+      const text = !problem(one) && bonusText(one, person);
+      said.textContent = text ? `${sentence(text.when)}: ${text.much}.` : "";
+    };
+    row.el.addEventListener("input", () => { error.hidden = true; describe(); });
+    describe();
+    rows.push(row);
+    listing.append(row.el);
+    draw();
+    if (focus) when.focus();
+  }
+  const draw = () => { empty.hidden = rows.length > 0; add.disabled = rows.length >= MAX_BONUSES; };
+  const add = button("Agregar bono", { iconName: "plus", onClick: () => addRow(undefined, true) });
+
+  const field = { name: "bonuses", input: add, el: h("div", { class: "stack" }, empty, listing, h("div", null, add)), get value() { return rows.map((row) => row.value()); }, set value(next) { rows.length = 0; listing.replaceChildren(); for (const bonus of next) addRow(bonus); draw(); }, setError() {} };
+  field.value = person.bonuses;
+
+  const form = createForm({
+    fields: [field], draftKey: `bonuses-${person.id}`, onStale: reload, foot: "dialog-foot", submitLabel: "Guardar",
+    validate() {
+      const wrong = rows.map((row) => row.check()).filter(Boolean);
+      wrong[0]?.focus();
+      return wrong.length > 0 ? { rows: "Revisá los bonos marcados." } : {};
+    },
+    async onSubmit(values) {
+      await put(`/employee/${person.id}/bonuses`, { bonuses: values.bonuses });
+      dialog.close({ force: true });
+      toast(values.bonuses.length > 0 ? `Bonos de ${person.name} guardados.` : `${person.name} quedó sin bonos.`);
+      reload();
+    },
+  });
+  const dialog = openDialog({ title: `Bonos de ${person.name}`, isDirty: form.isDirty, isBusy: () => form.busy, body: [
+    h("p", { class: "muted" }, "Lo que gana de más algunos días. Si coinciden varios, se suman. No cambian a quién elige el planificador."),
+    missing && notice("info", missing), form.el, h("p", { class: "field-hint" }, `Solo sirven para calcular el costo. ${ESTIMATE}`)] });
+}

@@ -60,6 +60,7 @@ export const EXACT = {
   "The employee does not have that role": "Ya no tenía ese puesto.",
   "The employee still has upcoming shifts with that role": "Todavía tiene turnos desde hoy en adelante con ese puesto. Cambialos o borralos en la semana y después sacale el puesto.",
   "The employee still has upcoming shifts in the current branch": "Todavía tiene turnos desde hoy en adelante en esta sucursal. Borralos en la semana antes de cambiarle la sucursal.",
+  "That amount is not for the way they are paid": "Ese monto no corresponde a su forma de pago. Actualizá la página y probá de nuevo.",
   "There is already a block for that employee on that date": "Ese día ya estaba bloqueado.",
   "The employee is not active": "Esa persona no está activa. Reactivala en su ficha.",
   "The employee still has published shifts. Remove them and publish the week first": "Todavía tiene turnos publicados de hoy en adelante. Sacalos de la semana, publicá el cambio y probá de nuevo.",
@@ -125,7 +126,7 @@ export const PATTERNS = [
 
 const FIELD_NAMES = {
   name: "Nombre", company_name: "Nombre de la empresa", address: "Dirección", email: "Correo", password: "Contraseña", new_password: "Contraseña nueva",
-  current_password: "Contraseña actual", hourly_wage: "Valor hora", monthly_hours: "Horas por mes", minimum_staff: "Mínimo", maximum_staff: "Máximo",
+  current_password: "Contraseña actual", hourly_wage: "Valor hora", monthly_salary: "Sueldo", pay_type: "Cómo cobra", amount: "Cuánto", monthly_hours: "Horas por mes", minimum_staff: "Mínimo", maximum_staff: "Máximo",
   opening: "Apertura", closing: "Cierre", opening_time: "Apertura", closing_time: "Cierre", start_date_time: "Entrada", end_date_time: "Salida", date: "Fecha",
   locked_date: "Fecha", lock_reason: "Motivo", note: "Nota", role_id: "Puesto", employee_id: "Persona", branch_id: "Sucursal", area_id: "Área", week_start: "Semana", token: "Enlace", title: "Título", body: "Mensaje", first_date: "Desde", last_date: "Hasta", answer: "Respuesta", new_email: "Correo nuevo", time_zone: "Zona horaria", currency: "Moneda",
 };
@@ -165,6 +166,9 @@ const VALIDATION = {
   extra_forbidden: () => "El servidor no acepta este dato.",
   control_characters: () => "Tiene caracteres que no se pueden usar, como saltos de línea.",
   local_minutes: () => "Escribí una hora en horas y minutos, por ejemplo 18:30.",
+  bonus_when: () => "Elegí días de la semana o una fecha para el bono.",
+  bonus_times: () => "El horario del bono tiene que terminar a otra hora de la que empieza.",
+  bonus_percent: () => "El porcentaje puede ser hasta 1000.",
   multiple_of: () => "Tiene que ir de media en media hora.",
   time_zone: () => "Elegí una zona horaria de la lista.",
   password_obvious: () => "Es demasiado fácil de adivinar. Probá con una frase corta.",

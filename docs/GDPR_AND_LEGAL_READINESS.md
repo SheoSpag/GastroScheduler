@@ -16,7 +16,7 @@
 | | Why | Who sees it | How long |
 |---|---|---|---|
 | Name, job, contracted hours | to plan | owner, manager of the branch | until they are erased |
-| Hourly wage (optional) | to calculate cost | owner, manager of the branch. **Never** other employees | the same |
+| Hourly wage or monthly salary, and bonuses (optional) | to estimate what a week costs. It is not payroll | owner, manager of the branch. **Never** employees: the portal does not show them, not even their own | the same |
 | Shifts and published versions | the plan | the same, and each person theirs | `retention_months` of each company, if it chooses one |
 | Absences: wish, holiday, **sick** | not to plan them | the same, and each person theirs | the same |
 | "16 or 17 years old" | rules for minors | owner, manager | until they are erased |
@@ -38,7 +38,8 @@ Not collected: date of birth, address, telephone, identity number, bank account,
 | Correction (16) | the manager; each one their email and language |
 | Erasure (17) | deleting a person removes their data and leaves the published shifts without a name. A company, from the console |
 | Limited time (5) | `retention_months` deletes shifts, absences, requests and versions every hour. **It comes switched off: the company chooses** |
-| Minimum data (5) | wage and email are optional; employees do not see drafts, wages nor reasons of others |
+| Minimum data (5) | pay and email are optional; employees do not see drafts, pay nor reasons of others |
+| Access of the employee (15) | the copy that they download themselves leaves out their pay and says so. The complete one is downloaded by the manager, who gives it to them |
 | Security (32) | [SECURITY_AUDIT.md](SECURITY_AUDIT.md) |
 | Record of who sees or changes | *Actividad*, also of what the support does |
 | Links to privacy, imprint and terms | `PRIVACY_URL`, `IMPRINT_URL`, `TERMS_URL`, on the login page |
@@ -78,6 +79,7 @@ The application **checks some rules and does not guarantee that a plan is legal*
 4. Terms: what is promised, up to 24 h of data that can be lost, that it is not a record of hours nor a guarantee of legality, liability.
 5. Whether "sick" is kept.
 6. Whether an impact assessment is necessary (article 35), and the record of activities (article 30).
+7. Whether the copy that an employee downloads may leave out their pay and say where to ask for it (article 15), as it does now.
 
 **You decide:** the legal form of the business; the providers, all of them in the EU with a signed contract; how long the backups are kept; which `retention_months` is recommended.
 

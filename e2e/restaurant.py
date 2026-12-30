@@ -6,6 +6,7 @@ A restaurant from its sign-up to a change in a week that was already published, 
 The server must be a throwaway one with MAIL_PROVIDER=log and ALLOW_SIGNUP=true: the links of the emails are read
 from its log. It creates two new companies each time, so it can be repeated on the same database.
 """
+import csv
 import argparse
 import pathlib
 import re
@@ -13,6 +14,8 @@ import time
 from datetime import date, timedelta
 
 from playwright.sync_api import expect, sync_playwright
+
+expect.set_options(timeout=15000)
 
 PASSWORD = "un-turno-de-noche"
 AREAS = {"Cocina": (1, 3, ["Cocinero", "Ayudante"]), "Salón": (1, 4, ["Camarero"]), "Barra": (1, 2, ["Bartender"])}
@@ -26,6 +29,29 @@ EMOJIS = {
     "🍸": ["Barra", "Bar", "Theke"], "🧽": ["Spüle", "Spuele", "SPÜLKÜCHE", "Lavaggio", "Dishwashing"], "🍳": ["Cocina", "Küche", "Kitchen", "Cucina"], "🍰": ["Kuchentheke", "Postres"],
     "🍽️": ["Zona Ñandú", "Embarque", "Panel", "123", ""],
 }
+
+# (what they are paid, their shifts as [day, from, to] in hours, the cost of each one, what is left without a shift). The week starts on 2027-01-04.
+FRIDAY, HOURLY, SALARY = [4, 18, 26], {"pay_type": "hourly", "hourly_wage": 10, "monthly_hours": 160}, {"pay_type": "salary", "monthly_salary": 2600, "monthly_hours": 160}
+ALL_DAY = {"on_date": None, "start_time": None, "end_time": None}
+PAY = [
+    (HOURLY, [], [[0, 10, 18]], [80], 0),
+    # A shift that crosses midnight only gets the hours of that day; the amount per shift is of the day on which it starts
+    (HOURLY, [{**ALL_DAY, "kind": "per_hour", "amount": 2, "week_days": [4]}], [FRIDAY], [92], 0),
+    (HOURLY, [{**ALL_DAY, "kind": "percent", "amount": 50, "week_days": [5]}], [FRIDAY], [90], 0),
+    (HOURLY, [{**ALL_DAY, "kind": "per_shift", "amount": 30, "week_days": [4]}], [FRIDAY], [110], 0),
+    (HOURLY, [{**ALL_DAY, "kind": "per_shift", "amount": 30, "week_days": [5]}], [FRIDAY], [80], 0),
+    (HOURLY, [{"kind": "per_hour", "amount": 3, "week_days": [4], "on_date": None, "start_time": "22:00:00", "end_time": "02:00:00"}], [FRIDAY], [92], 0),
+    (HOURLY, [{**ALL_DAY, "kind": "per_hour", "amount": 1, "week_days": None, "on_date": "2027-01-09"}], [FRIDAY], [82], 0),
+    # The night of the last day goes on into the Monday that comes after
+    (HOURLY, [{**ALL_DAY, "kind": "per_hour", "amount": 1, "week_days": [0]}], [[6, 18, 26]], [82], 0),
+    # Several are added up, and percentages are always of the base
+    (HOURLY, [{**ALL_DAY, "kind": "percent", "amount": 10, "week_days": [0]}, {**ALL_DAY, "kind": "percent", "amount": 10, "week_days": [0]}, {**ALL_DAY, "kind": "per_hour", "amount": 1, "week_days": [0]}], [[0, 10, 20]], [130], 0),
+    # A salary costs the same with any hours
+    (SALARY, [], [[0, 10, 18], [1, 10, 14]], [400, 200], 0),
+    (SALARY, [], [[day, 10, 20] for day in range(6)], [100] * 6, 0),
+    (SALARY, [{**ALL_DAY, "kind": "percent", "amount": 100, "week_days": [0]}], [[0, 10, 18]], [730], 0),
+    (SALARY, [], [], [], 600),
+]
 
 
 class Restaurant:
@@ -113,6 +139,59 @@ class Restaurant:
                 box.get_by_label("Nombre").fill("Barra")
                 box.get_by_role("button", name="Guardar").click()
                 expect(card("Barra").locator(".dept-mark")).to_have_text("🍕")
+
+    def pay(self, page, branch, people):
+        """The cost is worked out in one place and every screen shows the same. The team never sees it."""
+        found = page.evaluate("""async (cases) => {
+            const path = [...document.querySelectorAll("link[rel=modulepreload]")].map((item) => item.getAttribute("href")).find((href) => href.endsWith("/pay.js"));
+            const { costsOf } = await import(path);
+            return cases.map(([pay, bonuses, shifts]) => {
+                const people = new Map([[1, { id: 1, is_active: true, ...pay, bonuses }], [2, { id: 2, is_active: true, pay_type: "hourly", hourly_wage: null, bonuses: [] }]]);
+                const placed = [...shifts, [0, 1, 2]].map(([day, from, to], i) => ({ day, start: (day * 24 + from) * 60, end: (day * 24 + to) * 60, shift: { id: i, employee_id: i < shifts.length ? 1 : 2 } }));
+                const { items, unassigned } = costsOf("2027-01-04", placed, people);
+                return [shifts.map((_, i) => items.get(i).base + items.get(i).bonus), unassigned.get(1) ?? 0];
+            });
+        }""", PAY)
+        for (*_, costs, rest), (shown, left) in zip(PAY, found):
+            assert [round(cost, 6) for cost in shown] == costs and round(left, 6) == rest, (costs, rest, shown, left)
+
+        self.go(page, f"/equipo/persona?id={people['Lucía Fernández']}")
+        page.get_by_role("button", name="Editar", exact=True).click()
+        page.locator("dialog").get_by_label("Sueldo fijo mensual").check()
+        expect(page.locator("dialog").get_by_label(re.compile("Valor hora"))).to_be_hidden()
+        page.locator("dialog").get_by_label(re.compile("Sueldo mensual bruto")).fill("2.600")
+        expect(page.locator("dialog").get_by_text(re.compile(r"Son €\s*600 por semana"))).to_be_visible()
+        page.locator("dialog").get_by_role("button", name="Guardar").click()
+        expect(page.get_by_text("€ 2.600 por mes")).to_be_visible()
+        page.get_by_role("button", name="Cambiar los bonos").click()
+        page.locator("dialog").get_by_role("button", name="Agregar bono").click()
+        page.locator("dialog").get_by_role("button", name="Guardar").click()
+        expect(page.locator("dialog").get_by_text("Marcá al menos un día.")).to_be_visible()
+        for day in ("sábado", "domingo"):
+            page.locator("dialog").get_by_label(day, exact=True).check(force=True)
+        page.locator("dialog").get_by_label("Cuánto").fill("25")
+        page.locator("dialog").get_by_label("Cómo se calcula").select_option("percent")
+        expect(page.locator("dialog").get_by_text("Los sábados y domingos: 25 % más por hora (€ 4,06).")).to_be_visible()
+        page.locator("dialog").get_by_role("button", name="Guardar").click()
+        expect(page.get_by_text("Bonos de Lucía Fernández guardados.")).to_be_visible()
+
+        # Somebody with a salary and without shifts
+        self.api(page, "POST", "/employee/", {"name": "Greta Lang", "monthly_hours": 80, "pay_type": "salary", "monthly_salary": 1300, "branch_id": branch})
+        page.reload()  # she was not added from the page, which keeps what it has just read for a few seconds
+        totals = {}
+        for name, address, card in (("panel", f"/panel?semana={self.monday}", ".card"), ("analysis", f"/analisis?semana={self.monday}&ver=costo", ".metric"), ("planner", f"/planificador?semana={self.monday}", ".metric")):
+            self.go(page, address)
+            totals[name] = page.locator(card, has_text="Costo laboral").locator(".metric-value").first.inner_text()
+        self.go(page, f"/semana?semana={self.monday}")
+        text = page.locator("div", has_text=re.compile(r"^€\s*[\d.]+\s*en sueldos")).last.inner_text()
+        totals["shifts"] = re.match(r"€\s*[\d.]+", text).group(0)
+        assert "(€ 300 de quienes no tienen turnos)" in text.replace("\xa0", " "), text
+        page.get_by_role("button", name="Compartir").click()
+        with page.expect_download() as download:
+            page.get_by_role("menuitem", name="Descargar la semana").click()
+        rows = list(csv.reader(pathlib.Path(download.value.path()).read_text(encoding="utf-8-sig").splitlines(), delimiter=";"))
+        total = sum(float(row[rows[0].index("Costo")].replace(",", ".") or 0) for row in rows[1:])
+        assert {int(re.sub(r"\D", "", text)) for text in totals.values()} == {round(total)}, (totals, total)
 
     def sign_in(self, page, login, password=PASSWORD):
         page.get_by_label("Correo o usuario").fill(login)
@@ -270,6 +349,9 @@ class Restaurant:
         expect(manager.get_by_text("Turno guardado.")).to_be_visible()
         assert self.api(manager, "GET", f"/shift/{mine['id']}")["is_pinned"]
         self.done("The manager corrects the draft", manager)
+        self.pay(manager, branch, people)
+        self.done("A salary and a bonus: every screen shows the same cost", manager)
+        self.go(manager, f"/semana?semana={self.monday}")
 
         manager.get_by_role("button", name="Publicar semana").click()
         manager.get_by_text("Ver los cambios").wait_for()

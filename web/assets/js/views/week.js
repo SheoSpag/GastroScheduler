@@ -1,6 +1,6 @@
 // Turnos: carga los datos y reparte el trabajo entre la semana, el mes, la lista, la vista por día y los diálogos.
 import { download, toCsv } from "../csv.js";
-import { buildModel, fetchWeeks, metricsOf } from "../data.js";
+import { buildModel, costOf, fetchWeeks, metricsOf } from "../data.js";
 import { DAYS, addDays, clock, diffDays, firstWeekOf, isIsoDate, lastOfMonth, mondayOf, monthLabel, monthOfWeek, today, weekLabelLong, weekday } from "../dates.js";
 import { h, replace } from "../dom.js";
 import { hours, moneyWhole, num, plural, sentence } from "../format.js";
@@ -10,6 +10,7 @@ import { openMenu } from "../menu.js";
 import { rewrite } from "../router.js";
 import { isOwner, store } from "../store.js";
 import { areaMark, button, createLoader, emptyState, monthPicker, notice, segmented, toast, weekPicker } from "../ui.js";
+import { costGaps } from "./common.js";
 import { needsSetup, onboarding } from "./onboarding.js";
 import { openShiftDialog } from "./shift-dialog.js";
 import { renderDay } from "./week-day.js";
@@ -192,7 +193,7 @@ export function mount(main, { params, signal }) {
       h("div", null, h("strong", null, hours(totals.hours)), partial ? "con este filtro" : `de ${num(totals.contracted)} de contrato`),
       h("div", null, h("strong", null, num(totals.shifts)), totals.shifts === 1 ? "turno" : "turnos"),
       h("div", null, h("strong", null, num(totals.people)), `de ${plural(model.people.filter((person) => !person.gone).length, "persona", "personas")} con turnos`),
-      totals.cost > 0 && h("div", null, h("strong", null, moneyWhole(totals.cost)), "en sueldos", totals.unpriced > 0 && ` (falta el valor hora de ${plural(totals.unpriced, "persona", "personas")})`, totals.gone > 0 && ` (sin ${plural(totals.gone, "persona", "personas")} que ya no ${totals.gone === 1 ? "está" : "están"} en la sucursal)`),
+      totals.cost > 0 && h("div", null, h("strong", null, moneyWhole(totals.cost)), "en sueldos", totals.unassigned > 0 && ` (${moneyWhole(totals.unassigned)} de quienes no tienen turnos)`, costGaps(totals) && `. ${costGaps(totals)}`),
       h("div", { class: "saved" }, icon("check", 16), "Se guarda solo. El equipo lo ve cuando publicás"));
   }
 
@@ -214,7 +215,8 @@ export function mount(main, { params, signal }) {
   function exportCsv() {
     const { from, weeks } = rangeOf();
     const month = monthOfWeek(state.monday);
-    const rows = [["Fecha", "Día", "Persona", "Puesto", "Área", "Entrada", "Salida", "Horas", "Horas pagas", "Valor hora", "Costo"]];
+    let count = 0;
+    const rows = [["Fecha", "Día", "Persona", "Puesto", "Área", "Entrada", "Salida", "Horas", "Horas pagas", "Valor hora", "Costo", "De eso, bonos"]];
     for (let i = 0; i < weeks; i++) {
       const model = buildModel(addDays(from, 7 * i), state.data, state);
       const shown = new Set(model.people.map((person) => person.id));
@@ -223,13 +225,17 @@ export function mount(main, { params, signal }) {
         const person = model.employees.get(item.shift.employee_id);
         const length = (item.end - item.start) / 60;
         const paid = paidHours(item.end - item.start, person);
-        const wage = typeof person.hourly_wage === "number" ? person.hourly_wage : "";
-        rows.push([item.shift.date, sentence(DAYS[item.day]), person.name, model.roleName(item.shift.role_id), model.styleOf(item.areaId).area?.name ?? "", clock(item.start), clock(item.end), length, paid, wage, wage === "" ? "" : paid * wage]);
+        count += 1;
+        rows.push([item.shift.date, sentence(DAYS[item.day]), person.name, model.roleName(item.shift.role_id), model.styleOf(item.areaId).area?.name ?? "", clock(item.start), clock(item.end), length, paid, person.hourly_wage ?? "", costOf(model, item) ?? "", model.costs.items.get(item.shift.id)?.bonus ?? ""]);
+      }
+      // So that the column adds up to the cost of the screen
+      if (!model.areaId && !model.roleId && (!isMonth() || monthOfWeek(model.monday) === month)) for (const person of model.people.filter((one) => model.costs.unassigned.has(one.id))) {
+        rows.push([model.monday, "Semana sin turnos", person.name, "Sueldo fijo sin asignar", "", "", "", 0, 0, "", model.costs.unassigned.get(person.id), 0]);
       }
     }
-    if (rows.length === 1) return toast("No hay turnos para descargar con estos filtros.", "bad");
+    if (count === 0) return toast("No hay turnos para descargar con estos filtros.", "bad");
     download(`turnos-${isMonth() ? month : state.monday}.csv`, toCsv(rows));
-    toast(`Planilla descargada: ${plural(rows.length - 1, "turno", "turnos")}.`);
+    toast(`Planilla descargada: ${plural(count, "turno", "turnos")}.`);
   }
 
   onGenerationChange((change) => {

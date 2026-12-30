@@ -4,6 +4,7 @@ import { NO_AREA, styleAreas } from "./area-style.js";
 import { DAY_MINUTES, addDays, clock, diffDays, mondayOf, now, today } from "./dates.js";
 import { byName, fold, num } from "./format.js";
 import { analyseWeek, merge, openIntervals, paidHours, rulesFor, weeklyHours } from "./hours.js";
+import { costsOf, hourBase } from "./pay.js";
 import { share } from "./recent.js";
 import { lockText } from "./views/week-parts.js";
 
@@ -95,6 +96,7 @@ export function buildModel(monday, data, { areaId = null, roleId = null, query =
     roleName: (id) => roles.get(id)?.name ?? "Puesto borrado",
     isClosed: (day) => Boolean(data.settings.find((item) => item.week_day === ((day % 7) + 7) % 7)?.is_closed),
     isEmpty: analysis.placed.length === 0,
+    costs: costsOf(monday, analysis.placed, employees),
     today: today(),
   };
   model.problems = problemsOf(model);
@@ -133,6 +135,12 @@ function problemsOf(model) {
   return problems;
 }
 
+/** What a shift costs, with its bonuses, or null when it is not known what that person earns. */
+export function costOf(model, item) {
+  const cost = model.costs.items.get(item.shift.id);
+  return cost ? cost.base + cost.bonus : null;
+}
+
 /** The figures of a week, for the people and areas that the model shows. Of who moved to another branch, neither the contract nor the wage is known here. */
 export function metricsOf(model) {
   const items = model.placed.filter(model.matches);
@@ -141,21 +149,24 @@ export function metricsOf(model) {
   const missing = cells.reduce((sum, cell) => sum + cell.missing, 0);
   const personOf = (item) => model.employees.get(item.shift.employee_id);
   const paid = (item) => paidHours(item.end - item.start, personOf(item));
-  const wage = (item) => personOf(item)?.hourly_wage;
-  const priced = items.filter((item) => typeof wage(item) === "number");
+  const priced = items.filter((item) => costOf(model, item) !== null);
   const hours = items.reduce((sum, item) => sum + hoursOf(item), 0);
   const pricedHours = priced.reduce((sum, item) => sum + paid(item), 0);
-  const cost = priced.reduce((sum, item) => sum + paid(item) * wage(item), 0);
+  const worked = priced.reduce((sum, item) => sum + costOf(model, item), 0);
+  // The salaries of who did not work belong to no area, so they only appear when all of them are looked at.
+  const unassigned = model.areaId || model.roleId ? 0 : model.people.reduce((sum, person) => sum + (model.costs.unassigned.get(person.id) ?? 0), 0);
   const people = new Set(items.map((item) => item.shift.employee_id));
   const contracted = model.people.filter((person) => person.is_active).reduce((sum, person) => sum + weeklyHours(person.monthly_hours), 0);
   const gone = items.filter((item) => model.employees.get(item.shift.employee_id).gone);
   return {
-    hours, cost, required, missing, people: people.size, shifts: items.length,
+    hours, cost: worked + unassigned, unassigned, pricedHours, required, missing, people: people.size, shifts: items.length,
     shortDays: new Set(model.areas.flatMap((area) => model.coverage.get(area.id).flatMap((cell, day) => (cell.missing > 0 ? [day] : [])))).size,
     coverage: required > 0 ? 1 - missing / required : null,
     unpriced: new Set(items.filter((item) => !priced.includes(item) && !gone.includes(item)).map((item) => item.shift.employee_id)).size,
     gone: new Set(gone.map((item) => item.shift.employee_id)).size,
-    costPerHour: pricedHours > 0 ? cost / pricedHours : null,
+    // Percentages of an hour whose value is not known: a salary without hours of contract.
+    baseless: new Set(priced.map(personOf).filter((person) => hourBase(person) === null && person.bonuses.some((bonus) => bonus.kind === "percent")).map((person) => person.id)).size,
+    costPerHour: pricedHours > 0 ? worked / pricedHours : null,
     average: people.size > 0 ? hours / people.size : null,
     contracted,
     use: contracted > 0 ? items.filter((item) => !gone.includes(item)).reduce((sum, item) => sum + paid(item), 0) / contracted : null,

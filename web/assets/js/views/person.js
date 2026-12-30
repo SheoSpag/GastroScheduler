@@ -1,18 +1,20 @@
 // Ficha de una persona: contrato y puestos, horas de las últimas semanas, turnos que vienen y ausencias.
 import { NO_AREA, styleAreas } from "../area-style.js";
 import { chart } from "../charts.js";
-import { buildModel, fetchWeeks, stageOf } from "../data.js";
+import { buildModel, costOf, fetchWeeks, stageOf } from "../data.js";
 import { DAYS_SHORT, addDays, dayNumber, mondayOf, monthShort, numericDate, shortDate, today, weekLabel, weekLabelLong } from "../dates.js";
 import { h, replace } from "../dom.js";
-import { hours, money, moneyWhole, num, plural, sentence } from "../format.js";
+import { hours, moneyWhole, num, plural, sentence } from "../format.js";
 import { paidHours, weeklyHours } from "../hours.js";
 import { icon } from "../icons.js";
 import { openMenu } from "../menu.js";
+import { amountOf, isSalaried } from "../pay.js";
 import { setLeaveGuard, link, navigate } from "../router.js";
 import { currentBranch, store } from "../store.js";
 import { areaMark, avatar, button, cardHead, createLoader, emptyState, iconButton, linkButton, notice, pageHead, status, tabs } from "../ui.js";
 import { roleTags, withoutBranch } from "./common.js";
 import { ACCESS, MAIL_FAILED, downloadPerson, openAccessDialog, setActive } from "./access.js";
+import { ESTIMATE, bonusText, openBonusesDialog, payText } from "./pay-dialogs.js";
 import { openShiftDialog } from "./shift-dialog.js";
 import { todayOf } from "./team.js";
 import { locksPanel, openAbsenceDialog, openEmployeeDialog, removePerson } from "./team-dialogs.js";
@@ -76,7 +78,6 @@ export function mount(main, { params, signal }) {
     const total = (model) => own(model).reduce((sum, item) => sum + paidHours(item.end - item.start, person), 0);
     const current = models[BACK];
     const worked = total(current);
-    const priced = typeof person.hourly_wage === "number";
     return h("div", { class: "split" },
       h("div", { class: "split-col" },
         h("section", { class: "card" }, cardHead("Esta semana", h("a", { href: link("/semana", { semana: current.monday }) }, "Ver en Turnos")),
@@ -94,11 +95,23 @@ export function mount(main, { params, signal }) {
           h("dl", { class: "facts" },
             h("div", null, h("dt", null, "Sucursal"), h("dd", null, currentBranch()?.address)),
             h("div", null, h("dt", null, "Horas de contrato"), h("dd", null, `${person.monthly_hours} por mes, ${hours(contract)} por semana`)),
-            h("div", null, h("dt", null, "Valor hora"), h("dd", null, priced ? money(person.hourly_wage) : "Sin cargar")),
-            h("div", null, h("dt", null, "Costo de esta semana"), h("dd", null, priced ? moneyWhole(worked * person.hourly_wage) : "Hace falta el valor hora")),
             person.is_minor && h("div", null, h("dt", null, "Edad"), h("dd", null, "16 o 17 años")))),
+        payCard(person, current),
         accessCard(person),
         nextAbsence()));
+  }
+
+  function payCard(person, model) {
+    const known = amountOf(person) !== null;
+    const items = model.placed.filter((item) => item.shift.employee_id === id);
+    const cost = items.reduce((sum, item) => sum + (costOf(model, item) ?? 0), model.costs.unassigned.get(id) ?? 0);
+    const bonus = items.reduce((sum, item) => sum + (model.costs.items.get(item.shift.id)?.bonus ?? 0), 0);
+    return h("section", { class: "card" }, cardHead("Paga", button("Bonos", { kind: "quiet", "aria-label": "Cambiar los bonos", "data-focus-key": "bonuses", onClick: () => openBonusesDialog(person, { reload }) })),
+      h("dl", { class: "facts" },
+        h("div", null, h("dt", null, isSalaried(person) ? "Sueldo fijo, bruto" : "Valor hora"), h("dd", null, payText(person) ?? "Sin cargar")),
+        h("div", null, h("dt", null, "Costo de esta semana"), h("dd", null, !known ? `Hace falta ${isSalaried(person) ? "el sueldo" : "el valor hora"}` : model.isEmpty ? "La semana no tiene turnos" : moneyWhole(cost), known && bonus > 0 && h("span", { class: "cell-sub" }, `De eso, ${moneyWhole(bonus)} de bonos`)))),
+      person.bonuses.length > 0 && h("ul", { class: "plain-list" }, person.bonuses.map((one) => { const text = bonusText(one, person); return h("li", { class: "line" }, h("div", { class: "grow" }, h("strong", null, text.when), h("span", { class: "cell-sub" }, text.much))); })),
+      h("p", { class: "field-hint" }, ESTIMATE));
   }
 
   function accessCard(person) {

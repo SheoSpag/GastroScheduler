@@ -4,7 +4,7 @@ import { addDays, diffDays, isIsoDate, shortDate, numericDate, today } from "../
 import { confirmDialog, openDialog } from "../dialogs.js";
 import { h, replace } from "../dom.js";
 import { changesOf, checkField, choiceField, createForm, integerError, nameError, selectField, textField } from "../forms.js";
-import { currencySign, decimalForInput, hours, list, parseDecimal, plural } from "../format.js";
+import { currencySign, decimalForInput, hours, list, moneyWhole, parseDecimal, plural } from "../format.js";
 import { weeklyHours } from "../hours.js";
 import { icon } from "../icons.js";
 import { isOwner, store } from "../store.js";
@@ -19,7 +19,21 @@ export function openEmployeeDialog({ data, branchId, reload, person }) {
 
   const name = textField({ name: "name", label: "Nombre y apellido", value: person?.name ?? "", maxlength: 120, "data-autofocus": true });
   const monthly = textField({ name: "monthly_hours", label: "Horas por mes", value: person?.monthly_hours ?? "", inputmode: "numeric", maxlength: 3, class: "short" });
+  const pay = choiceField({ name: "pay_type", legend: "Cómo cobra", options: [{ value: "hourly", label: "Por hora" }, { value: "salary", label: "Sueldo fijo mensual" }], value: person?.pay_type ?? "hourly", class: "inline-choices" });
   const wage = textField({ name: "hourly_wage", label: `Valor hora en ${currencySign}`, optional: true, value: decimalForInput(person?.hourly_wage), inputmode: "decimal", maxlength: 14, class: "short" });
+  const salary = textField({ name: "monthly_salary", label: `Sueldo mensual bruto en ${currencySign}`, optional: true, value: decimalForInput(person?.monthly_salary), inputmode: "decimal", maxlength: 14, class: "short" });
+  const payHint = h("p", { class: "field-hint", "aria-live": "polite" });
+  const drawPay = () => {
+    const fixed = pay.value === "salary";
+    wage.el.hidden = fixed;
+    salary.el.hidden = !fixed;
+    const amount = parseDecimal(salary.value.trim() || "x");
+    payHint.hidden = !fixed;
+    payHint.textContent = !fixed ? "" : `${amount >= 0 ? `Son ${moneyWhole((amount * 12) / 52)} por semana, trabaje las horas que trabaje.` : "El del contrato, antes de los descuentos."} Las horas de contrato siguen haciendo falta: el planificador no se pasa de ellas.`;
+  };
+  pay.el.addEventListener("change", drawPay);
+  salary.input.addEventListener("input", drawPay);
+  drawPay();
   const weekly = h("p", { class: "field-hint", "aria-live": "polite" });
   const drawWeekly = () => { weekly.textContent = /^\d{1,3}$/.test(monthly.value.trim()) ? `Son ${hours(weeklyHours(Number(monthly.value)))} por semana. Al generar, nunca se pasa de esa cantidad.` : "Las del contrato. Se reparten en partes iguales entre las semanas del año."; };
   monthly.input.addEventListener("input", drawWeekly);
@@ -34,7 +48,7 @@ export function openEmployeeDialog({ data, branchId, reload, person }) {
 
   const minor = checkField({ name: "is_minor", label: "Tiene 16 o 17 años", value: person?.is_minor ?? false, hint: "Trabaja solo entre las 6 y las 22, con más pausa y más descanso. El planificador no le asigna turnos: se cargan a mano. Con menos de 16 rigen otras reglas, que la app no revisa." });
 
-  const fields = [name, monthly, wage, roles, minor];
+  const fields = [name, monthly, pay, wage, salary, roles, minor];
   let branch = null;
   const moveNotice = h("div");
   if (editing && isOwner() && store.branches.length > 1) {
@@ -50,13 +64,16 @@ export function openEmployeeDialog({ data, branchId, reload, person }) {
   const form = createForm({
     draftKey: editing ? `employee-${person.id}` : `employee-new-${branchId}`,
     onStale: reload, fields, submitLabel: editing ? "Guardar" : "Agregar al equipo", foot: "dialog-foot",
-    layout: [name.el, h("div", { class: "field-row field-row-wide" }, monthly.el, wage.el), weekly, roles.el, minor.el, branch?.el, moveNotice],
+    layout: [name.el, monthly.el, weekly, pay.el, wage.el, salary.el, payHint, roles.el, minor.el, branch?.el, moveNotice],
     validate: (values) => ({
       name: nameError(values.name), monthly_hours: integerError(values.monthly_hours, 0, 744),
-      hourly_wage: values.hourly_wage.trim() && Number.isNaN(parseDecimal(values.hourly_wage)) ? "Escribí un monto, por ejemplo 14,50." : null,
+      hourly_wage: values.pay_type === "hourly" && values.hourly_wage.trim() && Number.isNaN(parseDecimal(values.hourly_wage)) ? "Escribí un monto, por ejemplo 14,50." : null,
+      monthly_salary: values.pay_type === "salary" && values.monthly_salary.trim() && Number.isNaN(parseDecimal(values.monthly_salary)) ? "Escribí un monto, por ejemplo 2600." : null,
     }),
     async onSubmit(values) {
-      const body = { name: values.name.trim(), monthly_hours: Number(values.monthly_hours), hourly_wage: values.hourly_wage.trim() ? parseDecimal(values.hourly_wage) : null, is_minor: values.is_minor };
+      // Only the amount of the way they are paid
+      const amount = (type, text) => (values.pay_type === type && text.trim() ? parseDecimal(text) : null);
+      const body = { name: values.name.trim(), monthly_hours: Number(values.monthly_hours), is_minor: values.is_minor, pay_type: values.pay_type, hourly_wage: amount("hourly", values.hourly_wage), monthly_salary: amount("salary", values.monthly_salary) };
       const moving = branch && Number(values.branch_id) !== branchId;
       if (saved) {
         const changes = changesOf(saved, { ...body, branch_id: moving ? Number(values.branch_id) : branchId });

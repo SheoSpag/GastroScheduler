@@ -10,7 +10,7 @@ from app.crud.publication import _revision
 from app.auth.scope import visible
 from app.db.db import Base
 from app.exceptions.customError import CustomError
-from app.models import Account, Announcement, Area, AuditEntry, Branch, Company, DaySettings, Employee, Lock, PublishedShift, Role, ScheduleVersion, Shift, TimeOffRequest
+from app.models import Account, Announcement, Area, AuditEntry, Branch, Company, DaySettings, Employee, EmployeeBonus, Lock, PublishedShift, Role, ScheduleVersion, Shift, TimeOffRequest
 from app.models.account import EMPLOYEE
 from main import app
 from tests.conftest import add_account, client_of
@@ -57,6 +57,7 @@ REQUESTS = {
     ("POST", "/branch/{branch_id}/announcements"): ({"title": "New", "body": "Text"}, 201, 201),
     ("DELETE", "/announcement/{announcement_id}"): (None, 204, 204),
     ("PUT", "/area/{area_id}/peaks"): ({"peaks": [{"week_day": 4, "start_time": "20:00", "end_time": "23:00", "minimum_staff": 2}]}, 200, 200),
+    ("PUT", "/employee/{employee_id}/bonuses"): ({"bonuses": [{"kind": "percent", "amount": 25, "week_days": [6]}]}, 200, 200),
     ("POST", "/employee/{employee_id}/invite"): ({"email": "invited@example.com"}, 200, 200),
     ("DELETE", "/employee/{employee_id}/access"): (None, 204, 204),
     ("GET", "/employee/{employee_id}/export"): (None, 200, 200),
@@ -161,7 +162,7 @@ def world(db):
     for number, company_id in ((1, 1), (2, 1), (3, 2)):
         area = Area(name=f"Area {number}", opening_time=time(), closing_time=time(), minimum_staff=0, maximum_staff=5)
         role = Role(name=f"Role {number}", area=area)
-        employee = Employee(name=f"Employee {number}", hourly_wage=10, monthly_hours=100, roles=[role])
+        employee = Employee(name=f"Employee {number}", hourly_wage=10, monthly_hours=100, roles=[role], bonuses=[EmployeeBonus(kind="per_shift", amount=77, week_days=[5])])
         db.add(Branch(
             address=f"Street {number}", company_id=company_id, areas=[area], employees=[employee],
             days_settings=[DaySettings(week_day=day, opening=time(), closing=time()) for day in range(7)],
@@ -284,6 +285,9 @@ def test_employees_only_see_what_is_theirs(world):
         assert (export["employee"]["id"], export["account"]["email"]) == (number, f"employee{number}@example.com")
         assert "password" not in repr(export) or "must_change_password" in export["account"]
         assert "hashed" not in repr(export)
+        # Nor what they earn: the portal never shows it
+        assert not {"pay_type", "hourly_wage", "monthly_salary", "bonuses"} & (export.keys() | export["employee"].keys())
+        assert "Pay" in export["not_included"]
     me = world["employee"].get("/auth/me").json()
     assert (me["role"], me["settings"], me["branch_id"], me["employee_name"]) == ("employee", None, None, "Employee 1")
 
