@@ -4,30 +4,35 @@ Results of 30 December 2026, on Windows 11, Python 3.12 and PostgreSQL 17. GitHu
 
 | | Result |
 |---|---|
-| Automatic tests with PostgreSQL | **618 passed**, 0 failed |
-| The same with SQLite | 597 passed, 21 skipped (they need PostgreSQL) |
-| A restaurant from beginning to end | 19 of 19 steps, on Chrome, Firefox and WebKit (the engine of Safari) |
+| Automatic tests with PostgreSQL | **771 passed**, 0 failed |
+| The same with SQLite | 744 passed, 27 skipped (they need PostgreSQL) |
+| A restaurant from beginning to end | 30 of 30 steps, on Chrome, Firefox and WebKit (the engine of Safari) |
 | 29 screens, on a computer and a telephone | none wider than the screen, no errors in the page |
-| `ruff`, `shellcheck`, `pip-audit` | nothing |
+| `ruff`, `pip-audit` | nothing. `shellcheck`, on the previous version: no script has changed since |
+| Migrations 0004 to 0007 on a copy with data: up, down and up again | no row of what there was changes |
+| The assistant of the guide, with a simulated Claude | passed, in the tests and in the three browsers |
+| **The assistant with the real Claude** | **pending**: it needs a key |
 | Backup on a local PostgreSQL | made, restored, encrypted, copied, decrypted and refused when damaged |
 | **A real deployment, restore and email** | **pending** |
 
-Nothing was removed from the 383 tests that existed. Those that changed did so because the rule had changed, such as the answer of a new field.
+Nothing was removed from the 383 tests that existed at the beginning. Those that changed did so because the rule had changed, such as the answer of a new field, or the hours of the contract, which are now a maximum and not a goal. For the application the tests always happen on 30 December 2026, because their weeks are written.
 
 ## What each one covers
 
 | Tests | Files |
 |---|---|
-| Every route as nobody, employee, manager, owner and another company; ids in the body; the record of activity (218) | `test_permissions.py` |
+| Every route as nobody, employee, manager, owner and another company; ids in the body; the record of activity (245) | `test_permissions.py` |
 | Login, links by email, sessions, invitations, end of the subscription (49) | `test_auth.py`, `test_accounts.py` |
 | Limits of attempts (18) | `test_rate_limit.py` |
-| Planner: rules, nights, rush hours, breaks, impossible weeks and their explanation, large teams (70) | `test_scheduler.py`, `test_schedule.py` |
+| Planner: rules, nights, rush hours, breaks, impossible weeks and their explanation, large teams, fewest hours, preferences (92) | `test_scheduler.py`, `test_schedule.py`, `test_planner_demand.py` |
 | Publication, versions, changes, requests, announcements, minors, clock changes (34) | `test_publication.py` |
-| Simultaneous requests, migrations and going back one version, only with PostgreSQL (21) | `test_postgres.py` |
+| Simultaneous requests, migrations and going back one version, only with PostgreSQL (27) | `test_postgres.py` |
 | Queue of emails, retries, cleaning, alerts, health (22) | `test_worker.py` |
-| Settings of production, headers, CSRF, errors (55) | `test_config.py`, `test_web.py` |
+| Settings of production, headers, CSRF, errors (60) | `test_config.py`, `test_web.py` |
 | Update, going back and restore, with a simulated `docker` (12) | `test_deploy_scripts.py` |
-| Companies, branches, areas, jobs, people, absences, console (103) | the others |
+| How many people are needed, absences of several days, swaps, preferences (50) | `test_demand.py`, `test_absences.py`, `test_swap.py`, `test_preferences.py` |
+| The guide and its assistant: what it understands, what it refuses, limits, failures (39) | `test_guide.py`, `test_assistant.py` |
+| Companies, branches, areas, jobs, people, pay, console (107) | the others |
 | Imports of the interface and translations (16) | `test_interface.py` |
 
 ## The scenario of a restaurant
@@ -35,6 +40,8 @@ Nothing was removed from the 383 tests that existed. Those that changed did so b
 `e2e/restaurant.py` opens a real browser. Next to each step, its number in the initial brief:
 
 1. A company signs up and verifies its email (1) · 2. A branch with hours (2) · 3. Areas, jobs and rush hours (3) · 4. Employees invited, with and without email (4) · 5. They activate their account, one of them in German (5) · 6. A manager enters and records an absence (6) · 7. Generates the week (7) · 8. Corrects the draft (8) · 9. Reviews it · 10. Publishes it (9) · 11. Employees are told (10) · 12. They see it on a phone (11) · 13. One asks for holidays (12) · 14. The manager approves (13) · 15. Changes the published week (14) · 16. Only whoever is affected is told (15) · 17. The owner changes the rules (16) and sees who did what · 18. **Another company and an employee reach nothing** · 19. The owner changes their email.
+
+And what came after: areas with their emoji, salary and bonuses with the same cost on every screen, people for each hour, management and preferences, two people swap shifts, absences of several days at once, hours by dragging, and a new account that reaches its first week with the guide, by answering its questions and by chatting (with `e2e/claude.py` in the place of Claude, also when it fails and when it reaches its limit).
 
 It fails if a page writes any error in the console. It found a real fault: Safari stopped responding in *Tu cuenta*.
 
@@ -62,11 +69,11 @@ It fails if a page writes any error in the console. It found a real fault: Safar
 
 ## Speed
 
-60 people, 52 weeks and 15,600 shifts, on a laptop with 8 GB:
+60 people, 52 weeks and 15,600 shifts, on a laptop with 8 GB, measured before the last changes except the planner:
 
 | | |
 |---|---|
-| Plan a week (300 shifts) | 436 ms |
+| Plan a week: 7 people in one area, 40 in three, 60 in four | 5, 9 and 14 s. It takes longer than before (less than 1 s) because it now looks for the fewest hours and shares them out: 588 h instead of 1,200 for the same need |
 | Review, publish, restore a version | 51, 112 and 129 ms |
 | Shifts of a week, of two months | 16 and 63 ms |
 | Export everything (6 MB) | 1.9 s |
@@ -81,6 +88,7 @@ Not tried: dozens of companies at the same time. The first limit will be the pla
 
 - Docker, Caddy, HTTPS and the scripts on a real server. The simulated `docker` tries the decisions of the scripts, not Docker.
 - A real mail provider, nor the spam folder.
+- The assistant with the real Claude: how well it understands people, and what it costs.
 - A real iPhone. WebKit on Windows is the same engine, not the same telephone.
 - Screen readers. Names, roles, focus and keyboard were looked at, and publishing works only with the keyboard.
 - A real restaurant with its real team. It is the most important one that is missing.

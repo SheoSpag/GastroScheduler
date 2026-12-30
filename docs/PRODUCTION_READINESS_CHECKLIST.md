@@ -4,7 +4,7 @@
 
 **The software is ready for an assisted pilot with one restaurant. The operation is not until the section [Before the first customer](#before-the-first-customer) is complete.** It is not a *production candidate*, because it has never been installed on a real server, and it cannot be called *production verified* without that.
 
-Last review: 30 December 2026, branch `saas-produccion`.
+Last review: 30 December 2026, branch `mejoras-revision-1`.
 
 ## The acceptance criteria
 
@@ -12,7 +12,7 @@ Last review: 30 December 2026, branch `saas-produccion`.
 |---|---|---|
 | **Technical** | | |
 | No P0 or P1 open in the code | ✔ verified | [audit](PRODUCTION_AUDIT.md) |
-| Critical tests pass | ✔ verified | [618 of 618](TESTING_REPORT.md) |
+| Critical tests pass | ✔ verified | [771 of 771](TESTING_REPORT.md) |
 | What existed still works | ✔ verified | the 383 earlier tests, and the scenario on three browsers |
 | Migrations | ✔ verified | on PostgreSQL 17, also from an old database and going back one version |
 | Reproducible builds | ◐ not verified outside | versions with hashes and images by digest. The image has never been built |
@@ -28,6 +28,7 @@ Last review: 30 December 2026, branch `saas-produccion`.
 | **Product** | | |
 | Managers plan, correct and publish | ✔ verified | end to end |
 | Employees see their shifts on a phone | ✔ verified | end to end; not on a real iPhone |
+| The assistant of the guide | ◐ not verified outside | tried with a simulated Claude. Without a key it is switched off and the guide works the same |
 | Notices | ◐ not verified outside | tried with a simulated mail server, not with a real provider |
 | **Commercial** | | |
 | How to start with a customer | ✔ written | [business](SAAS_READINESS.md) |
