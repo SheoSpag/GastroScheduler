@@ -4,7 +4,10 @@ import { h, replace } from "../dom.js";
 import { plural } from "../format.js";
 import { button, notice } from "../ui.js";
 
-const GREETING = "Hola. Soy el asistente automático de GastroScheduler. Contame cómo funciona tu restaurante, como te salga, y voy armando la configuración.\n¿Qué días abrís y de qué hora a qué hora?";
+const HELLO = "Hola. Soy el asistente automático de GastroScheduler. Contame cómo funciona tu restaurante, como te salga, y voy armando la configuración.\n";
+const greeting = ({ hours, areas }) => HELLO + (!hours ? "¿Qué días abrís y de qué hora a qué hora?"
+  : areas.length === 0 ? "Los días y horarios ya están cargados. ¿Qué áreas tenés y qué puestos hay en cada una?"
+    : "Esta sucursal ya tiene horarios y áreas, y eso no se cambia acá, pero podés sumar lo que falte. ¿Qué querés agregar?");
 const LIMITS = {
   messages: "Llegaste al máximo de mensajes de esta charla.",
   budget: "Por ahora no se puede seguir charlando.",
@@ -30,8 +33,8 @@ export function createChat({ guide, text = "", send, onSteps, onReview }) {
   const bubble = (role, text, extra) => h("li", { class: ["chat-line", `is-${role}`, extra] }, h("span", { class: "sr-only" }, role === "user" ? "Vos: " : "Asistente: "), h("p", null, text));
 
   function draw(pending = null) {
-    const { messages, assistant, problems } = guide();
-    replace(log, bubble("assistant", GREETING), messages.map((message) => bubble(message.role, message.text)), pending && [bubble("user", pending), bubble("assistant", "Pensando…", "is-waiting")]);
+    const { messages, assistant, problems, existing } = guide();
+    replace(log, bubble("assistant", greeting(existing)), messages.map((message) => bubble(message.role, message.text)), pending && [bubble("user", pending), bubble("assistant", "Pensando…", "is-waiting")]);
     form.hidden = !assistant.available && !pending;
     input.placeholder = messages.length > 0 || pending ? "Escribí tu respuesta" : "Abrimos de martes a domingo, a la noche…";
     input.maxLength = assistant.max_length || 1000;

@@ -203,7 +203,7 @@ class Restaurant:
             page.get_by_role("menuitem", name="Descargar la semana").click()
         rows = list(csv.reader(pathlib.Path(download.value.path()).read_text(encoding="utf-8-sig").splitlines(), delimiter=";"))
         total = sum(float(row[rows[0].index("Costo")].replace(",", ".") or 0) for row in rows[1:])
-        assert {int(re.sub(r"\D", "", text)) for text in totals.values()} == {round(total)}, (totals, total)
+        assert {int(re.sub(r"\D", "", text)) for text in totals.values()} == {int(total + 0.5)}, (totals, total)  # the screen rounds the halves up
 
     def hours(self, page, branch):
         """The week as bars: dragged, with the keyboard, written, several days at once, copied and closed."""

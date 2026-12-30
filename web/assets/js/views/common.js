@@ -38,11 +38,13 @@ export function costGaps({ unpriced, gone, baseless }) {
 
 /** The button of a message that puts back what was there. `context.reload()` reads the screen again. */
 export const undoAction = (context, call) => ({ label: "Deshacer", run: async () => {
-  try { await call(); toast("Listo, quedó como estaba."); } catch (error) {
+  let failure = null;
+  try { await call(); } catch (error) {
     if (error.name !== "ApiError") throw error;
-    toast(`No se pudo deshacer. ${error.message}`, "bad");
+    failure = error;
   }
-  context.reload();
+  await context.reload(); // it says so when it is on screen: whoever goes on at once would be interrupted
+  if (failure) toast(`No se pudo deshacer. ${failure.message}`, "bad"); else toast("Listo, quedó como estaba.");
 } });
 
 /** The difference between two figures in words. `good`: whether going up is good; without it, no colour. */

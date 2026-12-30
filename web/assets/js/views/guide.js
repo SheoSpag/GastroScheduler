@@ -177,8 +177,9 @@ export function mount(main, { params, signal }) {
     chat = guide.assistant.available || guide.messages.length > 0 ? createChat({ guide: () => guide, text: kept?.text, send, onSteps: () => go(guide.problems[0]?.section ?? "review"), onReview: () => go("review") }) : null;
     replace(body, h("header", { class: "guide-head" }, h("div", null, heading, lead), switcher), h("div", { class: "guide-columns" }, pane, side));
     const first = steps.some((item) => item.id === wanted) ? wanted : steps.some((item) => item.id === guide.step) ? guide.step : steps[0].id;
-    // Whoever was answering the questions goes on with them
-    talking = Boolean(chat) && guide.assistant.available && !steps.some((item) => item.id === wanted) && guide.step === null;
+    // Whoever was answering the questions goes on with them. And a branch that already works has little to talk about
+    const works = guide.existing.hours && guide.existing.areas.length > 0;
+    talking = Boolean(chat) && guide.assistant.available && !steps.some((item) => item.id === wanted) && guide.step === null && (!works || guide.messages.length > 0);
     show(first, { push: false });
     if (guide.status === "new") dirty = true; // from now on it has been seen
     if (dirty) flush();
@@ -228,7 +229,7 @@ export function mount(main, { params, signal }) {
       : position === 0 ? `Son ${steps.length} pasos cortos. No se guarda nada en la app hasta que confirmes el resumen, y si algo no lo sabés te proponemos un valor.` : `Paso ${position + 1} de ${steps.length}. ${currentBranch().address}.`);
     const key = switcher.contains(document.activeElement) ? document.activeElement.dataset.focusKey : null;
     replace(switcher,
-      chat && !talking && guide.assistant.available && button("Volver a la charla", { "data-focus-key": "talk", onClick: talk }),
+      chat && !talking && guide.assistant.available && button(guide.messages.length > 0 ? "Volver a la charla" : "Contárselo al asistente", { "data-focus-key": "talk", onClick: talk }),
       talking && button("Prefiero responder preguntas", { "data-focus-key": "steps", "aria-disabled": waiting, onClick: () => go(step) }),
       guide.status !== "done" && button("Saltear la guía", { kind: "quiet", "data-focus-key": "skip", "aria-disabled": waiting, onClick: skip }));
     if (key) switcher.querySelector(`[data-focus-key="${CSS.escape(key)}"]`)?.focus({ preventScroll: true });
