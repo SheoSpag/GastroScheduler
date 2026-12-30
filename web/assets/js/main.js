@@ -17,6 +17,7 @@ import * as auth from "./views/auth.js";
 import * as availability from "./views/availability.js";
 import * as panel from "./views/panel.js";
 import * as demand from "./views/demand.js";
+import * as guide from "./views/guide.js";
 import * as person from "./views/person.js";
 import * as planner from "./views/planner.js";
 import { buildPortal } from "./views/portal.js";
@@ -26,6 +27,7 @@ import * as myRequests from "./views/portal-requests.js";
 import * as myShifts from "./views/portal-shifts.js";
 import * as settings from "./views/settings.js";
 import * as team from "./views/team.js";
+import { removeTour, showTour, tourWrote } from "./views/tour.js";
 import * as week from "./views/week.js";
 
 /** Screens with `icon` are the sections of the menu; `main` ones are also in the bar of the phone. Those of employees are `portal`. */
@@ -48,6 +50,7 @@ const ROUTES = {
   "/analisis": { title: "Análisis", mount: analytics.mount, icon: "chart", branch: true, gap: true },
   "/planificador": { title: "Planificador", mount: planner.mount, icon: "wand", branch: true },
   "/planificador/demanda": { title: "Cuánta gente hace falta", mount: demand.mount, branch: true, wide: true },
+  "/guia": { title: "Guía inicial", mount: guide.mount, branch: true, wide: true },
   "/ajustes": { title: "Ajustes", mount: settings.mount, icon: "settings", branch: true, gap: true },
   "/mis-turnos": { title: "Mis turnos", mount: myShifts.mount, portal: true },
   "/mis-pedidos": { title: "Mis pedidos", mount: myRequests.mount, portal: true },
@@ -62,7 +65,8 @@ const app = document.getElementById("app");
 let current = null; // {path, controller, view}
 let frame = null;
 
-const home = () => (isEmployee() ? "/mis-turnos" : "/panel");
+/** The owner of a company that has nothing yet starts with the guide. */
+const home = () => (isEmployee() ? "/mis-turnos" : isOwner() && store.branches.length === 0 ? "/guia" : "/panel");
 /** An address that was saved, or arrived by email, may belong to the other kind of account. */
 const isForThisAccount = (route) => Boolean(route.portal) === isEmployee();
 /** After changing the language. */
@@ -161,6 +165,7 @@ function toLogin() {
   closeAllDialogs();
   clearSession();
   stopPulse();
+  removeTour();
   frame = null;
   navigate("/entrar", { volver: back });
 }
@@ -171,6 +176,7 @@ export function leaveSession() {
   clearSession();
   store.drafts.clear();
   stopPulse();
+  removeTour();
   frame = null;
   navigate("/entrar");
 }
@@ -183,7 +189,7 @@ function onPasswordChange() {
   navigate("/cambiar-clave");
 }
 
-onSessionProblem({ unauthorized: () => { if (store.me) toLogin(); }, passwordChange: onPasswordChange, changed: checkSession, written: pulseSoon });
+onSessionProblem({ unauthorized: () => { if (store.me) toLogin(); }, passwordChange: onPasswordChange, changed: checkSession, written: () => { pulseSoon(); tourWrote(); } });
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") checkSession(); });
 setDialogGuard(dialogGuard);
 
@@ -243,6 +249,8 @@ async function onRoute({ path, params }) {
     current.view = route.mount(main, { params, signal: controller.signal }) ?? null;
   }
   if (!first) focusHeading(main);
+  // Not over the guide itself, nor over what is not a screen of the app.
+  if (frame && route && path !== "/guia" && !isEmployee()) showTour(); else removeTour();
 }
 
 function focusHeading(main) {

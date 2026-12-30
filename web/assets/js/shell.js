@@ -11,6 +11,7 @@ import { openSearch } from "./search.js";
 import { currentBranch, isOwner, isReadOnly, store } from "./store.js";
 import { avatar, button, iconButton } from "./ui.js";
 import { diffDays, numericDate, today, weekLabel } from "./dates.js";
+import { showTour, startTour } from "./views/tour.js";
 
 export const brandMark = () => h("span", { class: "brand-mark", "aria-hidden": "true" }, h("i"), h("i"), h("i"));
 const roleName = () => (isOwner() ? "Dueño" : "Encargado");
@@ -156,6 +157,7 @@ const helpItems = () => [
     "En Turnos corregí lo que haga falta y fijá lo que no querés que se mueva si generás de nuevo.",
     "Publicá la semana: quien tiene acceso a la app recibe un aviso y ve sus turnos. Para el resto, copiá el mensaje para el grupo o imprimí la hoja.",
   ], true) },
+  currentBranch() && { label: "Recorrido por la app", icon: "right", run: () => { startTour(); if (parseHash().path === "/panel") showTour(); else navigate("/panel"); } },
   { label: "Teclado y atajos", icon: "info", run: () => helpDialog("Teclado y atajos", [
     "Ctrl + K abre la búsqueda desde cualquier pantalla.",
     "En la grilla de Turnos, las flechas pasan de celda en celda e Inicio y Fin van a los extremos.",
@@ -190,7 +192,7 @@ function openAlerts(anchor) {
 
 const searchable = (sections) => [
   ...sections.map((section) => ({ ...section, href: link(section.path) })),
-  ...[["Horarios de la sucursal", "horarios", "clock", "abre cierra feriado"], ["Sucursales", "sucursales", "store", "locales"], ["Encargados y permisos", "permisos", "key", "usuarios accesos"], ["Reglas de los turnos", "reglas", "rules", "descanso limite pausas"], ["Mensajes al equipo", "mensajes", "team", "avisos comunicar"], ["Registro de actividad", "actividad", "history", "auditoria quien cambio"], ["Empresa", "empresa", "store", "moneda zona horaria suscripcion exportar"], ["Mi cuenta", "cuenta", "user", "contraseña salir tema"]]
+  ...[["Horarios de la sucursal", "horarios", "clock", "abre cierra feriado"], ["Sucursales", "sucursales", "store", "locales"], ["Encargados y permisos", "permisos", "key", "usuarios accesos"], ["Reglas de los turnos", "reglas", "rules", "descanso limite pausas"], ["Mensajes al equipo", "mensajes", "team", "avisos comunicar"], ["Registro de actividad", "actividad", "history", "auditoria quien cambio"], ["Guía y recorrido", "guia", "help", "asistente configurar empezar ayuda tutorial"], ["Empresa", "empresa", "store", "moneda zona horaria suscripcion exportar"], ["Mi cuenta", "cuenta", "user", "contraseña salir tema"]]
     .filter(([, id]) => isOwner() || !["sucursales", "permisos", "actividad", "empresa"].includes(id)).map(([title, seccion, name, words]) => ({ title, words, icon: name, href: link("/ajustes", { seccion }) })),
 ];
 

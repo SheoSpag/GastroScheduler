@@ -19,8 +19,8 @@ def _check_staff(minimum: int, maximum: int):
     if minimum > maximum:
         raise CustomError(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail="Minimum staff cannot be greater than maximum staff")
 
-def create_area(db: Session, account: Account, area: AreaCreate):
-    get_visible(db, account, Branch, area.branch_id)
+def new_area(db: Session, account: Account, area: AreaCreate):
+    """Without its commit, for whoever creates it together with other things."""
     _check_staff(area.minimum_staff, area.maximum_staff)
     check_room(db, Area, Area.branch_id == area.branch_id, MAX_AREAS)
 
@@ -28,6 +28,11 @@ def create_area(db: Session, account: Account, area: AreaCreate):
     db.add(created_area)
     db.flush()
     record(db, account, "area.created", created_area.id, branch_id=area.branch_id)
+    return created_area
+
+def create_area(db: Session, account: Account, area: AreaCreate):
+    get_visible(db, account, Branch, area.branch_id)
+    created_area = new_area(db, account, area)
     db.commit()
     return created_area
 

@@ -12,3 +12,4 @@ from .shift import Shift
 from .publication import PublishedShift, ScheduleVersion
 from .message import Announcement, Mail, Notification
 from .audit import AuditEntry
+from .guide import AssistantUsage, SetupGuide

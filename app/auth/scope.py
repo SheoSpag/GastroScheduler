@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 
 from app.db.errors import LOCKED, error_code
 from app.exceptions.customError import CustomError
-from app.models import Account, Announcement, Area, Branch, Company, DaySettings, Employee, Lock, Role, ScheduleVersion, Shift, TimeOffRequest
+from app.models import Account, Announcement, Area, Branch, Company, DaySettings, Employee, Lock, Role, ScheduleVersion, SetupGuide, Shift, TimeOffRequest
 from app.models.account import MANAGER, OWNER
 
 # How to get from each table to its branch. A shift belongs to the branch where it is worked.
@@ -23,6 +23,7 @@ PATH_TO_BRANCH = {
     TimeOffRequest: (TimeOffRequest.employee, Employee.branch),
     ScheduleVersion: (ScheduleVersion.branch,),
     Announcement: (Announcement.branch,),
+    SetupGuide: (SetupGuide.branch,),
 }
 NAMES = {DaySettings: "Day settings", TimeOffRequest: "Request", ScheduleVersion: "Version"}
 

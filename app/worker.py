@@ -20,13 +20,14 @@ from app.config import settings
 from app.db.db import SessionLocal
 from app.mail.messages import ABOUT_THE_ACCOUNT, render
 from app.mail.providers import MailError, send
-from app.models import Account, AuditEntry, Branch, Company, Employee, Lock, Mail, Notification, ScheduleVersion, Shift, TimeOffRequest
+from app.models import Account, AssistantUsage, AuditEntry, Branch, Company, Employee, Lock, Mail, Notification, ScheduleVersion, SetupGuide, Shift, TimeOffRequest
 from app.models.account import EMPLOYEE, OWNER
 from app.utils.clock import today, utcnow
 
 logger = logging.getLogger(__name__)
 
 RETRIES = [timedelta(minutes=minutes) for minutes in (1, 5, 30, 120, 360)]
+CHAT_DAYS = 7
 STALE = timedelta(hours=24)  # after restoring a backup, what was waiting then is not sent
 BATCH = 20
 EVERY = 30  # seconds
@@ -116,8 +117,10 @@ def clean():
         if db.get_bind().dialect.name == "postgresql" and not db.execute(text("SELECT pg_try_advisory_xact_lock(:key)"), {"key": CLEAN_KEY}).scalar():
             return
         now = utcnow()
-        for model, moment, days in ((Mail, Mail.created_at, 30), (Notification, Notification.created_at, 180), (AuditEntry, AuditEntry.created_at, 730)):
+        for model, moment, days in ((Mail, Mail.created_at, 30), (Notification, Notification.created_at, 180), (AuditEntry, AuditEntry.created_at, 730), (AssistantUsage, AssistantUsage.created_at, 90)):
             db.query(model).filter(moment < now - timedelta(days=days)).delete(synchronize_session=False)
+        # The chat of a guide that was left halfway. Its answers stay, to go on later.
+        db.query(SetupGuide).filter(SetupGuide.updated_at < now - timedelta(days=CHAT_DAYS)).update({"messages": []}, synchronize_session=False)
         if settings.mail_enabled:
             _delete_abandoned_companies(db, now)
         _delete_expired_invitations(db, now)

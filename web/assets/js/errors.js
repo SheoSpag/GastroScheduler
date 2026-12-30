@@ -31,6 +31,7 @@ export const EXACT = {
   "The subscription has ended: nothing can be changed until it is renewed": "La suscripción terminó: podés ver y descargar todo, pero no cambiar nada hasta renovarla.",
   "It must be a time zone such as Europe/Berlin": "Elegí una zona horaria de la lista.",
 
+  "There are answers missing": "Falta contestar algo. Abrí la guía de nuevo para ver qué es.",
   "Someone else has just changed this. Reload and try again": "Otra persona acaba de cambiar esto. Actualizá la página y probá de nuevo.",
   "The service is not available right now. Try again in a minute": "El servicio no está disponible en este momento. Probá de nuevo en un minuto.",
 

@@ -5,16 +5,17 @@ import { styleAreas } from "../area-style.js";
 import { h, replace } from "../dom.js";
 import { plural } from "../format.js";
 import { icon } from "../icons.js";
-import { link, rewrite } from "../router.js";
+import { link, navigate, rewrite } from "../router.js";
 import { refreshPulse } from "../pulse.js";
 import { currentBranch, isOwner, store } from "../store.js";
-import { areaMark, createLoader, emptyState, linkButton, notice, status } from "../ui.js";
+import { areaMark, button, createLoader, emptyState, linkButton, notice, status } from "../ui.js";
 import { accountSection } from "./account.js";
 import { announcementsSection } from "./announcements.js";
 import { describeHours, staffText } from "./area-dialogs.js";
 import { branchesSection, hoursSection } from "./branch.js";
 import { auditSection, companySection, rulesSection } from "./company.js";
 import { managersSection } from "./managers.js";
+import { startTour } from "./tour.js";
 
 /** `owner`: only the owner sees it. `branch`: it is about the chosen branch. */
 const SECTIONS = [
@@ -27,6 +28,7 @@ const SECTIONS = [
   { id: "avisos", label: "Avisos", icon: "bell", title: "Avisos", lead: "Qué querés ver en la campana y en el panel. Se guarda en este dispositivo.", draw: alertsSection },
   { id: "permisos", label: "Accesos y permisos", icon: "key", owner: true, title: "Accesos y permisos", lead: "Cada encargado maneja una sola sucursal con su propio correo y contraseña.", draw: managersSection },
   { id: "actividad", label: "Actividad", icon: "history", owner: true, title: "Registro de actividad", lead: "Quién cambió qué, en toda la empresa. Lo más nuevo va primero.", draw: auditSection },
+  { id: "guia", label: "Guía y recorrido", icon: "help", branch: true, title: "Guía y recorrido", lead: "Para preparar la sucursal desde cero o volver a ver cómo se usa la app.", draw: guideSection },
   { id: "integraciones", label: "Integraciones", icon: "plug", title: "Integraciones", lead: "Con qué otros sistemas se conecta GastroScheduler.", draw: integrationsSection },
   { id: "cuenta", label: "Tu cuenta", icon: "user", title: "Tu cuenta", lead: "Tus datos, el tema y la contraseña.", draw: accountSection },
 ];
@@ -74,6 +76,13 @@ function areasSection(content, { signal }) {
       return h("li", { class: "line" }, areaMark(styles.get(area.id)), h("div", { class: "grow" }, h("a", { href: link("/areas/detalle", { id: area.id }) }, h("strong", null, area.name)), h("span", { class: "cell-sub" }, `${staffText(area)}. ${describeHours(area)}. ${own.length > 0 ? own.map((role) => role.name).join(", ") : "Sin puestos"}`)), h("span", { class: "muted nowrap" }, plural(people, "persona", "personas")));
     })), h("div", { class: "panel-foot" }, linkButton("Administrar áreas y puestos", "#/areas"))));
   });
+}
+
+function guideSection(content) {
+  const row = (title, text, action) => h("li", { class: "integration" }, h("div", null, h("strong", null, title), h("p", { class: "muted" }, text)), action);
+  replace(content, h("section", { class: "panel" }, h("ul", { class: "plain-list" },
+    isOwner() && row("Guía inicial", "Pregunta cómo funciona la sucursal y carga lo que falta. Nunca cambia ni repite lo que ya existe.", linkButton("Abrir la guía", link("/guia", { sucursal: store.branches.length > 1 ? store.branchId : null }))),
+    row("Recorrido por la app", "Cuatro pantallas: qué hay cargado, dónde se cambia, cómo sumar a alguien y cómo generar una semana.", button("Ver el recorrido", { onClick: () => { startTour(); navigate("/panel"); } })))));
 }
 
 function alertsSection(content) {

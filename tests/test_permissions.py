@@ -23,12 +23,18 @@ PUBLIC = {
     ("POST", "/auth/invitation"), ("POST", "/auth/accept-invitation"),
 }
 DEVELOPMENT_ONLY = {"/docs", "/docs/oauth2-redirect", "/redoc", "/openapi.json"}
-BEFORE_CHANGING_PASSWORD = {("GET", "/auth/me"), ("POST", "/auth/logout"), ("POST", "/auth/change-password"), ("POST", "/auth/change-email"), ("POST", "/auth/resend-my-verification")}
+BEFORE_CHANGING_PASSWORD = {("GET", "/auth/me"), ("POST", "/auth/logout"), ("POST", "/auth/change-password"), ("POST", "/auth/change-email"), ("POST", "/auth/resend-my-verification"), ("POST", "/auth/tour-seen")}
 
 NEW_AREA = {"opening_time": "10:00", "closing_time": "18:00", "minimum_staff": 0, "maximum_staff": 2, "name": "New", "branch_id": 1}
 WEEK = "2025-07-07"
 REVISION = _revision([Shift(employee_id=1, employee=Employee(is_minor=False), role_id=1, start_date_time=datetime(2025, 7, 9, 10), end_date_time=datetime(2025, 7, 9, 15))], [])
 NEW_SHIFT = {"start_date_time": "2025-07-14T10:00:00", "end_date_time": "2025-07-14T15:00:00", "date": "2025-07-14", "role_id": 1, "employee_id": 1}
+# What the guide would add to a branch that already has an area
+SETUP = {"version": 0, "draft": {
+    "days": [{"week_day": day, "mode": "free", "level": 2} for day in range(7)], "has_management": False,
+    "areas": [{"key": "a1", "name": "New", "minimum_staff": 1, "maximum_staff": 2, "roles": ["New"]}],
+    "rules": {"min_shift_minutes": 180, "max_shift_minutes": 600, "min_rest_minutes": 660, "max_days_per_week": 6, "max_week_minutes": 2880, "notice_days": 4, "breaks_paid": False},
+}}
 
 # Every route that needs an account, used on the branch 1 of the company 1 (all its rows have the id 1).
 # route: (body, what its owner gets, what its manager gets)
@@ -75,6 +81,10 @@ REQUESTS = {
     ("POST", "/branch/{branch_id}/demand/proposal"): ({"days": [{"week_day": 4, "level": 3}]}, 200, 200),
     ("PUT", "/branch/{branch_id}/absences"): ({"days": [{"employee_id": 1, "date": "2025-12-16", "absence": {"lock_reason": "sick", "note": "Note"}}]}, 200, 200),
     ("PUT", "/branch/{branch_id}/demand"): ({"days": [{"week_day": 4, "level": 3}], "areas": []}, 200, 200),
+    ("GET", "/branch/{branch_id}/guide"): (None, 200, 403),
+    ("PUT", "/branch/{branch_id}/guide"): ({"version": 0, "draft": {}}, 200, 403),
+    ("POST", "/branch/{branch_id}/guide/preview"): ({"draft": {}, "complete": True}, 200, 403),
+    ("POST", "/branch/{branch_id}/guide/apply"): (SETUP, 200, 403),
     ("GET", "/branch/{branch_id}/settings/"): (None, 200, 200),
     ("GET", "/branch/{branch_id}/settings/{week_day}"): (None, 200, 200),
     ("PATCH", "/branch/{branch_id}/settings/{week_day}"): ({"is_closed": True}, 200, 200),
@@ -250,9 +260,12 @@ def test_the_owner_can_do_everything(world, route):
     assert send(world["owner"], route, body).status_code == for_owner
 
 
-ONLY_READS = {("POST", "/branch/{branch_id}/demand/proposal")}  # it answers with a proposal that is not saved
+NOT_RECORDED = {
+    ("POST", "/branch/{branch_id}/demand/proposal"), ("POST", "/branch/{branch_id}/guide/preview"),  # they answer with a proposal that is not saved
+    ("PUT", "/branch/{branch_id}/guide"),  # a draft, which configures nothing until it is applied
+}
 
-@pytest.mark.parametrize("route", [route for route, (_, status, _) in REQUESTS.items() if route[0] != "GET" and status < 300 and route not in ONLY_READS], ids=" ".join)
+@pytest.mark.parametrize("route", [route for route, (_, status, _) in REQUESTS.items() if route[0] != "GET" and status < 300 and route not in NOT_RECORDED], ids=" ".join)
 def test_every_change_is_recorded(world, db, route):
     """Who did it, and nothing that others should not read."""
     assert send(world["owner"], route, REQUESTS[route][0]).is_success

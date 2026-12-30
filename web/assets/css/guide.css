@@ -1,0 +1,86 @@
+/* The guide that sets up a branch and the tour that comes after it. */
+.guide { display: flex; flex-direction: column; gap: 1.25rem; max-width: 78rem; margin: 0 auto; }
+.guide-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 0.75rem 1.5rem; }
+.guide-head > div:first-child { flex: 1 1 22rem; min-width: 0; }
+.guide-columns { display: grid; grid-template-columns: minmax(0, 1fr) 19rem; align-items: start; gap: 1.5rem; }
+.guide-columns:has(> .guide-side[hidden]) { grid-template-columns: minmax(0, 1fr); }
+.guide-pane { min-width: 0; }
+.guide-step { gap: 1.25rem; }
+.guide-ask h2 { font-size: 1.1875rem; }
+.guide-ask p { max-width: 62ch; }
+.guide-saved { margin-left: auto; }
+.guide-all { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.9rem; }
+
+/* What it knows so far: like the order of a table, one line each. */
+.guide-side { position: sticky; top: calc(var(--top) + 1rem); padding: 1rem; border: 1px solid var(--line); border-radius: var(--r-l); background: var(--surface); }
+.guide-side > summary { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; margin-bottom: 0.5rem; list-style: none; }
+.guide-side > summary::-webkit-details-marker, .guide-side > summary .icon { display: none; }
+.guide-parts > li + li { border-top: 1px dashed var(--line-2); }
+.guide-parts button, .guide-parts li > div { display: grid; grid-template-columns: 1.375rem minmax(0, 1fr); gap: 0.65rem; width: 100%; padding: 0.65rem 0.5rem; border: 0; background: none; color: inherit; text-align: left; }
+.guide-parts button { border-radius: 7px; }
+.guide-parts button:hover { background: var(--sunk); }
+.guide-parts [aria-current] { background: var(--action-soft); }
+.guide-part { display: grid; gap: 0.1rem; min-width: 0; }
+.guide-part strong { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.25rem 0.5rem; font-weight: 620; }
+.guide-part > span { color: var(--ink-2); font-size: 0.8125rem; overflow-wrap: anywhere; }
+.guide-dot { display: grid; place-items: center; width: 1.25rem; height: 1.25rem; margin-top: 0.05rem; border: 1.5px dashed var(--control); border-radius: 50%; }
+.guide-dot.is-ready { border: 0; background: var(--good-soft); color: var(--good); }
+.guide-dot.is-suggested { border: 1.5px solid var(--action); }
+.guide-end { padding-top: 0.9rem; }
+.guide-end .btn { width: 100%; }
+
+.chips { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
+.chip { display: inline-flex; align-items: center; min-height: 2.25rem; padding-left: 0.75rem; border-radius: 7px; background: var(--sunk); overflow-wrap: anywhere; }
+.chip .icon-btn { width: 2.25rem; min-height: 2.25rem; height: 2.25rem; }
+.chip .icon { width: 0.875rem; height: 0.875rem; }
+.chip-add { display: inline-flex; align-items: center; gap: 0.25rem; flex: 0 1 15rem; }
+.guide-areas { display: grid; gap: 0.9rem; }
+.guide-area { display: grid; gap: 0.9rem; padding: 1rem; border: 1px solid var(--line-2); border-radius: var(--r-l); }
+.guide-area-head { display: flex; align-items: center; gap: 0.75rem; }
+.guide-area-head h3 { overflow-wrap: anywhere; }
+.guide-area-row { display: grid; grid-template-columns: 7.5rem minmax(0, 1fr); align-items: center; gap: 0.4rem 1rem; }
+.guide-label { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.5rem; color: var(--ink-2); font-weight: 560; }
+.guide-staff { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
+.guide-staff input { width: 3.75rem; text-align: center; }
+.guide-missing { display: grid; gap: 0.25rem; color: var(--warn); font-size: 0.875rem; }
+.guide-missing li { display: flex; align-items: center; gap: 0.4rem; }
+
+.guide-reviews { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(22rem, 100%), 1fr)); gap: 1rem; align-items: start; }
+.guide-review { display: grid; gap: 0.6rem; padding: 1rem 1.25rem; border: 1px solid var(--line); border-radius: var(--r-l); background: var(--surface); }
+.guide-review.is-missing { border-color: var(--warn-mark); }
+.guide-review h2 { font-size: 1rem; }
+.plain-lines { display: grid; gap: 0.35rem; }
+
+/* It never covers what it points at: it stays in the corner and the page scrolls past it. */
+.tour { position: fixed; z-index: 30; right: 1.25rem; bottom: 1.25rem; display: grid; gap: 0.6rem; width: min(24rem, calc(100vw - 2rem)); padding: 1rem 1.25rem 1.25rem; border: 1px solid var(--line-2); border-radius: var(--r-l); background: var(--surface); box-shadow: var(--lift); }
+.tour:focus { outline: none; }
+.tour h2 { font-size: 1.0625rem; }
+.tour-head { display: flex; align-items: center; justify-content: space-between; margin: -0.25rem -0.5rem -0.5rem 0; }
+.tour .actions { margin-top: 0.25rem; }
+.tour-target { outline: 3px solid var(--action) !important; outline-offset: 4px; border-radius: 7px; }
+.has-tour main { padding-bottom: 17rem; }
+/* Beside the card. On a phone there is only room above. */
+.has-tour .toasts { right: calc(min(24rem, 100vw - 2rem) + 2.25rem); }
+
+@media (max-width: 999px) {
+  .guide-columns { grid-template-columns: minmax(0, 1fr); }
+  .guide-side { position: static; order: -1; padding: 0.25rem 1rem; }
+  .guide-side > summary { min-height: 2.75rem; margin: 0; align-items: center; cursor: pointer; }
+  .guide-side > summary strong { margin-right: auto; }
+  .guide-side > summary .icon { display: block; flex: none; }
+  .guide-side[open] > summary .icon { transform: rotate(180deg); }
+  .guide-side[open] { padding-bottom: 1rem; }
+  .has-tour .toasts { right: 1.25rem; bottom: auto; top: calc(var(--top) + 1rem); }
+}
+@media (min-width: 760px) and (max-width: 1599px) { .guide .demand-days { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+@media (max-width: 759px) {
+  .guide-area-row { grid-template-columns: minmax(0, 1fr); }
+  .guide-area { padding: 0.9rem; }
+  .guide-staff input { width: 4.25rem; }
+  .chip-add { flex: 1 1 100%; }
+  .chip-add input { flex: 1; }
+  .guide-step .panel-foot .btn-primary { flex: 1 1 100%; }
+  .guide-saved { margin-left: 0; }
+  .tour { left: 0.75rem; right: 0.75rem; bottom: calc(4.25rem + env(safe-area-inset-bottom)); width: auto; padding: 0.75rem 1rem 1rem; }
+}
+@media print { .tour { display: none; } }

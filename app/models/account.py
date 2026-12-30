@@ -38,6 +38,7 @@ class Account(Base):
     language = Column(String, nullable=False, default="es", server_default="es")
     email_notifications = Column(Boolean, nullable=False, default=True, server_default=true())
     created_at = Column(DateTime, nullable=False, default=utcnow)  # UTC; of an employee, of the last invitation
+    tour_pending = Column(Boolean, nullable=False, default=False, server_default=false())  # the short tour of the app has not been shown
     mail_failed = Column(Boolean, nullable=False, default=False, server_default=false())  # the last one could not be delivered
 
     @property

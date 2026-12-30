@@ -23,15 +23,16 @@ export const onSessionProblem = (handlers) => Object.assign(listeners, handlers)
 
 /**
  * JSON request with the session cookie. `quiet401` is for the login itself, where a 401 is an answer
- * about the credentials and not a lost session.
+ * about the credentials and not a lost session. `silent`: it writes nothing that other screens show.
  */
-export async function request(method, path, { body, signal, quiet401 = false } = {}) {
+export async function request(method, path, { body, signal, quiet401 = false, silent = false } = {}) {
   const headers = { Accept: "application/json" };
   const writes = method !== "GET";
   if (writes) headers["X-Requested-With"] = "GastroScheduler";
   if (body !== undefined) headers["Content-Type"] = "application/json";
 
-  if (writes) forgetRecent();
+  const changes = writes && !silent;
+  if (changes) forgetRecent();
   let response;
   let data = null;
   try {
@@ -44,11 +45,11 @@ export async function request(method, path, { body, signal, quiet401 = false } =
     if (isAbort(error)) throw error;
     throw new ApiError(0, null);
   } finally {
-    if (writes) forgetRecent(); // what was read meanwhile may be from before the change
+    if (changes) forgetRecent(); // what was read meanwhile may be from before the change
   }
 
   if (response.ok) {
-    if (writes && !path.startsWith("/auth/")) listeners.written();
+    if (changes && !path.startsWith("/auth/")) listeners.written();
     return data;
   }
   const error = new ApiError(response.status, data, response.headers.get("Retry-After"));

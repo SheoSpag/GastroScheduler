@@ -91,7 +91,7 @@ function hoursEditor(branch, signal) {
 }
 
 function drawBranches(section, redraw) {
-  if (store.branches.length === 0) return replace(section, emptyState({ title: "Empecemos por tu primera sucursal", text: "Con la dirección alcanza. Después cargás los horarios, las áreas y el equipo." }));
+  if (store.branches.length === 0) return replace(section, emptyState({ title: "Empecemos por tu primera sucursal", text: "Con la dirección alcanza. Después la guía te ayuda con los horarios, las áreas y los puestos." }));
   replace(section, h("ul", { class: "plain-list" }, store.branches.map((item) => h("li", { class: "line" },
       h("div", { class: "grow" }, item.id === store.branchId ? h("strong", null, item.address) : h("a", { href: link("/ajustes", { sucursal: item.id, seccion: "sucursales" }) }, item.address), item.id === store.branchId && h("span", { class: "cell-sub" }, "La que estás viendo")),
       iconButton(`Editar ${item.address}`, "edit", () => openBranchDialog(item, redraw), { "data-focus-key": `b-${item.id}` }), iconButton(`Eliminar ${item.address}`, "trash", () => removeBranch(item, redraw))))));
@@ -106,9 +106,9 @@ function openBranchDialog(branch, redraw) {
       const saved = branch ? await patch(`/branch/${branch.id}`, { address: text }) : await post("/branch/", { address: text, company_id: store.me.company.id });
       updateBranches([...store.branches.filter((item) => item.id !== saved.id), saved]);
       dialog.close({ force: true });
-      toast(branch ? "Sucursal guardada." : "Sucursal agregada. Ahora cargá sus horarios.");
+      toast(branch ? "Sucursal guardada." : "Sucursal agregada. Ahora la preparamos.");
       redraw();
-      if (!branch) navigate("/ajustes", { sucursal: saved.id, seccion: "horarios" });
+      if (!branch) navigate("/guia", { sucursal: saved.id });
     },
   });
   const dialog = openDialog({ title: branch ? "Editar sucursal" : "Agregar sucursal", size: "s", body: form.el, isDirty: form.isDirty, isBusy: () => form.busy });

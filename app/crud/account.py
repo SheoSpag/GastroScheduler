@@ -226,6 +226,10 @@ def remove_employee_access(db: Session, account: Account, employee_id: int):
     db.commit()
 
 
+def finish_tour(db: Session, account: Account):
+    account.tour_pending = False
+    db.commit()
+
 def _managers(db: Session, owner: Account):
     return db.query(Account).filter(Account.company_id == owner.company_id, Account.role == MANAGER)
 
@@ -244,7 +248,7 @@ def create_manager(db: Session, owner: Account, data: ManagerCreate):
     password = temporary_password()
     manager = Account(
         email=data.email, hashed_password=hash_password(password), role=MANAGER,
-        company_id=owner.company_id, branch_id=data.branch_id, must_change_password=True,
+        company_id=owner.company_id, branch_id=data.branch_id, must_change_password=True, tour_pending=True,
     )
     db.add(manager)
     queue_mail(db, manager, "verify_email")

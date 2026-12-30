@@ -148,6 +148,7 @@ export function toast(message, kind = "good", action) {
     item.addEventListener("pointerleave", resume);
     item.addEventListener("focusout", resume);
   }
+  return close;
 }
 
 export function pageHead(title, { lead, actions = [], back } = {}) {

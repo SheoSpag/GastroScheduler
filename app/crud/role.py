@@ -35,7 +35,8 @@ def _area_for(db: Session, account: Account, area: Area, is_management: bool, ow
     record(db, account, "area.created", new_area.id, branch_id=area.branch_id)
     return new_area
 
-def create_role(db: Session, account: Account, role: RoleCreate):
+def new_role(db: Session, account: Account, role: RoleCreate):
+    """Without its commit, for whoever creates it together with other things."""
     area = get_visible(db, account, Area, role.area_id)
     lock_row(db, area)
     check_room(db, Role, Role.area_id == role.area_id, MAX_ROLES)
@@ -45,6 +46,10 @@ def create_role(db: Session, account: Account, role: RoleCreate):
     db.add(created_role)
     db.flush()
     record(db, account, "role.created", created_role.id, area_id=area.id)
+    return created_role
+
+def create_role(db: Session, account: Account, role: RoleCreate):
+    created_role = new_role(db, account, role)
     db.commit()
     return created_role
 

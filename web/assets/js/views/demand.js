@@ -2,17 +2,17 @@
 import { post, put } from "../api.js";
 import { styleAreas } from "../area-style.js";
 import { fetchBranch } from "../data.js";
-import { DAYS, clock } from "../dates.js";
-import { MAX_PEAKS, SLOT, columnsOf, hoursOfDay, openingsByDay, peaksFrom, setAt, slotsOf, staffOf, valueAt } from "../demand.js";
+import { DAYS } from "../dates.js";
+import { MAX_PEAKS, hoursOfDay, openingsByDay, peaksFrom, setAt, slotsOf, staffOf, valueAt } from "../demand.js";
 import { confirmDialog } from "../dialogs.js";
 import { h, replace } from "../dom.js";
-import { integerError } from "../forms.js";
 import { byName, hours, list, plural, sentence } from "../format.js";
 import { link, setLeaveGuard } from "../router.js";
 import { isReadOnly, rescueWith, store } from "../store.js";
-import { areaMark, button, createLoader, emptyState, linkButton, notice, pageHead, toast } from "../ui.js";
+import { button, createLoader, emptyState, linkButton, notice, pageHead, toast } from "../ui.js";
 import { isManagement } from "./area-dialogs.js";
 import { withoutBranch } from "./common.js";
+import { demandTable } from "./demand-table.js";
 
 const LEVELS = [[1, "Tranquilo"], [2, "Normal"], [3, "Intenso"]];
 const NORMAL = 2;
@@ -149,78 +149,20 @@ export function mount(main, { signal }) {
 
   function dayPanel() {
     const rows = areas.map((area) => ({ area, staff: state.staff[area.id], openings: openings.get(area.id)[day] }));
-    const columns = columnsOf(rows);
     const head = h("div", { class: "card-head" }, h("h2", null, sentence(DAYS[day])), state.levels[day] !== null && !closed[day] && !isReadOnly() && button("Volver a la propuesta", { kind: "quiet", iconName: "wand", "data-focus-key": "again", onClick: () => propose(day, state.levels[day]) }));
     const foot = h("div", { class: "panel-foot" }, save, undo, note);
-    if (columns.length === 0) return h("section", { class: "panel" }, head, h("p", { class: "muted" }, closed[day] ? "La sucursal cierra este día." : "Ninguna área abre este día."), report, foot);
+    const table = demandTable({
+      day, rows, styles, wrong, readOnly: isReadOnly(), onWrite: () => { isProposal = false; watch(); },
+      onTotal: (sum) => { const card = body.querySelector(`[data-total="${day}"]`); if (card) card.textContent = hours(sum); },
+    });
+    if (!table) return h("section", { class: "panel" }, head, h("p", { class: "muted" }, closed[day] ? "La sucursal cierra este día." : "Ninguna área abre este día."), report, foot);
 
-    const most = Math.max(1, ...rows.flatMap(({ staff, openings: own }) => own.flatMap(slotsOf).map((slot) => valueAt(staff, slot))));
     const flat = rows.filter(({ area }) => area.minimum_staff === area.maximum_staff && !managementIds.has(area.id)).map(({ area }) => area);
-    const sums = columns.map((column) => h("td", { data: { sum: column.start } }));
-    const dayTotal = h("td", { class: "num" });
-    const drawSums = () => {
-      columns.forEach((column, i) => { sums[i].textContent = rows.reduce((sum, { staff, openings: own }) => { const slots = own.flatMap(slotsOf).filter((slot) => slot >= column.start && slot < column.end); return sum + (slots.length > 0 ? valueAt(staff, slots[0]) : 0); }, 0); });
-      dayTotal.textContent = hours(total(day));
-      const card = body.querySelector(`[data-total="${day}"]`);
-      if (card) card.textContent = hours(total(day));
-    };
-    const table = h("table", { class: "demand-grid" }, h("caption", { class: "sr-only" }, `Personas que hacen falta el ${DAYS[day]}, por área y hora`),
-      h("thead", null, h("tr", null, h("th", { scope: "col" }, "Área"), columns.map((column) => h("th", { scope: "col" }, clock(column.start * SLOT))), h("th", { scope: "col", class: "num" }, "En el día"))),
-      h("tbody", null, rows.map((row, y) => {
-        const sum = h("td", { class: "num" }, hours(hoursOfDay(row.staff, row.openings)));
-        const onChange = () => { sum.textContent = hours(hoursOfDay(row.staff, row.openings)); drawSums(); };
-        return h("tr", { class: styles.get(row.area.id).tone }, h("th", { scope: "row" }, h("span", { class: "area-name" }, areaMark(styles.get(row.area.id)), h("span", null, row.area.name))), columns.map((column, x) => cell(row, column, { x, y, most, onChange })), sum);
-      })),
-      h("tfoot", null, h("tr", null, h("th", { scope: "row" }, "Entre todas"), sums, dayTotal)));
-    drawSums();
     return h("section", { class: "panel" }, head,
-      h("div", { class: "demand-scroll", tabIndex: 0, role: "region", "aria-label": `Personas por hora, ${DAYS[day]}` }, table),
+      table,
       h("p", { class: "muted small" }, "Cada número es la gente que hace falta durante esa hora. Con las flechas arriba y abajo suma o resta una persona.", rows.some(({ area }) => managementIds.has(area.id)) && " Management puede quedar sin cubrir si falta gente; las demás áreas, no."),
       flat.length > 0 && h("p", { class: "muted small" }, `En ${list(flat.map((area) => area.name))} el mínimo y el máximo son iguales, así que la propuesta no cambia con el día. `, h("a", { href: "#/areas" }, "Cambiar el máximo")),
       report, foot);
-  }
-
-  function cell({ area, staff, openings: own }, column, { x, y, most, onChange }) {
-    const slots = own.flatMap(slotsOf).filter((slot) => slot >= column.start && slot < column.end);
-    if (slots.length === 0) return h("td", { class: "is-shut" }, h("span", { class: "sr-only" }, "No abre"));
-    const key = `${day}/${area.id}/${column.start}`;
-    const input = h("input", { type: "text", inputmode: "numeric", maxlength: 4, autocomplete: "off", value: wrong.get(key) ?? valueAt(staff, slots[0]), readOnly: isReadOnly(), "aria-label": `${area.name}, ${clock(column.start * SLOT)} a ${clock(column.end * SLOT)}`, data: { x, y, focusKey: `c-${key}` } });
-    const el = h("td", null, input);
-    const shade = () => el.style.setProperty("--fill", `${Math.round((Math.min(valueAt(staff, slots[0]), most) / most) * 42)}%`);
-    function write(text) {
-      const error = integerError(text, 0, 1000);
-      if (error) { wrong.set(key, text); input.setAttribute("aria-invalid", "true"); } else {
-        wrong.delete(key);
-        input.removeAttribute("aria-invalid");
-        for (const slot of slots) setAt(staff, slot, Number(text));
-        shade();
-        onChange();
-      }
-      if (isProposal) isProposal = false;
-      watch();
-    }
-    if (wrong.has(key)) input.setAttribute("aria-invalid", "true");
-    input.addEventListener("focus", () => input.select());
-    input.addEventListener("input", () => write(input.value.trim()));
-    input.addEventListener("keydown", (event) => {
-      const step = { ArrowUp: 1, ArrowDown: -1 }[event.key];
-      const move = { ArrowLeft: -1, ArrowRight: 1 }[event.key];
-      if (step && !input.readOnly) {
-        event.preventDefault();
-        input.value = Math.min(1000, Math.max(0, valueAt(staff, slots[0]) + step));
-        write(input.value);
-        input.select();
-      } else if (move && input.selectionEnd - input.selectionStart === input.value.length) {
-        const row = [...input.closest("tr").querySelectorAll("input")];
-        const next = row[row.indexOf(input) + move];
-        if (next) { event.preventDefault(); next.focus(); }
-      } else if (event.key === "Enter") {
-        const below = [...input.closest("table").querySelectorAll(`input[data-x="${x}"]`)].find((other) => Number(other.dataset.y) > y);
-        if (below) { event.preventDefault(); below.focus(); }
-      }
-    });
-    shade();
-    return el;
   }
 
   async function send() {

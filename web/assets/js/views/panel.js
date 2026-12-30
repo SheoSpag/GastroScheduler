@@ -12,7 +12,7 @@ import { currentBranch, isOwner, store } from "../store.js";
 import { boardSkeleton, button, cardHead, createLoader, emptyState, linkButton, metric, notice, weekPicker } from "../ui.js";
 import { costGaps, deltaText, jumpToShifts } from "./common.js";
 import { areaKey, miniWeek } from "./mini-week.js";
-import { needsSetup, onboarding } from "./onboarding.js";
+import { needsSetup, onboarding, openGuideOnce } from "./onboarding.js";
 import { openAnnouncementDialog } from "./announcements.js";
 import { openShiftDialog } from "./shift-dialog.js";
 import { openAbsenceDialog, openEmployeeDialog } from "./team-dialogs.js";
@@ -73,7 +73,7 @@ export function mount(main, { params, signal }) {
     generate.disabled = setup;
     generate.classList.toggle("btn-primary", model.isEmpty);
     drawPanel();
-    if (setup) return replace(body, onboarding(data));
+    if (setup) { if (data.areas.length === 0) openGuideOnce(branchId, signal); return replace(body, onboarding(data)); }
 
     const totals = models.map(metricsOf);
     replace(body,

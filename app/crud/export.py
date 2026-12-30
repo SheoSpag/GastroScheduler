@@ -2,7 +2,7 @@
 from sqlalchemy.orm import Session
 
 from app.models import (
-    Account, Announcement, Area, AuditEntry, Branch, Company, DaySettings, Employee, Lock, Notification, PublishedShift, Role, ScheduleVersion, Shift, TimeOffRequest,
+    Account, Announcement, Area, AuditEntry, Branch, Company, DaySettings, Employee, Lock, Notification, PublishedShift, Role, ScheduleVersion, SetupGuide, Shift, TimeOffRequest,
 )
 
 SECRET = {"hashed_password", "token_version"}
@@ -60,5 +60,6 @@ def export_company(db: Session, account: Account):
         "schedule_versions": _rows(db.query(ScheduleVersion).filter(ScheduleVersion.id.in_(versions)).order_by(ScheduleVersion.id)),
         "published_shifts": _rows(db.query(PublishedShift).filter(PublishedShift.version_id.in_(versions)).order_by(PublishedShift.id)),
         "announcements": _rows(db.query(Announcement).filter(Announcement.branch_id.in_(branches)).order_by(Announcement.id)),
+        "setup_guides": _rows(db.query(SetupGuide).filter(SetupGuide.branch_id.in_(branches)).order_by(SetupGuide.branch_id)),
         "activity": _rows(db.query(AuditEntry).filter(AuditEntry.company_id == company_id).order_by(AuditEntry.id)),
     }

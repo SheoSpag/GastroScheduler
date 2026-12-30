@@ -32,7 +32,8 @@ export function preferenceText(person, roles) {
   ].filter(Boolean);
 }
 
-export function openEmployeeDialog({ data, branchId, reload, person }) {
+/** `guided`: during the tour, what is needed and what can wait. */
+export function openEmployeeDialog({ data, branchId, reload, person, guided = false }) {
   const editing = Boolean(person);
 
   const name = textField({ name: "name", label: "Nombre y apellido", value: person?.name ?? "", maxlength: 120, "data-autofocus": true });
@@ -104,7 +105,7 @@ export function openEmployeeDialog({ data, branchId, reload, person }) {
   const form = createForm({
     draftKey: editing ? `employee-${person.id}` : `employee-new-${branchId}`,
     onStale: reload, fields, submitLabel: editing ? "Guardar" : "Agregar al equipo", foot: "dialog-foot",
-    layout: [name.el, monthly.el, weekly, pay.el, wage.el, salary.el, payHint, roles.el, prefers, minor.el, branch?.el, moveNotice],
+    layout: [guided && notice("info", "Hacen falta tres cosas: el nombre, las horas por mes del contrato y al menos un puesto. Lo demás es opcional y se puede completar después."), name.el, monthly.el, weekly, pay.el, wage.el, salary.el, payHint, roles.el, prefers, minor.el, branch?.el, moveNotice],
     validate: (values) => ({
       name: nameError(values.name), monthly_hours: integerError(values.monthly_hours, 0, 744),
       hourly_wage: values.pay_type === "hourly" && values.hourly_wage.trim() && Number.isNaN(parseDecimal(values.hourly_wage)) ? "Escribí un monto, por ejemplo 14,50." : null,

@@ -16,6 +16,7 @@ import { roleTags, withoutBranch } from "./common.js";
 import { ACCESS, openAccessDialog, setActive } from "./access.js";
 import { openBonusesDialog } from "./pay-dialogs.js";
 import { openAbsenceDialog, openEmployeeDialog, openLocksDialog, removePerson } from "./team-dialogs.js";
+import { isTouring } from "./tour.js";
 import { lockText } from "./week-parts.js";
 
 const STATES = { trabaja: "Trabaja hoy", libre: "Sin turno hoy", ausente: "Ausente hoy", "sin-puesto": "Sin puesto", "sin-acceso": "Sin acceso a la app", inactivas: "Inactivas" };
@@ -40,7 +41,7 @@ export function mount(main, { params, signal }) {
   const table = { sort: "name", descending: false, page: 0, size: 25 };
   let data = null;
 
-  const add = button("Agregar persona", { kind: "primary", iconName: "plus", "data-focus-key": "add", disabled: true, onClick: () => openEmployeeDialog({ data, branchId, reload }) });
+  const add = button("Agregar persona", { kind: "primary", iconName: "plus", "data-focus-key": "add", disabled: true, onClick: () => openEmployeeDialog({ data, branchId, reload, guided: isTouring("/equipo") }) });
   const search = h("input", { type: "search", placeholder: "Buscar por nombre o puesto", "aria-label": "Buscar por nombre o puesto", autocomplete: "off", on: { input: () => { filters.query = search.value; table.page = 0; drawList(); } } });
   const select = (name, label, onPick) => h("select", { "aria-label": label, data: { focusKey: `filter-${name}` }, on: { change: (event) => { onPick(event.target.value); table.page = 0; drawTools(); drawList(); } } });
   const areaPick = select("area", "Filtrar por área", (value) => { filters.area = Number(value) || null; filters.role = null; });

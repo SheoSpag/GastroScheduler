@@ -15,7 +15,7 @@ from app.config import ROOT
 from app.crud import schedule, shift as shifts
 from app.db.migrate import BASELINE, MigrationError, migrate
 from app.db.db import Base, SessionLocal, engine
-from app.models import Account, Lock, Mail, ScheduleVersion, Shift
+from app.models import Account, Area, Lock, Mail, ScheduleVersion, Shift
 from services.scheduler import solve_week
 from tests.conftest import only_postgres
 from tests.test_schedule import MONDAY, URL, branch, shift  # noqa: F401
@@ -134,6 +134,16 @@ def test_the_same_shifts_swapped_at_once_from_both_sides(branch, db):  # noqa: F
         people = {item.id: item.employee_id for item in db.query(Shift).populate_existing()}
         db.rollback()
         assert people == ({1: 1, 2: 2} if round_ % 2 else {1: 2, 2: 1})
+
+
+def test_the_guide_confirmed_at_once(client, db):
+    client.post("/branch/", json={"address": "Fake Street 123", "company_id": 1})
+    complete = client.post("/branch/1/guide/preview", json={"draft": {}, "complete": True}).json()["draft"]
+    save = lambda: client.put("/branch/1/guide", json={"version": 0, "draft": complete})
+    assert at_once(*[save] * 4) == [200, 409, 409, 409]
+    confirm = lambda: client.post("/branch/1/guide/apply", json={"version": 1, "draft": complete})
+    assert at_once(*[confirm] * 4) == [200, 409, 409, 409]
+    assert db.query(Area).count() == len(complete["areas"])
 
 
 def test_the_same_days_blocked_at_once(branch, db):  # noqa: F811

@@ -435,10 +435,13 @@ class Restaurant:
         expect(owner.get_by_role("heading", name="Preparemos La Esquina")).to_be_visible()
         self.done("A company registers and verifies its email", owner)
 
-        owner.get_by_role("link", name="Crear sucursal").click()
-        owner.get_by_role("button", name="Agregar sucursal").click()
-        owner.get_by_label("Dirección").fill("Schwetzinger Str. 10, Mannheim")
-        owner.locator("dialog").get_by_role("button", name="Agregar sucursal").click()
+        owner.get_by_label("¿Dónde queda?").fill("Schwetzinger Str. 10, Mannheim")
+        owner.get_by_role("button", name="Empezar").click()
+        expect(owner.get_by_role("heading", name="¿Qué días abrís y a qué hora?")).to_be_visible()
+        # This one is set up by hand; the guide is walked through with another company
+        owner.get_by_role("button", name="Saltear la guía").click()
+        expect(owner.get_by_role("heading", name="Antes de generar la semana")).to_be_visible()
+        self.go(owner, "/ajustes?seccion=horarios")
         expect(owner.get_by_role("heading", name="Horario semanal")).to_be_visible()
         branch = self.api(owner, "GET", "/branch/")[0]["id"]
         self.hours(owner, branch)
@@ -536,7 +539,12 @@ class Restaurant:
         manager.get_by_label("Contraseña nueva", exact=True).fill(PASSWORD + "-2")
         manager.get_by_label(re.compile("^Repetí la contraseña")).fill(PASSWORD + "-2")
         manager.get_by_role("button", name="Guardar y entrar").click()
-        expect(manager.locator(".topbar")).to_be_visible()
+        # Of the guide, a manager only sees the tour
+        expect(manager.get_by_role("heading", name="Listo: así quedó tu sucursal")).to_be_visible()
+        manager.get_by_role("button", name="Saltear el recorrido").click()
+        expect(manager.locator(".tour")).to_have_count(0)
+        self.go(manager, "/guia")
+        expect(manager.get_by_role("heading", name="La guía es para el dueño")).to_be_visible()
         self.go(manager, "/disponibilidad")
         manager.get_by_role("button", name="Cargar ausencia").first.click()
         manager.get_by_label("Persona", exact=True).select_option(label="Marco Rossi")
@@ -670,6 +678,123 @@ class Restaurant:
         self.done("The owner changes the rules and sees who did what", owner)
 
         self.neighbour(manager, first, branch, people, mine)
+        self.guide()
+
+    def guide(self):
+        """An account that has just been created, up to its first week, without looking for anything in the settings."""
+        page = self.page("guide")
+        self.sign_up(page, "La Terraza", f"terraza-{self.stamp}@example.com")
+        page.get_by_label("¿Dónde queda?").fill("Hafenstr. 3")
+        page.get_by_role("button", name="Empezar").click()
+        title = lambda name, level=1: page.get_by_role("heading", name=name, level=level, exact=True)
+        forward = lambda: page.get_by_role("button", name="Seguir", exact=True).click()
+        expect(title("¿Qué días abrís y a qué hora?", 2)).to_be_visible()
+        for day in ("miércoles", "jueves", "viernes", "sábado", "domingo"):
+            page.get_by_label(day, exact=True).check(force=True)
+        page.get_by_label("Abre", exact=True).fill("17:00")
+        page.get_by_label("Cierra", exact=True).fill("01:00")
+        page.get_by_role("button", name="Armar la semana").click()
+        expect(page.locator(".hours-editor")).to_be_visible()
+        forward()
+        expect(title("Áreas y puestos")).to_be_visible()
+        for area in ("Cocina", "Salón"):
+            page.get_by_role("button", name=area, exact=True).click()
+        page.get_by_label("Otra área").fill("Terraza")
+        page.get_by_role("button", name="Agregar esa área").click()
+        page.get_by_label("Agregar un puesto en Terraza").fill("Runner")
+        page.get_by_label("Máximo de personas a la vez en Terraza").fill("2")
+
+        # It is left halfway: the panel offers it, and it goes on at the same place with the same answers
+        self.go(page, "/equipo")
+        expect(title("Equipo")).to_be_visible()
+        self.go(page, "/panel")
+        page.get_by_role("link", name="Abrir la guía").click()
+        expect(title("Áreas y puestos")).to_be_visible()
+        expect(page.get_by_label("Máximo de personas a la vez en Terraza")).to_have_value("2")
+        page.get_by_label("Agregar un puesto en Terraza").fill("Runner")
+        forward()
+        expect(title("Quién dirige el turno")).to_be_visible()
+        page.go_back()
+        expect(title("Áreas y puestos")).to_be_visible()
+        expect(page.locator(".guide-area", has=page.get_by_role("heading", name="Terraza")).get_by_text("Runner", exact=True)).to_be_visible()
+        page.go_forward()
+        expect(title("Quién dirige el turno")).to_be_visible()
+        # The same guide in two tabs: the one that stayed behind says it instead of overwriting
+        behind = page.context.new_page()
+        behind.goto(f"{self.url}/#/guia")
+        expect(behind.get_by_role("heading", name="Quién dirige el turno", level=1)).to_be_visible()
+        page.get_by_label("Sí, un encargado").check()
+        forward()
+        expect(title("Días intensos")).to_be_visible()
+        page.get_by_role("group", name="Cómo son casi todos los días").get_by_role("button", name="Normal").click()
+        page.get_by_label("Cómo es el sábado").select_option("3")
+        behind.get_by_label("No, o no hace falta").check()
+        expect(behind.get_by_role("heading", name="La guía cambió en otro lado")).to_be_visible()
+        behind.close()
+        forward()
+        expect(title("Reglas de turnos")).to_be_visible()
+        page.get_by_role("button", name="Ver el resumen").first.click()
+        expect(title("Resumen")).to_be_visible()
+        expect(page.get_by_text(re.compile("^Son unas .* de trabajo por semana"))).to_be_visible()
+        branch = self.api(page, "GET", "/branch/")[0]["id"]
+        assert not self.api(page, "GET", f"/branch/{branch}/areas")  # nothing yet
+        self.done("The guide asks how a new restaurant works, and can be left and resumed", page)
+
+        page.get_by_role("button", name="Confirmar y configurar").click()
+        tour = page.locator(".tour")
+        expect(tour.get_by_role("heading", name="Listo: así quedó tu sucursal")).to_be_visible()
+        base = self.api(page, "GET", f"/branch/{branch}/base?since={self.monday}")
+        assert [area["name"] for area in base["areas"]] == ["Cocina", "Salón", "Terraza", "Management"]
+        assert [day["is_closed"] for day in base["settings"]] == [True, True] + [False] * 5 and base["settings"][5]["level"] == 3
+        for _ in range(2):
+            tour.get_by_role("button", name="Siguiente").click()
+        tour.get_by_role("button", name="Abrir el formulario").click()
+        box = page.locator("dialog")
+        box.get_by_label("Nombre y apellido").fill("Persona 1")
+        box.get_by_label("Horas por mes").fill("170")
+        for role in base["roles"]:
+            box.get_by_label(role["name"]).first.check()
+        box.get_by_role("button", name="Agregar al equipo").click()
+        expect(tour.get_by_role("heading", name="Ya tenés 1 persona")).to_be_visible()
+        for number in range(2, 13):
+            person = self.api(page, "POST", "/employee/", {"name": f"Persona {number}", "monthly_hours": 170, "branch_id": branch})
+            for role in base["roles"]:
+                self.api(page, "POST", f"/employee/{person['id']}/role/{role['id']}")
+        page.reload()
+        expect(tour.get_by_role("heading", name="Ya tenés 12 personas")).to_be_visible()
+        tour.get_by_role("button", name="Siguiente").click()
+        expect(title("Planificador")).to_be_visible()
+        page.get_by_role("button", name="Generar y guardar").click()
+        expect(page.get_by_role("heading", name="Mirá cómo quedó")).to_be_visible(timeout=60000)
+        assert self.api(page, "GET", f"/branch/{branch}/schedule/{self.monday if date.today().weekday() else date.today()}")["shifts"]
+        tour.get_by_role("button", name="Terminar").click()
+        expect(tour).to_have_count(0)
+        page.reload()
+        expect(title("Planificador")).to_be_visible()
+        expect(tour).to_have_count(0)
+        self.done("With what it set up, the tour goes from the first person to the first week", page)
+
+        # Another branch opens it again, without asking for what belongs to the company. Skipped, it does not come back by itself
+        self.go(page, "/ajustes?seccion=sucursales")
+        page.get_by_role("button", name="Agregar sucursal").click()
+        box.get_by_label("Dirección").fill("Marktplatz 1")
+        box.get_by_role("button", name="Agregar sucursal").click()
+        expect(title("¿Qué días abrís y a qué hora?", 2)).to_be_visible()
+        expect(page.get_by_text("Paso 1 de 5")).to_be_visible()
+        page.get_by_role("button", name="Saltear la guía").click()
+        expect(title("Antes de generar la semana", 2)).to_be_visible()
+        page.reload()
+        expect(title("Antes de generar la semana", 2)).to_be_visible()
+        # And in the first one it neither repeats nor changes anything
+        self.go(page, f"/ajustes?seccion=guia&sucursal={branch}")
+        page.get_by_role("link", name="Abrir la guía").click()
+        expect(title("Áreas y puestos").or_(title("Preparemos La Terraza"))).to_be_visible()
+        expect(page.get_by_text("Ya tenés Cocina, Salón, Terraza y Management.")).to_be_visible()
+        page.get_by_role("button", name="Ver el resumen").first.click()
+        expect(page.get_by_role("heading", name="Esta sucursal ya está configurada")).to_be_visible()
+        after = self.api(page, "GET", f"/branch/{branch}/base?since={self.monday}")
+        assert (after["areas"], after["roles"], after["settings"]) == (base["areas"], base["roles"], base["settings"])
+        self.done("The guide opens for another branch, can be skipped, and never repeats what is there", page)
 
     def neighbour(self, manager, employee, branch, people, shift):
         """Another company at the same time: nothing of the first one can be reached from it."""

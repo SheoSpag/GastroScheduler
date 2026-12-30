@@ -27,7 +27,7 @@ On other systems: `python -m app.db.migrate`, then `python -m uvicorn main:app -
 
 ## Accounts
 
-In development anyone can create a company from the login page. From the console:
+In development anyone can create a company from the login page. A new owner starts with a guide: it asks how the restaurant works, proposes what they do not know, and saves everything at the end, once they confirm it. From the console:
 
 ```
 python -m app.cli create-owner --company-name "La Esquina"    a new company and its owner

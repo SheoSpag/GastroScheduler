@@ -4,6 +4,7 @@ from app.auth.sessions import check_can_write, get_account, get_employee_account
 from app.routes.auth_routes import public_router as public_auth_router, router as auth_router
 from app.routes.company_routes import router as company_router
 from app.routes.branch_routes import router as branch_router
+from app.routes.guide_routes import router as guide_router
 from app.routes.day_settings_routes import router as day_settings_router
 from app.routes.employee_routes import router as employee_router
 from app.routes.lock_routes import router as lock_router
@@ -31,6 +32,7 @@ private.include_router(manager_router, prefix="/manager", tags=["managers"])
 private.include_router(company_router, prefix="/company", tags=["companies"])
 private.include_router(branch_router, prefix="/branch", tags=["branches"])
 private.include_router(day_settings_router, prefix="/branch/{branch_id}/settings", tags=["day_settings"])
+private.include_router(guide_router, prefix="/branch/{branch_id}/guide", tags=["guide"])
 private.include_router(schedule_router, prefix="/branch/{branch_id}/schedule", tags=["schedule"])
 private.include_router(version_router, prefix="/version", tags=["schedule"])
 private.include_router(branch_request_router, prefix="/branch/{branch_id}", tags=["requests"])

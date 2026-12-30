@@ -21,7 +21,8 @@ def update_company(db: Session, account: Account, company_id: int, company: Comp
     db.commit()
     return searched_company
 
-def update_settings(db: Session, account: Account, company_id: int, settings: CompanySettingsUpdate):
+def change_settings(db: Session, account: Account, company_id: int, settings: CompanySettingsUpdate):
+    """Without its commit, for whoever changes them together with other things."""
     company = lock_row(db, get_company(db, account, company_id))
     # Only how long things are kept can be cleared with null
     update_data = {key: value for key, value in settings.model_dump(exclude_unset=True).items() if value is not None or key == "retention_months"}
@@ -31,5 +32,9 @@ def update_settings(db: Session, account: Account, company_id: int, settings: Co
     if company.min_shift_minutes > company.max_shift_minutes:
         raise CustomError(status.HTTP_422_UNPROCESSABLE_CONTENT, "The shortest shift cannot be longer than the longest one")
     record(db, account, "company.settings_updated", company_id, before=before, after=update_data)
+    return company
+
+def update_settings(db: Session, account: Account, company_id: int, settings: CompanySettingsUpdate):
+    company = change_settings(db, account, company_id, settings)
     db.commit()
     return company

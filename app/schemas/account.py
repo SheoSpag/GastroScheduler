@@ -78,6 +78,7 @@ class Me(BaseModel):
     branch_id: Optional[int]
     employee_id: Optional[int]
     employee_name: Optional[str]
+    tour_pending: bool
     language: str
     email_notifications: bool
     must_change_password: bool

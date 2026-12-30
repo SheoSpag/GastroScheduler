@@ -71,7 +71,8 @@ function emojiField(area, name) {
   return { name: "emoji", el, input: inputs[0], get value() { return chosen(); }, set value(next) { for (const input of inputs) input.checked = input.value === (next ?? ""); draw(); }, setError() {} };
 }
 
-export function openAreaDialog(area, { branchId, reload, management = false }) {
+/** `save(values)`: for whoever keeps it somewhere else, such as the guide, instead of sending it to the server. */
+export function openAreaDialog(area, { branchId, reload, management = false, save }) {
   const own = area && span(area.opening_time, area.closing_time);
   const name = textField({ name: "name", label: "Nombre", value: area?.name ?? "", maxlength: 120, placeholder: "Cocina", "data-autofocus": true });
   const emoji = emojiField(area, name);
@@ -92,7 +93,7 @@ export function openAreaDialog(area, { branchId, reload, management = false }) {
   closing.input.addEventListener("input", drawHours);
 
   const form = createForm({
-    draftKey: `area-${area?.id ?? `new-${branchId}`}`, foot: "dialog-foot", onStale: reload,
+    draftKey: save ? undefined : `area-${area?.id ?? `new-${branchId}`}`, foot: "dialog-foot", onStale: reload,
     fields: [name, emoji, min, max, mode, opening, closing], submitLabel: area ? "Guardar" : "Agregar área",
     layout: [name.el, emoji.el, h("fieldset", { class: "field choices" }, h("legend", null, "Personas a la vez"), h("p", { class: "field-hint" }, management ? "Es management: si falta gente, la semana se genera igual y la revisión dice en qué horas falta. Para pedirlo solo a ciertas horas, dejá el mínimo en 0 y cargá esas horas en las horas pico." : "A toda hora en que el área esté abierta. Para pedir más gente en ciertos horarios, usá las horas pico del área."), h("div", { class: "field-row" }, min.el, max.el)), mode.el, times, info],
     validate(values) {
@@ -110,6 +111,7 @@ export function openAreaDialog(area, { branchId, reload, management = false }) {
         name: values.name.trim(), emoji: values.emoji, minimum_staff: Number(values.minimum_staff), maximum_staff: Number(values.maximum_staff),
         opening_time: values.mode === "own" ? `${values.opening_time}:00` : "00:00:00", closing_time: values.mode === "own" ? `${values.closing_time}:00` : "00:00:00",
       };
+      if (save) { dialog.close({ force: true }); return save(next); }
       if (area) {
         const changes = changesOf(area, next);
         if (Object.keys(changes).length > 0) await patch(`/area/${area.id}`, changes);

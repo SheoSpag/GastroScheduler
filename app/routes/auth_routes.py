@@ -116,6 +116,12 @@ def confirm_email_change(data: VerificationToken, request: Request, db: DB):
 def get_me(account: SessionAccount):
     return account
 
+@router.post("/tour-seen", response_model=Me)
+def finish_tour(account: SessionAccount, db: DB):
+    """The short tour of the app does not appear again by itself."""
+    accounts.finish_tour(db, account)
+    return account
+
 @router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)
 def logout(account: SessionAccount, response: Response, db: DB):
     accounts.end_sessions(account)

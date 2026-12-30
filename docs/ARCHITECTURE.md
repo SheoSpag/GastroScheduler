@@ -22,6 +22,7 @@ browser ── HTTPS ── Caddy ── app (FastAPI, one process) ── Postg
 | `services/scheduler.py` | the planner. It knows nothing about the database or the web |
 | `app/utils/shift_rules.py` | the working-time rules, shared by the planner and by manual shifts |
 | `app/utils/demand.py` | the first guess of how many people each hour of a day needs |
+| `app/utils/setup.py` | the usual areas, roles and hours that the guide suggests |
 | `app/worker.py`, `app/mail/` | emails and hourly cleaning |
 | `app/cli.py` | administration of the platform, only from the server |
 | `web/` | the interface: [its own README](../web/README.md) |
@@ -56,6 +57,7 @@ A test goes through **every** route as nobody, employee, manager and owner of an
 - A shift has a version, which the interface always sends: whoever saves over another person's change gets a 409.
 - Swapping two shifts (`app/crud/swap.py`) is one operation with both versions: the rules are checked on how the two end up, and either both change, together with the roles that were missing, or nothing does. Rows are always locked in the same order.
 - Absences of several days and people (`app/crud/absence.py`, `PUT /branch/{id}/absences`) are one operation too. The request says which absence and which shifts it knew of on those days: if there is another one, it answers 409 and saves nothing, so nothing is ever covered without having been seen. The answer carries the request that undoes it, with the reason, the note and the request of the employee that each absence came from.
+- The guide of a branch (`app/crud/guide.py`) keeps its answers in a draft with a version, so two tabs do not overwrite each other. The draft configures nothing. Confirming it holds the branch alone and creates hours, areas, roles, peaks and rules in one transaction, with the same functions as the forms; what the branch already has is left as it is.
 
 ## Emails
 

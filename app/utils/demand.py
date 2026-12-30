@@ -4,7 +4,7 @@ from math import ceil
 from app.utils.shift_rules import MINUTES_PER_DAY
 
 QUIET, NORMAL, BUSY = 1, 2, 3
-MEALS = (12, 15), (19, 22)  # when lunch and dinner are at their busiest
+MEALS = (12 * 60, 15 * 60), (19 * 60, 22 * 60)  # when lunch and dinner are at their busiest
 MOST_STEPS = 3
 SHORTEST_VALLEY = 120  # minutes. A shorter one between two rises is not worth a change of staff
 
@@ -15,10 +15,11 @@ def extra_staff(level: int, minimum: int, maximum: int) -> int:
     return {QUIET: room // 3, NORMAL: ceil(room / 2), BUSY: room}[level]
 
 
-def propose_day(minimum: int, maximum: int, start: int, end: int, level: int):
+def propose_day(minimum: int, maximum: int, start: int, end: int, level: int, meals=MEALS):
     """
     The staff of one opening, as [(start, end, staff)] in minutes without the hours of the minimum. It goes up
     before each meal and down after it one step an hour, the first hour and the last one with the minimum.
+    `meals`: when there is most work, in minutes from midnight of that day; after 24:00 they are of the next one.
     """
     extra = extra_staff(level, minimum, maximum)
     steps = min(extra, MOST_STEPS)
@@ -27,9 +28,9 @@ def propose_day(minimum: int, maximum: int, start: int, end: int, level: int):
     above = [0] * (len(hours) - 1)
     for step in range(1, steps + 1):
         size = extra * step // steps  # how many people more there are from this step on
-        for first, last in MEALS:
-            opens = max(midnight + (first - steps + step) * 60, start + step * 60)
-            closes = min(midnight + (last + steps - step) * 60, end - step * 60)
+        for first, last in meals:
+            opens = max(midnight + first + (step - steps) * 60, start + step * 60)
+            closes = min(midnight + last + (steps - step) * 60, end - step * 60)
             for index, (a, b) in enumerate(zip(hours, hours[1:])):
                 if opens <= a and b <= closes:
                     above[index] = max(above[index], size)
