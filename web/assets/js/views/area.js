@@ -7,7 +7,7 @@ import { weeklyHours } from "../hours.js";
 import { icon } from "../icons.js";
 import { link, navigate } from "../router.js";
 import { currentBranch, store } from "../store.js";
-import { avatar, button, cardHead, createLoader, emptyState, iconButton, linkButton, pageHead, weekPicker } from "../ui.js";
+import { areaBadge, avatar, button, cardHead, createLoader, emptyState, iconButton, linkButton, pageHead, weekPicker } from "../ui.js";
 import { describeHours, openAreaDialog, openAssignDialog, openPeaksDialog, openRoleDialog, peakList, openingWarning, removeArea, removeRole, staffText, unassignRole } from "./area-dialogs.js";
 import { withoutBranch } from "./common.js";
 import { openCoverageDialog } from "./shift-dialog.js";
@@ -36,7 +36,7 @@ export function mount(main, { params, signal }) {
 
     replace(main,
       h("a", { class: "crumb", href: back.href }, icon("left", 16), "Áreas"),
-      h("header", { class: ["profile-head", style.tone] }, h("span", { class: "dept-mark", "aria-hidden": "true" }, style.code),
+      h("header", { class: ["profile-head", style.tone] }, areaBadge(style),
         h("div", null, h("h1", { tabIndex: -1 }, area.name), h("p", { class: "muted" }, `${staffText(area)}. ${currentBranch()?.address}`)),
         h("div", { class: "actions" }, h("a", { class: "btn btn-plain", href: link("/semana", { semana: monday, area: id }) }, "Ver sus turnos"), button("Editar área", { iconName: "edit", "data-focus-key": "edit", onClick: () => openAreaDialog(area, { branchId, reload }) }),
           iconButton(`Eliminar ${area.name}`, "trash", async () => { if (await removeArea(area)) navigate("/areas"); }))),

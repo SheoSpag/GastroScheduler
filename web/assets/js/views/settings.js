@@ -8,7 +8,7 @@ import { icon } from "../icons.js";
 import { link, rewrite } from "../router.js";
 import { refreshPulse } from "../pulse.js";
 import { currentBranch, isOwner, store } from "../store.js";
-import { areaCode, createLoader, emptyState, linkButton, notice, status } from "../ui.js";
+import { areaMark, createLoader, emptyState, linkButton, notice, status } from "../ui.js";
 import { accountSection } from "./account.js";
 import { announcementsSection } from "./announcements.js";
 import { describeHours, staffText } from "./area-dialogs.js";
@@ -71,7 +71,7 @@ function areasSection(content, { signal }) {
     replace(content, h("section", { class: "panel" }, h("ul", { class: "plain-list" }, areas.map((area) => {
       const own = roles.filter((role) => role.area_id === area.id);
       const people = employees.filter((person) => own.some((role) => person.role_ids.includes(role.id))).length;
-      return h("li", { class: "line" }, areaCode(styles.get(area.id)), h("div", { class: "grow" }, h("a", { href: link("/areas/detalle", { id: area.id }) }, h("strong", null, area.name)), h("span", { class: "cell-sub" }, `${staffText(area)}. ${describeHours(area)}. ${own.length > 0 ? own.map((role) => role.name).join(", ") : "Sin puestos"}`)), h("span", { class: "muted nowrap" }, plural(people, "persona", "personas")));
+      return h("li", { class: "line" }, areaMark(styles.get(area.id)), h("div", { class: "grow" }, h("a", { href: link("/areas/detalle", { id: area.id }) }, h("strong", null, area.name)), h("span", { class: "cell-sub" }, `${staffText(area)}. ${describeHours(area)}. ${own.length > 0 ? own.map((role) => role.name).join(", ") : "Sin puestos"}`)), h("span", { class: "muted nowrap" }, plural(people, "persona", "personas")));
     })), h("div", { class: "panel-foot" }, linkButton("Administrar áreas y puestos", "#/areas"))));
   });
 }

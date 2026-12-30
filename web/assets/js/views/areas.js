@@ -6,7 +6,7 @@ import { hours, percent, plural } from "../format.js";
 import { openMenu } from "../menu.js";
 import { link } from "../router.js";
 import { currentBranch, store } from "../store.js";
-import { button, createLoader, emptyState, iconButton, pageHead, status } from "../ui.js";
+import { areaBadge, button, createLoader, emptyState, iconButton, pageHead, status } from "../ui.js";
 import { describeHours, openAreaDialog, openPeaksDialog, openRoleDialog, openingWarning, removeArea, staffText } from "./area-dialogs.js";
 import { withoutBranch } from "./common.js";
 
@@ -51,7 +51,7 @@ export function mount(main, { signal }) {
       "-", { label: "Eliminar área", icon: "trash", danger: true, run: async () => { if (await removeArea(area)) reload(); } },
     ], { label: `Acciones de ${area.name}` }), { "aria-haspopup": "menu", "aria-expanded": "false" });
     return h("li", { class: ["dept", style.tone] },
-      h("div", { class: "dept-head" }, h("span", { class: "dept-mark", "aria-hidden": "true" }, style.code), h("h2", null, h("a", { href, data: { focusKey: `a-${area.id}` } }, area.name)), more),
+      h("div", { class: "dept-head" }, areaBadge(style), h("h2", null, h("a", { href, data: { focusKey: `a-${area.id}` } }, area.name)), more),
       h("dl", { class: "facts" },
         h("div", null, h("dt", null, "Equipo"), h("dd", null, people === 0 ? h("span", { class: "text-warn" }, "Nadie asignado") : plural(people, "persona", "personas"))),
         h("div", null, h("dt", null, "A la vez"), h("dd", null, staffText(area))),

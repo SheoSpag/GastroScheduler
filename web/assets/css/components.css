@@ -46,7 +46,8 @@
 .avatar-me { background: var(--navy); color: #fff; }
 .person { display: flex; align-items: center; gap: 0.65rem; min-width: 0; }
 .person-text { display: grid; min-width: 0; line-height: 1.3; }
-.area-code { display: inline-grid; place-items: center; flex: none; min-width: 1.3rem; height: 1rem; padding: 0 0.2rem; border-radius: 3px; background: var(--t); color: var(--on); font-size: 0.6563rem; font-weight: 700; font-stretch: var(--narrow); line-height: 1; }
+.area-mark { display: inline-flex; align-items: center; justify-content: center; flex: none; min-width: 1.625rem; height: 1.375rem; padding: 0 0.2rem; border-radius: 4px; background: var(--tint); box-shadow: inset 0 0 0 1px var(--c); color: var(--t); font-family: var(--emoji); font-size: 0.9375rem; line-height: 1; }
+.area-turn { margin-left: 0.1rem; font-family: var(--font); font-size: 0.6875rem; font-weight: 700; }
 .tag { display: inline-flex; align-items: center; gap: 0.35rem; }
 .tags { display: flex; flex-wrap: wrap; gap: 0.25rem 0.8rem; }
 .status { display: inline-flex; align-items: center; gap: 0.35rem; padding: 0.12rem 0.55rem 0.12rem 0.4rem; border-radius: 1rem; background: var(--sunk); font-size: 0.8125rem; font-weight: 560; white-space: nowrap; }

@@ -90,7 +90,7 @@ tfoot th { font-size: 0.8125rem; color: var(--ink-2); vertical-align: top; }
 .shift.is-faded { background: none; border-color: var(--line); color: var(--ink-2); }
 .is-faded .bar { background: var(--line-2); }
 .is-faded .bar-night { display: none; }
-.is-faded .area-code { background: none; color: var(--ink-2); box-shadow: inset 0 0 0 1px var(--line-2); }
+.is-faded .area-mark { background: none; color: var(--ink-2); box-shadow: inset 0 0 0 1px var(--line-2); }
 .more-btn { position: absolute; z-index: 1; top: 5px; right: 5px; display: grid; place-items: center; width: 1.5rem; height: 1.5rem; padding: 0; border: 0; border-radius: 5px; background: var(--surface); box-shadow: 0 0 0 1px var(--edge); color: var(--ink-2); opacity: 0; }
 .slot:hover .more-btn, .more-btn:focus-visible, .more-btn[aria-expanded="true"] { opacity: 1; }
 .more-btn:hover { color: var(--ink); }
@@ -116,7 +116,7 @@ td.is-saving > * { opacity: 0.45; }
   .row-person { grid-template-columns: minmax(0, 1fr); }
   .day-name { padding-inline: 0.35rem; }
   .today-tag { display: none; }
-  .shift-role .area-code { min-width: 1.15rem; }
+  .shift-role .area-mark { min-width: 1.3rem; padding: 0 0.1rem; }
   .over-tag { max-width: calc(100% - 0.5rem); overflow: hidden; text-overflow: ellipsis; }
   .lock-cell { font-size: 0.75rem; }
 }
@@ -272,3 +272,17 @@ td.is-saving > * { opacity: 0.45; }
 .peak-staff { display: flex; align-items: center; gap: 0.5rem; margin-left: auto; }
 .peak-staff input { width: 4rem; }
 @media (max-width: 480px) { .peak-staff { margin-left: 0; } .day-chips span { min-width: 2.45rem; padding: 0; } }
+
+/* The emoji of an area: what is used now, and the others to choose from */
+.emoji-field > summary { display: flex; align-items: center; gap: 0.75rem; padding: 0.5rem 0.75rem; border: 1px solid var(--line-2); border-radius: 7px; cursor: pointer; list-style: none; }
+.emoji-field > summary::-webkit-details-marker { display: none; }
+.emoji-field[open] > summary { border-radius: 7px 7px 0 0; }
+.emoji-now { display: grid; place-items: center; width: 2.25rem; height: 2.25rem; font-family: var(--emoji); font-size: 1.5rem; line-height: 1; }
+.emoji-change { margin-left: auto; color: var(--link); font-weight: 600; }
+.emoji-options { display: flex; flex-wrap: wrap; gap: 0.25rem; padding: 0.6rem; border: 1px solid var(--line-2); border-top: 0; border-radius: 0 0 7px 7px; }
+.emoji-options label { position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 0.4rem; min-width: 2.75rem; height: 2.75rem; border: 1px solid transparent; border-radius: 7px; font-family: var(--emoji); font-size: 1.375rem; line-height: 1; cursor: pointer; }
+.emoji-options label.is-auto { padding: 0 0.7rem; border-color: var(--line-2); }
+.emoji-options label.is-auto span:last-child { font: 560 0.8125rem var(--font); }
+.emoji-options label:hover { background: var(--sunk); }
+.emoji-options label:has(:checked) { border-color: var(--action); background: var(--action-soft); }
+.emoji-options label:has(:focus-visible) { outline: 2px solid var(--focus); outline-offset: 2px; }

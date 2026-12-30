@@ -2,7 +2,7 @@ from pydantic import BaseModel, Field
 from typing import Annotated, List, Optional
 from datetime import time
 
-from app.schemas.common import ClockTime, Id, Name
+from app.schemas.common import ClockTime, Emoji, Id, Name
 
 class Peak(BaseModel):
     week_day: int = Field(ge=0, le=6)
@@ -21,6 +21,7 @@ class AreaCreate(BaseModel):
     minimum_staff: int = Field(ge=0, le=1000)
     maximum_staff: int = Field(ge=1, le=1000)
     name: Name
+    emoji: Optional[Emoji] = None
     branch_id: Id
 
 class AreaUpdate(BaseModel):
@@ -29,6 +30,7 @@ class AreaUpdate(BaseModel):
     minimum_staff: Optional[int] = Field(default=None, ge=0, le=1000)
     maximum_staff: Optional[int] = Field(default=None, ge=1, le=1000)
     name: Optional[Name] = None
+    emoji: Optional[Emoji] = None
     
 # What is already saved must always be readable, so the input limits do not apply to the output.
 class AreaOut(BaseModel):
@@ -38,6 +40,7 @@ class AreaOut(BaseModel):
     minimum_staff: int
     maximum_staff: int
     name: str
+    emoji: Optional[str]
     branch_id: int
     peaks: List[Peak]
     

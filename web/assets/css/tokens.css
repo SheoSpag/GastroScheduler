@@ -49,6 +49,7 @@
   --grid: #e5eaf2;
 
   --font: "Archivo", "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --emoji: "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", var(--font);
   --narrow: 88%;
   --r-s: 5px;
   --r: 8px;

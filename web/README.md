@@ -43,6 +43,7 @@ The page is the only thing that the browser asks for again each time. The server
 
 ## Rules worth keeping
 
+- An area is its emoji on its colour (`areaMark` in `ui.js`). `emojiFor` in `area-style.js` takes it from the name, in Spanish, German, English or Italian, until somebody chooses another one (`area.emoji`). Two areas with the same emoji get a number. Where the name is not next to it, it is in the label and the `title` of what contains it.
 - Columns are `flex`, not `grid`: some eight nested grids stop Safari.
 - A text for employees goes through `t()`, with its translations in `i18n.js`. A test fails if one is missing.
 - The server decides. The interface repeats a rule only to warn earlier, and shows the server's answer if they differ.

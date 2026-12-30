@@ -36,7 +36,8 @@ def update_area(db: Session, account: Account, area_id: int, area: AreaUpdate):
     lock_branch(db, searched_area.branch_id)
     lock_row(db, searched_area)
 
-    update_data = area.model_dump(exclude_unset=True, exclude_none=True)
+    # Only the emoji can be cleared with null: it goes back to the one of the name
+    update_data = {key: value for key, value in area.model_dump(exclude_unset=True).items() if value is not None or key == "emoji"}
     for key, value in update_data.items():
         setattr(searched_area, key, value)
     _check_staff(searched_area.minimum_staff, searched_area.maximum_staff)

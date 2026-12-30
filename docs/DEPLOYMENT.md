@@ -85,7 +85,7 @@ git checkout v1.0.0 && ALLOW_NEWER_SCHEMA=true sh deploy/update.sh
 
 - This only works while migrations add things. A migration that removes or renames must be split in two releases: stop using it, and remove it in the next one.
 - **It works from this release onwards.** The versions before migration `0003` cannot use its tables, so there is no way back to them without restoring a backup.
-- There are no downgrade migrations on purpose: they would delete what customers wrote since the update.
+- Each migration can be undone (`alembic downgrade`), and the tests do it, but only to develop: in production it would delete what customers wrote since the update.
 
 ## Migrations
 

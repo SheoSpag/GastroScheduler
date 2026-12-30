@@ -166,3 +166,19 @@ def test_update_area(client):
 
     assert response.status_code == 422
     assert response.json() == {"error": "Minimum staff cannot be greater than maximum staff"}
+
+
+def test_the_emoji_of_an_area(client):
+    """Without one, the interface takes it from the name. The one chosen by hand stays when the name changes."""
+    client.post("/branch/", json={"address": "Fake Street 123", "company_id": 1})
+    area = {"opening_time": "00:00:00", "closing_time": "00:00:00", "minimum_staff": 1, "maximum_staff": 5, "name": "Pasta", "branch_id": 1}
+    assert client.post("/area/", json=area).json()["emoji"] is None
+    assert client.post("/area/", json={**area, "emoji": "🍸"}).json()["emoji"] == "🍸"
+
+    for emoji in ("🍕", "🍽️", "☕", "👩‍🍳", "🇮🇹", "🧑🏽‍🍳"):
+        assert client.patch("/area/1", json={"emoji": emoji}).json()["emoji"] == emoji
+    for wrong in ("", "Co", "A", "1", "🍕🍝", "🍕a", "<b>", "\u200d", "🍕" * 30):
+        assert client.patch("/area/1", json={"emoji": wrong}).status_code == 422
+
+    assert client.patch("/area/1", json={"name": "Pizza"}).json()["emoji"] == "🧑🏽‍🍳"
+    assert client.patch("/area/1", json={"emoji": None}).json()["emoji"] is None

@@ -116,7 +116,7 @@ What is not checked is written in the interface: averages, free Sundays, night w
 
 | | Decision | Why |
 |---|---|---|
-| Going back | The previous version can use newer tables, and there are no downgrade migrations | going down would delete what was written since. It works from this release onwards: the older code cannot use migration `0003` |
+| Going back | The previous version can use newer tables, and production never downgrades them | undoing a migration, which only the tests do, would delete what was written since. It works from this release onwards: the older code cannot use migration `0003` |
 | Safari | Columns with `flex` instead of nested `grid` | some eight nested grids blocked WebKit in "Tu cuenta". The end-to-end test found it |
 | Accepting an email change | It asks for the password again | otherwise somebody could take another person's address, waiting for them to open the link |
 | Invitations | Deleted a day after they expire, and the address is free again | a company could keep somebody else's address for itself. During that week it still can: a known limit |

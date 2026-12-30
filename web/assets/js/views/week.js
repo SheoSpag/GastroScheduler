@@ -9,7 +9,7 @@ import { icon } from "../icons.js";
 import { openMenu } from "../menu.js";
 import { rewrite } from "../router.js";
 import { isOwner, store } from "../store.js";
-import { areaCode, button, createLoader, emptyState, monthPicker, notice, segmented, toast, weekPicker } from "../ui.js";
+import { areaMark, button, createLoader, emptyState, monthPicker, notice, segmented, toast, weekPicker } from "../ui.js";
 import { needsSetup, onboarding } from "./onboarding.js";
 import { openShiftDialog } from "./shift-dialog.js";
 import { renderDay } from "./week-day.js";
@@ -173,7 +173,7 @@ export function mount(main, { params, signal }) {
   function drawFilters() {
     const { areas, roles } = state.data;
     const option = (id, content, label) => h("button", { type: "button", class: "filter", "aria-pressed": state.areaId === id, "aria-label": label, data: { focusKey: `filter-${id}` }, on: { click: () => go({ areaId: id, roleId: null }, { push: false }) } }, content);
-    replace(areaSlot, areas.length > 1 && h("div", { role: "group", "aria-label": "Filtrar por área", class: "filter-group" }, option(null, "Todas", "Todas las áreas"), areas.map((area) => option(area.id, [areaCode(state.model.styleOf(area.id)), h("span", null, area.name)]))));
+    replace(areaSlot, areas.length > 1 && h("div", { role: "group", "aria-label": "Filtrar por área", class: "filter-group" }, option(null, "Todas", "Todas las áreas"), areas.map((area) => option(area.id, [areaMark(state.model.styleOf(area.id)), h("span", null, area.name)]))));
     const choices = roles.filter((role) => !state.areaId || role.area_id === state.areaId);
     replace(roleSlot, choices.length > 1 && h("select", { "aria-label": "Filtrar por puesto", class: state.roleId && "is-set", data: { focusKey: "filter-role" }, on: { change: (event) => go({ roleId: Number(event.target.value) || null }, { push: false }) } },
       h("option", { value: "" }, "Todos los puestos"), choices.map((role) => h("option", { value: role.id, selected: role.id === state.roleId }, role.name))));

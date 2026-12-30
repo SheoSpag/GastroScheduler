@@ -4,7 +4,7 @@ import { buildModel } from "../data.js";
 import { h } from "../dom.js";
 import { hours, plural } from "../format.js";
 import { icon } from "../icons.js";
-import { areaCode } from "../ui.js";
+import { areaMark } from "../ui.js";
 import { timeRange } from "./week-parts.js";
 
 export function renderMonth({ model: base, month, filter, openWeek }) {
@@ -35,7 +35,7 @@ export function renderMonth({ model: base, month, filter, openWeek }) {
             byName ? items.slice(0, 3).map((item) => h("span", { class: ["month-shift", model.styleOf(item.areaId).tone] }, `${timeRange(item)} ${model.employees.get(item.shift.employee_id).name}`))
               : h("span", { class: "month-areas" }, model.areas.map((area) => {
                 const count = new Set(items.filter((item) => item.areaId === area.id).map((item) => item.shift.employee_id)).size;
-                return count > 0 && h("span", { class: "pair" }, areaCode(model.styleOf(area.id)), count);
+                return count > 0 && h("span", { class: "pair" }, areaMark(model.styleOf(area.id)), count);
               })),
           ],
           short && h("span", { class: "month-line text-bad" }, h("span", { class: "wide-only" }, "Faltan "), hours(missing))));

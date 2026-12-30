@@ -4,7 +4,7 @@ import { DAYS, dayNumber, monthShort, numericDate, weekLabelLong } from "../date
 import { h, replace } from "../dom.js";
 import { sentence } from "../format.js";
 import { currentBranch, store } from "../store.js";
-import { areaCode } from "../ui.js";
+import { areaMark } from "../ui.js";
 import { dateOf, timeRange } from "./week-parts.js";
 
 export function buildPrintSheet(model) {
@@ -24,11 +24,11 @@ export function buildPrintSheet(model) {
         const items = all.filter((item) => !model.areaId || item.areaId === model.areaId);
         const elsewhere = [...new Set(all.filter((item) => !items.includes(item)).map((item) => model.styleOf(item.areaId).area?.name ?? "otra área"))];
         return h("td", { class: model.isClosed(day) && all.length === 0 ? "print-closed" : "" }, items.length > 0
-          ? items.map((item) => h("div", { class: ["print-shift", model.styleOf(item.areaId).tone] }, h("strong", null, timeRange(item)), h("span", null, areaCode(model.styleOf(item.areaId)), " ", model.roleName(item.shift.role_id))))
+          ? items.map((item) => h("div", { class: ["print-shift", model.styleOf(item.areaId).tone] }, h("strong", null, timeRange(item)), h("span", null, areaMark(model.styleOf(item.areaId)), " ", model.roleName(item.shift.role_id))))
           : elsewhere.length > 0 ? h("span", { class: "print-off" }, `En ${elsewhere.join(" y ")}`)
           : !model.isClosed(day) && h("span", { class: "print-off" }, "Franco"));
       }))))),
     h("footer", { class: "print-foot" },
-      h("p", null, model.areas.map((item) => h("span", { class: "print-key" }, areaCode(model.styleOf(item.id)), ` ${item.name}`))),
+      h("p", null, model.areas.map((item) => h("span", { class: "print-key" }, areaMark(model.styleOf(item.id)), ` ${item.name}`))),
       h("p", null, `Los horarios que pasan la medianoche terminan al día siguiente. Impreso el ${numericDate(model.today)}.`)));
 }

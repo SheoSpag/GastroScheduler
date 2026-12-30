@@ -8,7 +8,7 @@ import { currencySign, decimalForInput, hours, list, parseDecimal, plural } from
 import { weeklyHours } from "../hours.js";
 import { icon } from "../icons.js";
 import { isOwner, store } from "../store.js";
-import { areaCode, button, iconButton, notice, skeleton, toast } from "../ui.js";
+import { areaMark, button, iconButton, notice, skeleton, toast } from "../ui.js";
 import { LOCK_OPTIONS } from "./shift-dialog.js";
 import { lockText } from "./week-parts.js";
 
@@ -29,7 +29,7 @@ export function openEmployeeDialog({ data, branchId, reload, person }) {
   const roles = choiceField({
     name: "roles", legend: "Puestos", multiple: true, value: person?.role_ids ?? [], class: "role-choices",
     hint: rolesByArea.length > 0 ? "Marcá todos los que puede cubrir. Sin puesto no recibe turnos." : "Todavía no hay puestos. Crealos en Áreas y puestos.",
-    options: rolesByArea.flatMap(({ area, roles: items }) => items.map((role) => ({ value: role.id, label: [role.name, h("span", { class: "muted" }, ` ${area.name}`)], extra: areaCode(data.styles.get(area.id)) }))),
+    options: rolesByArea.flatMap(({ area, roles: items }) => items.map((role) => ({ value: role.id, label: [role.name, h("span", { class: "muted" }, ` ${area.name}`)], extra: areaMark(data.styles.get(area.id)) }))),
   });
 
   const minor = checkField({ name: "is_minor", label: "Tiene 16 o 17 años", value: person?.is_minor ?? false, hint: "Trabaja solo entre las 6 y las 22, con más pausa y más descanso. El planificador no le asigna turnos: se cargan a mano. Con menos de 16 rigen otras reglas, que la app no revisa." });

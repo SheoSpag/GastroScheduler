@@ -21,6 +21,12 @@ TEAM = [
     ("Jonas Klein", "Camarero"), ("Sofía Ríos", "Camarero"), ("Tomás Vidal", "Bartender"), ("Emma Vogel", "Bartender"), ("Nadia Costa", "Bartender"),
 ]
 
+EMOJIS = {
+    "🥗": ["Ensaladas", "ENSALADA", "Salatbar", "Insalate", "Cocina fría"], "🍝": ["Pasta", "Pastaküche"], "🍕": ["Pizza", "Pizzería"],
+    "🍸": ["Barra", "Bar", "Theke"], "🧽": ["Spüle", "Spuele", "SPÜLKÜCHE", "Lavaggio", "Dishwashing"], "🍳": ["Cocina", "Küche", "Kitchen", "Cucina"], "🍰": ["Kuchentheke", "Postres"],
+    "🍽️": ["Zona Ñandú", "Embarque", "Panel", "123", ""],
+}
+
 
 class Restaurant:
     def __init__(self, browser, options):
@@ -83,6 +89,31 @@ class Restaurant:
         page.get_by_role("link", name="Entrar").click()
         self.sign_in(page, email)
 
+    def emojis(self, page):
+        """They come from the name. The one chosen by hand stays when the name changes, and two that are equal get a number."""
+        card = lambda name: page.locator(".dept", has=page.get_by_role("heading", name=name, exact=True))
+        found = page.evaluate("""async (names) => {
+            const { emojiFor } = await import([...document.querySelectorAll("link[rel=modulepreload]")].map((item) => item.getAttribute("href")).find((path) => path.endsWith("area-style.js")));
+            return names.map(emojiFor);
+        }""", [name for names in EMOJIS.values() for name in names])
+        assert found == [emoji for emoji, names in EMOJIS.items() for name in names], found
+        expect(card("Barra").locator(".dept-mark")).to_have_text("🍸")
+        for name, change in (("Barra", "Pizza"), ("Barra", None)):
+            page.get_by_role("button", name=f"Acciones de {name}").click()
+            page.get_by_role("menuitem", name="Editar área").click()
+            box = page.locator("dialog")
+            box.get_by_text("Cambiar", exact=True).click()
+            box.get_by_role("radio", name=change or "Automático", exact=True).check(force=True)
+            box.get_by_label("Nombre").fill("Tragos" if change else "Barra")
+            box.get_by_role("button", name="Guardar").click()
+            expect(card("Tragos" if change else "Barra").locator(".dept-mark")).to_have_text("🍕" if change else "🍸")
+            if change:
+                page.get_by_role("button", name="Acciones de Tragos").click()
+                page.get_by_role("menuitem", name="Editar área").click()
+                box.get_by_label("Nombre").fill("Barra")
+                box.get_by_role("button", name="Guardar").click()
+                expect(card("Barra").locator(".dept-mark")).to_have_text("🍕")
+
     def sign_in(self, page, login, password=PASSWORD):
         page.get_by_label("Correo o usuario").fill(login)
         page.get_by_label("Contraseña", exact=True).fill(password)
@@ -130,6 +161,7 @@ class Restaurant:
                 expect(owner.locator(".dept", has=owner.get_by_role("heading", name=name)).get_by_text(job, exact=True)).to_be_visible()
         for role in self.api(owner, "GET", f"/branch/{branch}/roles"):
             roles[role["name"]] = role["id"]
+        self.emojis(owner)
         owner.get_by_role("button", name="Acciones de Salón").click()
         owner.get_by_role("menuitem", name="Horas pico").click()
         owner.get_by_role("button", name="Agregar franja").click()

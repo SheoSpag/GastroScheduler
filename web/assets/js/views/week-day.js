@@ -4,7 +4,7 @@ import { h } from "../dom.js";
 import { byName, hours, sentence } from "../format.js";
 import { weeklyHours } from "../hours.js";
 import { icon } from "../icons.js";
-import { areaCode, button } from "../ui.js";
+import { areaMark, button } from "../ui.js";
 import { openCoverageDialog, openLockDialog, openShiftDialog } from "./shift-dialog.js";
 import { bar, coverageStrip, coverageText, dateOf, lockText, position, spokenRange, ticks, timeRange } from "./week-parts.js";
 import { hoursLine } from "./week-grid.js";
@@ -37,7 +37,7 @@ export function renderDay(context) {
       const cell = model.coverage.get(area.id)[day];
       const style = model.styleOf(area.id);
       return h("button", { type: "button", class: ["cover-line", style.tone, cell.missing > 0 && "is-short"], disabled: !cell.open, data: { focusKey: `v-${area.id}-${day}` }, "aria-label": `${area.name}: ${coverageText(area, cell)}. Ver detalle`, on: { click: () => openCoverageDialog(context, area, day) } },
-        h("span", { class: "cover-line-head" }, areaCode(style), h("span", { class: "clip" }, area.name), h("span", { class: cell.missing > 0 ? "short-tag" : "cover-ok" }, !cell.open ? "No abre" : cell.missing > 0 ? `Faltan ${hours(cell.missing)}` : cell.over ? "Sobre el máximo" : cell.required === 0 ? "Sin mínimo" : "Cubierta")),
+        h("span", { class: "cover-line-head" }, areaMark(style), h("span", { class: "clip" }, area.name), h("span", { class: cell.missing > 0 ? "short-tag" : "cover-ok" }, !cell.open ? "No abre" : cell.missing > 0 ? `Faltan ${hours(cell.missing)}` : cell.over ? "Sobre el máximo" : cell.required === 0 ? "Sin mínimo" : "Cubierta")),
         h("span", { class: "track" }, coverageStrip(model.axis, area, cell, day)));
     })),
     h("section", { class: "day-shifts" },
@@ -61,6 +61,6 @@ function shiftLine(context, item) {
     "aria-label": `${person.name}: ${spokenRange(item)}, ${model.roleName(item.shift.role_id)}${style.area ? `, ${style.area.name}` : ""}${item.shift.is_pinned ? ", fijo" : ""}${problems ? `. Atención: ${problems.join("; ")}` : ""}. Editar`,
     on: { click: () => openShiftDialog(context, { shift: item.shift }) },
   }, h("span", { class: "shift-line-head" }, h("strong", { class: "clip" }, person.name), h("span", { class: "shift-time" }, timeRange(item), problems ? icon("alert", 16) : item.shift.is_pinned && icon("pin", 14))),
-  h("span", { class: "shift-role" }, areaCode(style), h("span", { class: "clip" }, model.roleName(item.shift.role_id))),
+  h("span", { class: "shift-role" }, areaMark(style), h("span", { class: "clip" }, model.roleName(item.shift.role_id))),
   h("span", { class: "track" }, bar(model.axis, item).el)));
 }

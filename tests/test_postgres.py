@@ -219,6 +219,46 @@ def test_two_workers_do_not_send_the_same_email(branch, db, monkeypatch):  # noq
     assert len(sent) == 30
 
 
+# What a branch has in 0003, to compare it before and after the migrations that came later.
+WRITTEN_IN_0003 = """
+INSERT INTO company (name) VALUES ('Bar');
+INSERT INTO branch (address, company_id) VALUES ('Street 1', 1);
+INSERT INTO day_settings (week_day, opening, closing, is_closed, branch_id) SELECT day, '10:00', '02:00', day = 0, 1 FROM generate_series(0, 6) AS day;
+INSERT INTO area (name, opening_time, closing_time, minimum_staff, maximum_staff, branch_id) VALUES ('Pasta', '10:00', '22:00', 1, 3, 1), ('Bar', '00:00', '00:00', 0, 2, 1);
+INSERT INTO area_peak (week_day, start_time, end_time, minimum_staff, area_id) VALUES (4, '19:00', '22:00', 3, 1);
+INSERT INTO role (name, area_id) VALUES ('Cook', 1), ('Waiter', 2);
+INSERT INTO employee (name, hourly_wage, monthly_hours, branch_id) VALUES ('Ana', 14.5, 160, 1), ('Luis', NULL, 80, 1);
+INSERT INTO employee_role (employee_id, role_id) VALUES (1, 1), (1, 2), (2, 2);
+INSERT INTO lock (locked_date, lock_reason, note, employee_id) VALUES ('2026-01-05', 'WISH', 'party', 1);
+INSERT INTO shift (start_date_time, end_date_time, date, is_pinned, role_id, employee_id) VALUES ('2026-01-06 10:00', '2026-01-06 18:00', '2026-01-06', true, 1, 1);
+"""
+
+
+def test_the_migrations_after_0003_keep_the_data(branch, db):  # noqa: F811
+    """In a schema of its own: forward, back and forward again, and what was written in 0003 is always the same."""
+    from alembic import command
+    from alembic.config import Config
+    with engine.connect() as connection:
+        connection.execute(text("CREATE SCHEMA round_trip"))
+        connection.execute(text("SET LOCAL search_path = round_trip"))
+        config = Config(ROOT / "alembic.ini")
+        config.attributes["connection"] = connection
+        command.upgrade(config, "0003")
+        connection.execute(text(WRITTEN_IN_0003))
+        columns = {}
+        for table, column in connection.execute(text("SELECT table_name, column_name FROM information_schema.columns WHERE table_schema = 'round_trip' AND table_name <> 'alembic_version'")):
+            columns.setdefault(table, []).append(f'"{column}"')
+        written = lambda: {table: connection.execute(text(f'SELECT {", ".join(names)} FROM "{table}" ORDER BY 1, 2')).all() for table, names in columns.items()}
+
+        before = written()
+        assert all(before[table] for table in ("company", "branch", "day_settings", "area", "area_peak", "role", "employee", "employee_role", "lock", "shift"))
+        for step in (lambda: command.upgrade(config, "head"), lambda: command.downgrade(config, "0003"), lambda: command.upgrade(config, "head")):
+            step()
+            assert written() == before
+        assert compare_metadata(MigrationContext.configure(connection), Base.metadata) == []
+        connection.rollback()
+
+
 def test_going_back_and_forward_one_version(branch, db):  # noqa: F811
     """In a schema of its own. What existed before is the same afterwards."""
     from alembic import command

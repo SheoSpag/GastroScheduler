@@ -11,6 +11,8 @@ class Area(Base):
     minimum_staff = Column(Integer, default=1)
     maximum_staff = Column(Integer, nullable=False)
     name = Column(String, nullable=False)
+    # Without one, the interface takes it from the name.
+    emoji = Column(String)
     
     branch_id = Column(Integer, ForeignKey("branch.id", ondelete="CASCADE"), nullable=False, index=True)
     branch = relationship("Branch", back_populates="areas")

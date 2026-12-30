@@ -7,7 +7,7 @@ import { byName, fold } from "./format.js";
 import { icon } from "./icons.js";
 import { link } from "./router.js";
 import { store } from "./store.js";
-import { areaCode, avatar } from "./ui.js";
+import { areaMark, avatar } from "./ui.js";
 
 let isOpen = false;
 
@@ -35,8 +35,8 @@ export function openSearch(sections) {
     const names = (person) => person.role_ids.map((id) => roles.get(id)?.name).filter(Boolean);
     return [
       { title: "Personas", items: [...data.employees].sort(byName).filter((person) => hit(person.name, ...names(person))).slice(0, 8).map((person) => ({ href: link("/equipo/persona", { id: person.id }), text: person.name, sub: names(person).join(", ") || "Sin puesto", mark: avatar(person.name, (styles.get(roles.get(Math.min(...person.role_ids))?.area_id) ?? NO_AREA).tone, "s") })) },
-      { title: "Áreas", items: data.areas.filter((area) => hit(area.name)).slice(0, 5).map((area) => ({ href: link("/areas/detalle", { id: area.id }), text: area.name, mark: areaCode(styles.get(area.id)) })) },
-      { title: "Puestos", items: data.roles.filter((role) => hit(role.name)).slice(0, 5).map((role) => ({ href: link("/areas/detalle", { id: role.area_id }), text: role.name, sub: styles.get(role.area_id)?.area.name, mark: areaCode(styles.get(role.area_id) ?? NO_AREA) })) },
+      { title: "Áreas", items: data.areas.filter((area) => hit(area.name)).slice(0, 5).map((area) => ({ href: link("/areas/detalle", { id: area.id }), text: area.name, mark: areaMark(styles.get(area.id)) })) },
+      { title: "Puestos", items: data.roles.filter((role) => hit(role.name)).slice(0, 5).map((role) => ({ href: link("/areas/detalle", { id: role.area_id }), text: role.name, sub: styles.get(role.area_id)?.area.name, mark: areaMark(styles.get(role.area_id) ?? NO_AREA) })) },
       pages,
     ];
   }

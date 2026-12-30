@@ -7,7 +7,7 @@ import { staffRange } from "./area-dialogs.js";
 import { weeklyHours } from "../hours.js";
 import { icon } from "../icons.js";
 import { link } from "../router.js";
-import { areaCode, avatar } from "../ui.js";
+import { areaMark, avatar } from "../ui.js";
 import { openCoverageDialog, openLockDialog, openShiftDialog } from "./shift-dialog.js";
 import { enableDrag, shiftMenu } from "./week-actions.js";
 import { bar, coverageStrip, coverageText, dateOf, lockText, position, spokenRange, ticks, timeRange } from "./week-parts.js";
@@ -45,7 +45,7 @@ function coverageRow(context, area, laneClass) {
   const { model } = context;
   const style = model.styleOf(area.id);
   return h("tr", { class: style.tone },
-    h("th", { scope: "row" }, h("span", { class: "row-name" }, areaCode(style), h("span", { class: "clip" }, area.name)), h("span", { class: "row-sub" }, staffRange(area))),
+    h("th", { scope: "row" }, h("span", { class: "row-name" }, areaMark(style), h("span", { class: "clip" }, area.name)), h("span", { class: "row-sub" }, staffRange(area))),
     WEEK.map((day) => {
       const cell = model.coverage.get(area.id)[day];
       if (!cell.open) return h("td", { class: laneClass(day) }, h("span", { class: "sr-only" }, "No abre"));
@@ -97,7 +97,7 @@ function shiftButton(context, item, spoken, data) {
   const problems = model.problems.get(item.shift.id);
   const person = model.employees.get(item.shift.employee_id);
   const card = h("button", {
-    type: "button", data: person.gone ? data : { ...data, drag: item.shift.id }, class: ["cell", "shift", style.tone, !model.matches(item) && "is-faded", problems && "has-problem"], title: problems ? `Atención: ${problems.join("; ")}` : undefined,
+    type: "button", data: person.gone ? data : { ...data, drag: item.shift.id }, class: ["cell", "shift", style.tone, !model.matches(item) && "is-faded", problems && "has-problem"], title: [[model.roleName(item.shift.role_id), style.area?.name].filter(Boolean).join(", "), problems && `Atención: ${problems.join("; ")}`].filter(Boolean).join("\n"),
     "aria-label": `${spoken}: ${spokenRange(item)}, ${model.roleName(item.shift.role_id)}${style.area ? `, ${style.area.name}` : ""}${item.shift.is_pinned ? ", fijo" : ""}${problems ? `. Atención: ${problems.join("; ")}` : ""}. Editar`,
     on: {
       click: () => openShiftDialog(context, { shift: item.shift }),
@@ -105,7 +105,7 @@ function shiftButton(context, item, spoken, data) {
     },
   }, h("span", { class: "shift-text" },
     h("span", { class: "shift-time" }, timeRange(item), problems ? icon("alert", 14) : item.shift.is_pinned && icon("pin", 13)),
-    h("span", { class: "shift-role" }, areaCode(style), h("span", { class: "clip" }, model.roleName(item.shift.role_id)))), drawn.el);
+    h("span", { class: "shift-role" }, areaMark(style), h("span", { class: "clip" }, model.roleName(item.shift.role_id)))), drawn.el);
   const more = h("button", { type: "button", class: "more-btn", tabIndex: -1, "aria-label": `Acciones del turno de ${spoken}`, "aria-haspopup": "menu", "aria-expanded": "false", on: { click: () => shiftMenu(context, item, more) } }, icon("more", 16));
   return h("div", { class: "slot" }, card, !person.gone && more);
 }

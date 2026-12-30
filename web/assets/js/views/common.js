@@ -3,7 +3,7 @@ import { h } from "../dom.js";
 import { plural } from "../format.js";
 import { link } from "../router.js";
 import { isOwner } from "../store.js";
-import { areaCode, button, emptyState, linkButton, pageHead } from "../ui.js";
+import { areaMark, button, emptyState, linkButton, pageHead } from "../ui.js";
 import { closestWeek } from "../data.js";
 import { weekLabel } from "../dates.js";
 
@@ -15,7 +15,7 @@ export const withoutBranch = (title) => [pageHead(title), emptyState({
 
 export const roleTags = (person, roles, styles, fallback) => h("ul", { class: "tags" }, person.role_ids.map((id) => roles.get(id)).filter(Boolean).map((role) => {
   const style = styles.get(role.area_id) ?? fallback;
-  return h("li", { class: "tag" }, areaCode(style), role.name, style.area && h("span", { class: "sr-only" }, `, ${style.area.name}`));
+  return h("li", { class: "tag" }, areaMark(style), h("span", { title: style.area?.name }, role.name), style.area && h("span", { class: "sr-only" }, `, ${style.area.name}`));
 }));
 
 /** For an empty period: a button that jumps to the closest week that does have shifts, once it is known. */

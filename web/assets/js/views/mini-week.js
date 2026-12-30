@@ -3,7 +3,7 @@ import { DAYS_SHORT, clock, dayNumber } from "../dates.js";
 import { h } from "../dom.js";
 import { hours } from "../format.js";
 import { icon } from "../icons.js";
-import { areaCode } from "../ui.js";
+import { areaMark } from "../ui.js";
 import { coverageText, dateOf, lockText, timeRange } from "./week-parts.js";
 
 export function miniWeek(model, { limit = Infinity } = {}) {
@@ -31,4 +31,4 @@ function personCell(model, person, day) {
   return h("td", { class: model.isClosed(day) && "is-closed" }, h("span", { class: "sr-only" }, model.isClosed(day) ? "Cerrado" : "Sin turno"));
 }
 
-export const areaKey = (model) => h("div", { class: "mini-key" }, model.data.areas.map((area) => h("span", null, areaCode(model.styleOf(area.id)), area.name)));
+export const areaKey = (model) => h("div", { class: "mini-key" }, model.data.areas.map((area) => h("span", null, areaMark(model.styleOf(area.id)), area.name)));

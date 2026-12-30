@@ -10,7 +10,7 @@ import { icon } from "../icons.js";
 import { openMenu } from "../menu.js";
 import { setLeaveGuard, link, navigate } from "../router.js";
 import { currentBranch, store } from "../store.js";
-import { areaCode, avatar, button, cardHead, createLoader, emptyState, iconButton, linkButton, notice, pageHead, status, tabs } from "../ui.js";
+import { areaMark, avatar, button, cardHead, createLoader, emptyState, iconButton, linkButton, notice, pageHead, status, tabs } from "../ui.js";
 import { roleTags, withoutBranch } from "./common.js";
 import { ACCESS, MAIL_FAILED, downloadPerson, openAccessDialog, setActive } from "./access.js";
 import { openShiftDialog } from "./shift-dialog.js";
@@ -121,7 +121,7 @@ export function mount(main, { params, signal }) {
     const line = (model) => (item) => {
       const stage = stageOf(model, item);
       const more = iconButton(`Acciones del turno del ${shortDate(item.shift.date)}`, "more", () => shiftMenu(context(model), item, more), { "aria-haspopup": "menu", "aria-expanded": "false" });
-      return h("li", { class: "line" }, areaCode(model.styleOf(item.areaId)), h("div", { class: "grow" }, h("strong", null, `${sentence(shortDate(item.shift.date))}, ${timeRange(item)}`), h("span", { class: "cell-sub" }, `${model.roleName(item.shift.role_id)}, ${hours((item.end - item.start) / 60)}`)), status(stage.kind, stage.text, stage.icon), more);
+      return h("li", { class: "line" }, areaMark(model.styleOf(item.areaId)), h("div", { class: "grow" }, h("strong", null, `${sentence(shortDate(item.shift.date))}, ${timeRange(item)}`), h("span", { class: "cell-sub" }, [model.roleName(item.shift.role_id), model.styleOf(item.areaId).area?.name, hours((item.end - item.start) / 60)].filter(Boolean).join(", "))), status(stage.kind, stage.text, stage.icon), more);
     };
     return h("div", { class: "stack-l" },
       rows.map(({ model, items }) => h("section", { class: "card" },

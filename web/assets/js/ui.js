@@ -62,7 +62,12 @@ export function monthPicker(month, onChange) {
 
 export const cardHead = (title, extra) => h("div", { class: "card-head" }, h("h2", null, title), extra);
 
-export const areaCode = (style) => h("span", { class: ["area-code", style.tone], "aria-hidden": "true" }, style.code);
+const areaEmoji = (style) => [style.emoji, style.turn && h("span", { class: "area-turn" }, style.turn)];
+
+/** The emoji of an area on its colour. `alone`: its name is not next to it, so the mark has to say it. */
+export const areaMark = (style, { alone = false } = {}) => h("span", { class: ["area-mark", style.tone], title: style.area?.name, ...(alone && style.area ? { role: "img", "aria-label": style.area.name } : { "aria-hidden": "true" }) }, areaEmoji(style));
+/** The same, large, for the head of a card or a page: the name is always next to it. */
+export const areaBadge = (style) => h("span", { class: "dept-mark", "aria-hidden": "true" }, areaEmoji(style));
 
 /** kind: info | good | warn | bad */
 export function notice(kind, content, { title, role } = {}) {

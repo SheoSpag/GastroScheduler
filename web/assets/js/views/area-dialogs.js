@@ -1,5 +1,6 @@
 // Dialogs and texts of the areas and their roles, for the list and for the page of one area.
 import { del, patch, post, put } from "../api.js";
+import { EMOJIS, emojiFor } from "../area-style.js";
 import { DAYS, DAYS_SHORT, clock, timeToMinutes } from "../dates.js";
 import { confirmDialog, openDialog } from "../dialogs.js";
 import { h, replace, uid } from "../dom.js";
@@ -45,9 +46,34 @@ function croppedNote(own, openings) {
   return h("p", { class: "muted" }, `${reason}: ${[...byRange].map(([text, days]) => `${list(days)}, ${text}`).join("; ")}.`);
 }
 
+/** The emoji of an area: the one of its name, until another one is chosen. Its value is null while it is automatic. */
+function emojiField(area, name) {
+  const known = EMOJIS.some(([emoji]) => emoji === area?.emoji);
+  const options = [["", "Automático"], ...EMOJIS, ...(area?.emoji && !known ? [[area.emoji, "El actual"]] : [])];
+  const group = uid("emoji");
+  const inputs = options.map(([emoji]) => h("input", { type: "radio", name: group, id: uid("e"), value: emoji, checked: emoji === (area?.emoji ?? ""), class: "sr-only" }));
+  const preview = h("span", { class: "emoji-now", "aria-hidden": "true" });
+  const own = h("span", { class: "emoji-own", "aria-hidden": "true" });
+  const state = h("span", null);
+  const chosen = () => inputs.find((input) => input.checked)?.value || null;
+  function draw() {
+    const automatic = emojiFor(name.value);
+    own.textContent = automatic;
+    preview.textContent = chosen() ?? automatic;
+    state.textContent = chosen() ? "Elegido a mano" : "Sale del nombre";
+  }
+  const el = h("details", { class: "emoji-field" }, h("summary", null, preview, h("span", null, h("strong", null, "Emoji"), h("span", { class: "cell-sub" }, state)), h("span", { class: "emoji-change" }, "Cambiar")),
+    h("fieldset", { class: "emoji-options" }, h("legend", { class: "sr-only" }, "Emoji del área"), options.map(([emoji, label], i) => h("label", { for: inputs[i].id, title: label, class: !emoji && "is-auto" }, inputs[i], emoji ? h("span", { "aria-hidden": "true" }, emoji) : own, h("span", { class: emoji && "sr-only" }, label)))));
+  el.addEventListener("change", draw);
+  name.input.addEventListener("input", draw);
+  draw();
+  return { name: "emoji", el, input: inputs[0], get value() { return chosen(); }, set value(next) { for (const input of inputs) input.checked = input.value === (next ?? ""); draw(); }, setError() {} };
+}
+
 export function openAreaDialog(area, { branchId, reload }) {
   const own = area && span(area.opening_time, area.closing_time);
   const name = textField({ name: "name", label: "Nombre", value: area?.name ?? "", maxlength: 120, placeholder: "Cocina", "data-autofocus": true });
+  const emoji = emojiField(area, name);
   const min = textField({ name: "minimum_staff", label: "Mínimo", value: area?.minimum_staff ?? 1, inputmode: "numeric", maxlength: 4 });
   const max = textField({ name: "maximum_staff", label: "Máximo", value: area?.maximum_staff ?? 3, inputmode: "numeric", maxlength: 4 });
   const mode = choiceField({ name: "mode", legend: "Horario", value: own ? "own" : "branch", options: [{ value: "branch", label: "Sin horario propio: sigue el de la sucursal" }, { value: "own", label: "Con horario propio" }] });
@@ -66,8 +92,8 @@ export function openAreaDialog(area, { branchId, reload }) {
 
   const form = createForm({
     draftKey: `area-${area?.id ?? `new-${branchId}`}`, foot: "dialog-foot", onStale: reload,
-    fields: [name, min, max, mode, opening, closing], submitLabel: area ? "Guardar" : "Agregar área",
-    layout: [name.el, h("fieldset", { class: "field choices" }, h("legend", null, "Personas a la vez"), h("p", { class: "field-hint" }, "A toda hora en que el área esté abierta. Para pedir más gente en ciertos horarios, usá las horas pico del área."), h("div", { class: "field-row" }, min.el, max.el)), mode.el, times, info],
+    fields: [name, emoji, min, max, mode, opening, closing], submitLabel: area ? "Guardar" : "Agregar área",
+    layout: [name.el, emoji.el, h("fieldset", { class: "field choices" }, h("legend", null, "Personas a la vez"), h("p", { class: "field-hint" }, "A toda hora en que el área esté abierta. Para pedir más gente en ciertos horarios, usá las horas pico del área."), h("div", { class: "field-row" }, min.el, max.el)), mode.el, times, info],
     validate(values) {
       const minimum = integerError(values.minimum_staff, 0, 1000);
       const maximum = integerError(values.maximum_staff, 1, 1000);
@@ -80,7 +106,7 @@ export function openAreaDialog(area, { branchId, reload }) {
     },
     async onSubmit(values) {
       const next = {
-        name: values.name.trim(), minimum_staff: Number(values.minimum_staff), maximum_staff: Number(values.maximum_staff),
+        name: values.name.trim(), emoji: values.emoji, minimum_staff: Number(values.minimum_staff), maximum_staff: Number(values.maximum_staff),
         opening_time: values.mode === "own" ? `${values.opening_time}:00` : "00:00:00", closing_time: values.mode === "own" ? `${values.closing_time}:00` : "00:00:00",
       };
       if (area) {

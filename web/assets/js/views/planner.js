@@ -12,7 +12,7 @@ import { icon } from "../icons.js";
 import { link, rewrite } from "../router.js";
 import { alertRow } from "../shell.js";
 import { isOwner, store } from "../store.js";
-import { areaCode, button, createLoader, linkButton, metric, pageHead, status, toast, weekPicker } from "../ui.js";
+import { areaMark, button, createLoader, linkButton, metric, pageHead, status, toast, weekPicker } from "../ui.js";
 import { costGaps, withoutBranch } from "./common.js";
 import { areaKey, miniWeek } from "./mini-week.js";
 import { ruleList, uncheckedList } from "./rules.js";
@@ -84,7 +84,7 @@ export function mount(main, { params, signal }) {
       plan.length > 0 && h("div", { class: "gap-scroll", tabIndex: 0, role: "region", "aria-label": "Horas que pide cada área" }, h("table", { class: "mini-table plan-table" }, h("caption", { class: "sr-only" }, "Horas que pide cada área y horas que puede dar el equipo"),
         h("thead", null, h("tr", null, h("th", { scope: "col" }, "Área"), ["Personas", "Horas que pide", "Horas disponibles"].map((text) => h("th", { scope: "col", class: "num" }, text)))),
         h("tbody", null, plan.map(({ area, people, needed, available }) => h("tr", null,
-          h("th", { scope: "row" }, h("a", { class: "row-link area-name", href: link("/areas/detalle", { id: area.id }) }, areaCode(model.styleOf(area.id)), area.name)),
+          h("th", { scope: "row" }, h("a", { class: "row-link area-name", href: link("/areas/detalle", { id: area.id }) }, areaMark(model.styleOf(area.id)), area.name)),
           h("td", { class: "num" }, people.length), h("td", { class: "num" }, hours(needed)), h("td", { class: ["num", available < needed && "text-bad"] }, hours(available)))))),
         h("p", { class: "muted small" }, "Lo que pide es el mínimo de personas por las horas que abre, con sus horas pico. Lo disponible son las horas de contrato, sin los días bloqueados. Quien tiene puestos en dos áreas cuenta en las dos."))), bad > 0 ? "stop" : warn > 0 ? null : "ok");
   }
