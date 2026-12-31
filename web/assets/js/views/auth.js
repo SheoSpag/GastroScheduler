@@ -90,8 +90,9 @@ export function login(main) {
     async onSubmit(values) {
       replace(extra);
       try {
-        await enter(await post("/auth/login", { email: values.email.trim(), password: values.password }, { quiet401: true }));
-        forgetLink(); // one that was left without being used
+        const me = await post("/auth/login", { email: values.email.trim(), password: values.password }, { quiet401: true });
+        forgetLink(); // one that was left without being used. Before going in: the page may open again, in their language
+        await enter(me);
       } catch (error) {
         if (error.code === "Email not verified") replace(extra, resend(values.email.trim()));
         throw error;
@@ -277,8 +278,9 @@ export function invitation(main, { params }) {
       fields: [user, ...newPasswordFields()], submitLabel: t("Ver mis turnos"), validate: newPasswordProblems,
       async onSubmit(values) {
         try {
-          await enter(await post("/auth/accept-invitation", { token, password: values.password, language: language() }, { quiet401: true }));
+          const me = await post("/auth/accept-invitation", { token, password: values.password, language: language() }, { quiet401: true });
           forgetLink();
+          await enter(me);
         } catch (error) {
           if (isBadLink(error)) return void badLink();
           throw error;

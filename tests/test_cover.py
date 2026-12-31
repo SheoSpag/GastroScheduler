@@ -327,6 +327,8 @@ def test_a_covered_shift_that_was_taken_out_later_is_not_missed(team, branch, db
 
 @pytest.mark.parametrize("what", ["hours", "names", "deleted"])
 def test_what_happens_to_whoever_covers_does_not_take_the_hours_of_the_ill(team, branch, db, what):  # noqa: F811
+    branch.delete("/shift/2")  # nobody else has those hours
+    assert publish(branch, accept_issues=True).status_code == 201
     ask(branch)
     assert branch.post("/cover/1/confirm", json={"employee_id": 3}).status_code == 200
     if what == "hours":
