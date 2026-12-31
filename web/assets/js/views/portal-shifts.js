@@ -39,6 +39,7 @@ export function mount(main, { params, signal }) {
   let marked = "";
   const refreshTop = (options) => loadTop(async (abort) => {
     if (loadedAt && card.isMissing()) card.refresh(); // it could not be read either
+    if (loadedAt && covers.isMissing()) covers.refresh();
     loadedAt = Date.now();
     const [shifts] = await Promise.all([get(`/me/shifts?from=${addDays(today(), -1)}&to=${addDays(today(), AHEAD)}`, { signal: abort }), news.load(abort)]);
     return shifts;

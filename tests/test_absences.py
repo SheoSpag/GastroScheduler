@@ -79,6 +79,16 @@ def test_an_absence_does_not_come_from_any_request(branch, db, owner_of_a_reques
     assert state(db) == []
 
 
+def test_a_day_does_not_stay_with_a_request_that_was_withdrawn(branch, db, owner_of_a_request):  # noqa: F811
+    """As if it had been withdrawn between reading the days and saving them."""
+    from app.models import TimeOffRequest
+    seen = ids(branch)
+    db.query(TimeOffRequest).update({"status": "rejected"})
+    db.commit()
+    assert branch.put(URL, json={"days": days((1,), MONTH[1:3], {"lock_reason": "sick"}, seen)}).status_code == 200
+    assert [row[2:] for row in state(db)] == [("sick", None, None)] * 2
+
+
 def test_an_absence_that_was_not_seen_is_not_replaced(branch, db):  # noqa: F811
     branch.post("/lock/", json={"employee_id": 2, "locked_date": MONTH[3], "lock_reason": "sick"})
     before = state(db)

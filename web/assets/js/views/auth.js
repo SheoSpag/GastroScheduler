@@ -28,21 +28,17 @@ const languages = () => h("div", { class: "auth-langs", role: "group", "aria-lab
   on: { click: () => openIn(code, { chosen: true }) },
 }, name)));
 
-/** Opens the page in another language with what was in it. What is kept for that does not stay if it is not opened again. */
+/** Opens the page in another language with what was in it. */
 function openIn(code, options) {
-  keepToken();
   keepEmail();
   const goes = useLanguage(code, options);
-  if (!goes) try { sessionStorage.removeItem(TOKEN); sessionStorage.removeItem(TYPED); } catch { /* private mode */ }
+  if (!goes) takeEmail(); // it is only kept for that
   return goes;
 }
 
-/** The token of a link, while its screen is open: the page has to have it again if it opens in another language. */
+/** The token of the link that was opened, until it is used: the page can open again, also in another language. */
 const TOKEN = "gs-link";
-let kept = null;
-function keepToken() {
-  if (kept) try { sessionStorage.setItem(TOKEN, JSON.stringify(kept)); } catch { /* private mode: the language cannot be changed either */ }
-}
+const forgetLink = () => { try { sessionStorage.removeItem(TOKEN); } catch { /* private mode */ } };
 
 /** What was typed to get in, only while the page opens in another language. */
 const TYPED = "gs-typed-email";
@@ -77,11 +73,10 @@ function takeToken(path, params) {
   let { token } = params;
   try {
     const before = JSON.parse(sessionStorage.getItem(TOKEN));
-    sessionStorage.removeItem(TOKEN);
     if (before?.path === path) token ??= before.token;
-  } catch { /* private mode */ }
+    if (token) sessionStorage.setItem(TOKEN, JSON.stringify({ path, token }));
+  } catch { /* private mode: it cannot be opened again */ }
   if (params.token) rewrite(path, {});
-  kept = token ? { path, token } : null;
   return token;
 }
 
@@ -96,6 +91,7 @@ export function login(main) {
       replace(extra);
       try {
         await enter(await post("/auth/login", { email: values.email.trim(), password: values.password }, { quiet401: true }));
+        forgetLink(); // one that was left without being used
       } catch (error) {
         if (error.code === "Email not verified") replace(extra, resend(values.email.trim()));
         throw error;
@@ -172,6 +168,7 @@ export function verify(main, { params }) {
   const token = takeToken("/verificar", params);
 
   const askAgain = (failed) => {
+    forgetLink();
     const form = createForm({
       fields: [emailField()], submitLabel: t("Mandar el enlace"), busyLabel: t("Enviando…"),
       validate: (values) => ({ email: emailError(values.email) }),
@@ -193,6 +190,7 @@ export function verify(main, { params }) {
       async onSubmit(values) {
         try {
           const { email } = await post("/auth/verify", { token, password: values.password }, { quiet401: true });
+          forgetLink();
           layout(main, t("Correo verificado"), t("La cuenta de {email} ya está activa.", { email }), null, linkButton(store.me ? t("Seguir") : t("Entrar"), store.me ? "#/" : "#/entrar", "primary"));
           focusTitle(main);
         } catch (error) {
@@ -224,6 +222,7 @@ export function forgot(main) {
 export function newPassword(main, { params }) {
   const token = takeToken("/nueva-clave", params);
   const badLink = () => {
+    forgetLink();
     layout(main, t("El enlace no sirve o ya venció"), t("Pedí uno nuevo. Cada enlace sirve una sola vez."), true, linkButton(t("Pedir otro enlace"), "#/recuperar", "primary"));
     focusTitle(main);
   };
@@ -238,6 +237,7 @@ export function newPassword(main, { params }) {
           if (isBadLink(error)) return void badLink();
           throw error;
         }
+        forgetLink();
         layout(main, t("Contraseña cambiada. Ya podés entrar."), t("Por seguridad se cerraron todas las sesiones de tu cuenta."), null, linkButton(t("Entrar"), "#/entrar", "primary"));
         focusTitle(main);
       },
@@ -251,6 +251,7 @@ export function newPassword(main, { params }) {
 export function invitation(main, { params }) {
   const token = takeToken("/invitacion", params);
   const badLink = () => {
+    forgetLink();
     layout(main, t("El enlace no sirve o ya venció"), t("Pedile a tu encargado una invitación nueva. Si ya la habías aceptado, entrá con tu contraseña."), true, linkButton(t("Entrar"), "#/entrar", "primary"));
     focusTitle(main);
   };
@@ -277,6 +278,7 @@ export function invitation(main, { params }) {
       async onSubmit(values) {
         try {
           await enter(await post("/auth/accept-invitation", { token, password: values.password, language: language() }, { quiet401: true }));
+          forgetLink();
         } catch (error) {
           if (isBadLink(error)) return void badLink();
           throw error;
@@ -291,7 +293,7 @@ export function invitation(main, { params }) {
 
 export function confirmEmail(main, { params }) {
   const token = takeToken("/confirmar-email", params);
-  const badLink = () => { layout(main, t("El enlace no sirve o ya venció"), t("Pedí uno nuevo. Cada enlace sirve una sola vez."), true, linkButton(t("Ir al inicio"), "#/", "primary")); focusTitle(main); };
+  const badLink = () => { forgetLink(); layout(main, t("El enlace no sirve o ya venció"), t("Pedí uno nuevo. Cada enlace sirve una sola vez."), true, linkButton(t("Ir al inicio"), "#/", "primary")); focusTitle(main); };
   if (!token) return badLink();
   // With the password: if the address was mistyped, whoever reads that mailbox must not keep the account.
   const draw = () => {
@@ -305,6 +307,7 @@ export function confirmEmail(main, { params }) {
           if (error.code === "The current password is not correct") error.fields = { password: error.message };
           throw error;
         }
+        forgetLink();
         clearSession(); // the server has just closed every session of the account
         layout(main, t("Dirección confirmada"), t("Desde ahora entrás con {email}.", { email }), null, linkButton(t("Entrar"), "#/entrar", "primary"));
         focusTitle(main);

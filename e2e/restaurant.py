@@ -529,6 +529,8 @@ class Restaurant:
         phone = {"viewport": {"width": 390, "height": 844}, "device_scale_factor": 2, "has_touch": True}
         first = self.page("Lucía", **phone)
         first.goto(self.link("invitacion", lucia))
+        expect(first.get_by_role("heading", name="Hola, Lucía")).to_be_visible()
+        first.reload()  # the link still works until it is used
         first.get_by_label("Contraseña nueva", exact=True).fill(PASSWORD)
         first.get_by_label(re.compile("^Repetí la contraseña")).fill(PASSWORD)
         first.get_by_role("button", name="Ver mis turnos").click()

@@ -94,6 +94,13 @@ def test_far_from_the_branch(portal, branch, db):  # noqa: F811
     # To leave, they have to be there too
     assert portal.post("/me/clock/end", json={**FAR, "latitude": 52.6}).status_code == 409
 
+def test_not_knowing_well_where_they_are_helps_only_a_little(portal):
+    # Some 111 metres away, and the branch accepts 50: at most 30 more
+    answer = portal.post("/me/clock/start", json={"latitude": 52.521008, "longitude": PLACE["longitude"], "accuracy": 190})
+    assert answer.json() == {"error": {"message": "You are too far from the branch", "metres": 110}}
+    # Some 72
+    assert portal.post("/me/clock/start", json={"latitude": 52.520655, "longitude": PLACE["longitude"], "accuracy": 25}).status_code == 200
+
 def test_the_network_of_the_branch_is_enough(portal, branch):  # noqa: F811
     assert branch.put("/branch/1/clock", json={"enabled": True, "networks": ["198.51.100.4"]}).json() == {"error": "Only the network you are using now can be added"}
     mine = branch.get("/branch/1/clock").json()["your_network"]
@@ -354,6 +361,21 @@ def test_somebody_who_left(portal, db):
     db.query(Employee).filter(Employee.id == 1).update({"is_active": False})
     db.commit()
     assert portal.post("/me/clock/start", json=NEAR).status_code == 409
+
+def test_only_what_is_open(portal, branch, at, db):  # noqa: F811
+    portal.post("/me/clock/start", json={"ask": True})
+    seen = lambda: [(item["id"], item["review"], item["is_running"]) for item in time_of(branch, open_only=True)["entries"]]
+    at(f"{MONDAY}T15:00")
+    portal.post("/me/clock/end", json=NEAR)
+    assert seen() == [(1, "pending", False)]
+    entry = time_of(branch)["entries"][0]
+    branch.patch("/time/1", json={"version": entry["version"], "review": "fine"})
+    assert seen() == [] and len(time_of(branch)["entries"]) == 1
+    portal.post("/me/clock/start", json=NEAR)
+    assert seen() == [(2, "fine", True)]
+    branch.post("/lock/", json={"employee_id": 2, "locked_date": MONDAY, "lock_reason": "sick"})
+    assert time_of(branch, open_only=True)["missed"] == []
+
 
 def test_distance():
     assert distance(52.520008, 13.404954, 52.520008, 13.404954) == 0

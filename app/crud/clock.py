@@ -266,11 +266,14 @@ def _described(query, company):
     options = selectinload(TimeEntry.breaks), joinedload(TimeEntry.employee)
     return [describe(entry, company) for entry in query.options(*options).order_by(TimeEntry.started_at, TimeEntry.id)]
 
-def get_branch_time(db: Session, account: Account, branch_id: int, first: date, last: date):
+def get_branch_time(db: Session, account: Account, branch_id: int, first: date, last: date, open_only: bool = False):
     """What everybody worked, and the hours that somebody was going to work and did not because they were away."""
     get_visible(db, account, Branch, branch_id)
     check_range(first, last)
     entries = visible(db, account, TimeEntry).filter(Branch.id == branch_id, TimeEntry.date >= first, TimeEntry.date <= last)
+    if open_only:
+        entries = entries.filter((TimeEntry.review == PENDING) | TimeEntry.is_running)
+        return {"entries": _described(entries, account.company), "missed": [], "waiting": count_waiting(db, account, branch_id)}
     missed = visible(db, account, Lock).filter(Branch.id == branch_id, Lock.locked_date >= first, Lock.locked_date <= last, Lock.missed_minutes.is_not(None)).order_by(Lock.locked_date, Lock.id).all()
     left = still_missed(db, missed)
     return {

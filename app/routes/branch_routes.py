@@ -87,8 +87,9 @@ def update_clock(branch_id: PathId, data: ClockSettings, request: Request, accou
     return clocks.update_clock(db, account, branch_id, data, client_address(request))
 
 @router.get("/{branch_id}/time", response_model=BranchTime)
-def get_branch_time(branch_id: PathId, first: Annotated[date, Query(alias="from")], last: Annotated[date, Query(alias="to")], account: CurrentAccount, db: DB):
-    return clocks.get_branch_time(db, account, branch_id, first, last)
+def get_branch_time(branch_id: PathId, first: Annotated[date, Query(alias="from")], last: Annotated[date, Query(alias="to")], account: CurrentAccount, db: DB, open_only: bool = False):
+    """`open_only`: just what waits for an answer and what has not ended."""
+    return clocks.get_branch_time(db, account, branch_id, first, last, open_only)
 
 @router.post("/{branch_id}/time", response_model=TimeEntryOut, status_code=status.HTTP_201_CREATED)
 def create_time(branch_id: PathId, data: TimeEntryCreate, account: CurrentAccount, db: DB):

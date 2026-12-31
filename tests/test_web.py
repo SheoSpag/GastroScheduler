@@ -207,6 +207,7 @@ def test_the_page_announces_what_each_kind_of_account_needs(browser):
     assert {"start.js", "main.js", "views/auth.js"} <= core
     assert "views/week.js" in sides["managers"] and "views/portal.js" in sides["employees"]
     assert not core & (sides["managers"] | sides["employees"])
+    assert not {f"views/{name}.js" for name in ("time", "planner", "team", "account", "portal-clock")} & core  # nor by mistake, from another one
     assert "views/week.js" not in sides["employees"] and "views/portal.js" not in sides["managers"]
     base = re.search(r' data-folder="([^"]+)"', page)[1]
     for name in core | sides["managers"] | sides["employees"]:

@@ -57,7 +57,7 @@ The page is the only thing that the browser asks for again each time. The server
 
 ## Rules worth keeping
 
-- An area is its emoji on its colour (`areaMark` in `ui.js`). `emojiFor` in `area-style.js` takes it from the name, in Spanish, German, English or Italian, until somebody chooses another one (`area.emoji`). Two areas with the same emoji get a number. Where the name is not next to it, it is in the label and the `title` of what contains it.
+- An area is its emoji on its colour (`areaMark` in `ui.js`). `emojiFor` in `area-style.js` takes it from the name, in Spanish, German, English, Turkish or Italian, until somebody chooses another one (`area.emoji`). Two areas with the same emoji get a number. Where the name is not next to it, it is in the label and the `title` of what contains it.
 - Columns are `flex`, not `grid`: some eight nested grids stop Safari.
 - **Every text goes through `t()`**, or `tn()` if it depends on a number, written there in Spanish and with its data in `{braces}`. Its translations are in `lang/`. A test fails if one is missing, or if a text is left out.
 - German is a third longer: what has a fixed width must be able to wrap or shrink. Changing the language opens the page again.
@@ -84,7 +84,7 @@ Besides the cookie of the session, which scripts cannot read. Never a name, an a
 | `gs-covers-seen` | ids of the shifts to cover that were put away | only the last 50. They say nothing without an account |
 | `gs-push` | the number of the account whose notices this browser gets, to turn them on again when that person comes back. After leaving, none arrives | they are turned off, or somebody else enters |
 
-And in `sessionStorage`, until the tab is closed: `gs-lang-chosen` and `gs-reloaded`, `gs-link`: the key of the link that was opened, until it is used, and `gs-typed-email`: the address that was being typed, only while the page opens in another language.
+And in `sessionStorage`, until the tab is closed: `gs-lang-chosen` and `gs-reloaded`, `gs-link`: the key of the link that was opened, until it is used or somebody gets in, and `gs-typed-email`: the address that was being typed, only while the page opens in another language.
 
 ## What there is not
 

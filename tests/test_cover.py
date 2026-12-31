@@ -312,6 +312,37 @@ def test_an_illness_noted_again_finds_the_hours_that_somebody_covers(team, branc
         branch.delete(f"/lock/{number}")
         assert branch.post("/lock/", json={"employee_id": 1, "locked_date": MONDAY, "lock_reason": "sick"}).json()["missed_minutes"] == 360
 
+def test_a_covered_shift_that_was_taken_out_later_is_not_missed(team, branch, db):  # noqa: F811
+    ask(branch)  # the 2 has another one with the same hours
+    assert branch.post("/cover/1/confirm", json={"employee_id": 3}).status_code == 200
+    branch.delete(f"/lock/{db.query(Lock).one().id}")
+    db.rollback()
+    noted = lambda: branch.post("/lock/", json={"employee_id": 1, "locked_date": MONDAY, "lock_reason": "sick"}).json()
+    branch.delete("/shift/1")
+    first = noted()
+    assert first["missed_minutes"] == 360  # it is still what was published
+    branch.delete(f"/lock/{first['id']}")
+    assert publish(branch, accept_issues=True).status_code == 201
+    assert noted()["missed_minutes"] is None
+
+@pytest.mark.parametrize("what", ["hours", "names", "deleted"])
+def test_what_happens_to_whoever_covers_does_not_take_the_hours_of_the_ill(team, branch, db, what):  # noqa: F811
+    ask(branch)
+    assert branch.post("/cover/1/confirm", json={"employee_id": 3}).status_code == 200
+    if what == "hours":
+        assert branch.patch("/shift/1", json={"end_date_time": f"{MONDAY}T15:00:00"}).status_code == 200
+    elif what == "names":
+        assert branch.patch("/area/1", json={"name": "Terrace"}).status_code == 200
+        branch.patch("/shift/1", json={"end_date_time": f"{MONDAY}T15:30:00"})
+    else:
+        assert branch.delete("/employee/3").status_code == 200
+    if what != "deleted":  # there is nothing new to tell
+        assert publish(branch, accept_issues=True).status_code == 201
+    number = db.query(Lock).filter(Lock.employee_id == 1).one().id
+    db.rollback()
+    branch.patch(f"/lock/{number}", json={"lock_reason": "vacation"})
+    assert branch.patch(f"/lock/{number}", json={"lock_reason": "sick"}).json()["missed_minutes"] == 360
+
 def test_a_night_that_somebody_covers_is_counted_once(team, branch, db, at):  # noqa: F811
     branch.patch("/area/1", json={"closing_time": "06:00:00"})
     branch.patch("/shift/1", json={"start_date_time": f"{MONDAY}T21:00:00", "end_date_time": f"{TUESDAY}T05:00:00"})

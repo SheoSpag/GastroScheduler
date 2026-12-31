@@ -19,17 +19,23 @@ from app.schemas.absence import AbsencesUpdate
 CHANGED = "Someone else has just changed this. Reload and try again"
 
 
-def _check_requests(db: Session, account: Account, days):
-    """An absence only comes from a request of that person which is still approved and has that day."""
-    wanted = {day.absence.request_id for day in days if day.absence and day.absence.request_id}
-    if not wanted:
-        return
-    requests = {request.id: request for request in visible(db, account, TimeOffRequest).filter(TimeOffRequest.id.in_(wanted), TimeOffRequest.status == APPROVED).with_for_update(of=TimeOffRequest)}
+def _approved_requests(db: Session, account: Account, days):
+    """
+    The approved requests of those people that touch those days. Nobody withdraws them until this ends. An absence
+    only comes from a request of that person which is still approved and has that day.
+    """
+    dates = [day.date for day in days]
+    requests = visible(db, account, TimeOffRequest).filter(
+        TimeOffRequest.employee_id.in_({day.employee_id for day in days}), TimeOffRequest.status == APPROVED,
+        TimeOffRequest.first_date <= max(dates), TimeOffRequest.last_date >= min(dates),
+    )
+    approved = {request.id: request for request in requests.order_by(TimeOffRequest.id).with_for_update(of=TimeOffRequest)}
     for day in days:
         if day.absence and day.absence.request_id:
-            request = requests.get(day.absence.request_id)
+            request = approved.get(day.absence.request_id)
             if not request or request.employee_id != day.employee_id or not request.first_date <= day.date <= request.last_date:
                 raise CustomError(status.HTTP_409_CONFLICT, CHANGED)
+    return approved
 
 def set_absences(db: Session, account: Account, branch_id: int, update: AbsencesUpdate):
     """
@@ -45,7 +51,7 @@ def set_absences(db: Session, account: Account, branch_id: int, update: Absences
         raise not_found(Employee)
 
     # Those that wait for an answer before the days, as whoever ends one of them does
-    _check_requests(db, account, update.days)
+    approved = _approved_requests(db, account, update.days)
     freed = defaultdict(list)
     for day in update.days:
         if day.seen and not day.absence:
@@ -82,7 +88,7 @@ def set_absences(db: Session, account: Account, branch_id: int, update: Absences
             else:  # to put it back as it was, or a new one
                 lock.missed_minutes, lock.reason_before = new.missed_minutes, new.reason_before
             lock.note, lock.request_id = new.note, new.request_id
-            if old and "request_id" not in new.model_fields_set and new.lock_reason in (LockReason.SICK, old["lock_reason"], old["reason_before"]):
+            if old and "request_id" not in new.model_fields_set and old["request_id"] in approved and new.lock_reason in (LockReason.SICK, old["lock_reason"], old["reason_before"]):
                 lock.request_id = old["request_id"]  # if that request is withdrawn, the day is still one of its days
             lock.lock_reason = new.lock_reason or null()  # some old ones have none, and a plain None would be given the default
             made[day.employee_id, day.date] = lock

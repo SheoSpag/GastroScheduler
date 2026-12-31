@@ -46,7 +46,7 @@ export function mount(main, { params, signal }) {
   const read = async (abort) => {
     const [from, to] = range();
     const [branch, shifts, period, recent] = await Promise.all([
-      fetchBranch(branchId, abort, { since: sinceMonday() }), fetchShifts(branchId, from, to, abort), get(`/branch/${branchId}/time?from=${from}&to=${to}`, { signal: abort }), get(`/branch/${branchId}/time?from=${addDays(today(), -LOOK_BACK)}&to=${today()}`, { signal: abort }),
+      fetchBranch(branchId, abort, { since: sinceMonday() }), fetchShifts(branchId, from, to, abort), get(`/branch/${branchId}/time?from=${from}&to=${to}`, { signal: abort }), get(`/branch/${branchId}/time?from=${addDays(today(), -LOOK_BACK)}&to=${today()}&open_only=true`, { signal: abort }),
     ]);
     const waiting = new Map([...recent.entries, ...period.entries].filter((entry) => entry.review === "pending" && !entry.is_running).map((entry) => [entry.id, entry]));
     return { ...branch, shifts, ...period, open: [...waiting.values()].sort((a, b) => a.started_at.localeCompare(b.started_at)), running: recent.entries.filter((entry) => entry.is_running), people: new Map([...branch.employees, ...branch.former].map((person) => [person.id, person])), styles: styleAreas(branch.areas), roleOf: new Map(branch.roles.map((role) => [role.id, role])) };

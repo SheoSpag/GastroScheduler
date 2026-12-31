@@ -4,7 +4,7 @@ from datetime import timedelta
 
 from sqlalchemy.orm import Session, selectinload
 
-from app.models import Account, CoverRequest, Employee, Lock, PublishedShift, ScheduleVersion, TimeEntry
+from app.models import Account, CoverRequest, Employee, Lock, PublishedShift, ScheduleVersion, Shift, TimeEntry
 from app.models.clock import REJECTED
 from app.models.cover import FILLED
 from app.models.lock_reason import LockReason
@@ -15,7 +15,8 @@ from app.utils.shift_rules import break_minutes
 def told_minutes(db: Session, account: Account, locks):
     """
     {(employee, date): what they had been told that they would work that day}. Without the break, if it is not paid.
-    If somebody already covers it, the shift is not theirs any more: it is known by the request.
+    If somebody already covers it, the shift is not theirs any more: it is known by the request, while that
+    shift is still there or whoever covers it is told to work that day. If it was taken out later, nobody was going to.
     """
     ids, dates, minutes = {lock.employee_id for lock in locks}, [lock.locked_date for lock in locks], defaultdict(int)
     shifts = db.query(PublishedShift).join(PublishedShift.version).filter(
@@ -26,6 +27,11 @@ def told_minutes(db: Session, account: Account, locks):
         minutes[shift.employee_id, shift.date] += length - (0 if account.company.breaks_paid else shift.break_minutes)
     covered = db.query(CoverRequest, Employee.is_minor).join(Employee, Employee.id == CoverRequest.absent_id).filter(
         CoverRequest.status == FILLED, CoverRequest.absent_id.in_(ids), CoverRequest.date.between(min(dates), max(dates)),
+        CoverRequest.covered_by_id.is_(None)  # they have been deleted since: it cannot be known
+        | db.query(Shift).filter(Shift.id == CoverRequest.shift_id, Shift.date == CoverRequest.date).exists()
+        | db.query(PublishedShift).join(PublishedShift.version).filter(
+            ScheduleVersion.is_current, PublishedShift.employee_id == CoverRequest.covered_by_id, PublishedShift.date == CoverRequest.date,
+        ).exists(),
     )
     for request, is_minor in covered.order_by(CoverRequest.id.desc()):  # the last one of each day
         if (request.absent_id, request.date) not in minutes:

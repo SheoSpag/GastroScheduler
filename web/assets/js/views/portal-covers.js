@@ -10,15 +10,17 @@ import { button, toast } from "../ui.js";
 const DISMISSED = "gs-covers-seen";
 const read = () => { try { return new Set(JSON.parse(localStorage.getItem(DISMISSED) ?? "[]")); } catch { return new Set(); } };
 
-/** {el, refresh}. `onConfirmed`: there may be a new shift. */
+/** {el, refresh, isMissing}: whether it has never been read. */
 export function coverCards({ signal, onSeen = () => {} }) {
   const el = h("div", { class: "stack" });
   let items = [];
+  let isRead = false;
   const refresh = async () => {
     try { items = await get("/me/covers", { signal }); } catch (error) {
       if (error.name !== "ApiError" && error.name !== "AbortError") throw error;
       return;
     }
+    isRead = true;
     draw();
     if (items.some((item) => item.status === "open")) onSeen();
   };
@@ -71,5 +73,5 @@ export function coverCards({ signal, onSeen = () => {} }) {
   }
 
   refresh();
-  return { el, refresh };
+  return { el, refresh, isMissing: () => !isRead };
 }
