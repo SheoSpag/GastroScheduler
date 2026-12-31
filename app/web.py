@@ -120,7 +120,7 @@ class _Files(StaticFiles):
         """The mark changes when any file does. It takes some milliseconds, and only the page does it."""
         web = self.directory.parent
         files = sorted((path.relative_to(web).as_posix(), path.stat().st_size, path.stat().st_mtime_ns) for path in web.rglob("*") if path.is_file())
-        self.modules = [name for name, *_ in files if name.startswith("assets/js/") and name != "assets/js/theme.js"]
+        self.modules = [name for name, *_ in files if name.startswith("assets/js/") and not name.startswith("assets/js/lang/") and name != "assets/js/theme.js"]
         self.mark = hashlib.sha256(repr(files).encode()).hexdigest()[:12]
 
     async def get_response(self, path: str, scope):

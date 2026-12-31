@@ -181,6 +181,20 @@
 .checks .is-bad > .icon { color: var(--bad); }
 .checks .is-info > .icon { color: var(--link); }
 .checks div { flex: 1; min-width: 0; }
+/* The rules as questions: what is asked and what it means on the left, the answer on the right */
+.rule-group { display: grid; gap: 0.25rem; }
+.rule-group + .rule-group { padding-top: 1.1rem; border-top: 1px solid var(--line); }
+.rule-group h3 { display: flex; align-items: center; gap: 0.5rem; margin-bottom: 0.25rem; }
+.rule-group h3 .icon { color: var(--ink-2); }
+.rule-field { display: grid; grid-template-columns: minmax(0, 1fr) 13rem; align-items: center; gap: 0 1.5rem; padding: 0.5rem 0; }
+.rule-field > * { grid-column: 1; }
+.rule-field > select { grid-column: 2; grid-row: 1 / span 2; }
+.rule-field > .field-error { grid-column: 1 / -1; }
+@media (max-width: 599px) { .rule-field { grid-template-columns: minmax(0, 1fr); gap: 0.35rem; } .rule-field > select { grid-column: 1; grid-row: auto; } }
+.form-part + .form-part { padding-top: 1.25rem; border-top: 1px solid var(--line); }
+.is-struck { text-decoration: line-through; color: var(--ink-2); }
+.now-list { display: flex; flex-wrap: wrap; gap: 0.6rem 2rem; }
+.now-list li { display: flex; align-items: center; gap: 0.5rem; }
 .rule-list { display: grid; gap: 0.65rem; }
 .rule-list li { display: flex; gap: 0.6rem; }
 .rule-list .icon { color: var(--ink-2); margin-top: 0.1rem; }
@@ -331,6 +345,7 @@ button.hours-text:hover { color: var(--link); text-decoration: underline; }
 .tag-x:hover { background: var(--line-2); color: var(--ink); }
 @media (max-width: 759px) { .tag-x { width: 2rem; height: 2rem; } }
 .panel.is-narrow { max-width: 34rem; }
+.panel.is-reading { max-width: 52rem; }
 .plan-table { max-width: 44rem; margin-bottom: 0.6rem; }
 .area-name { display: inline-flex; align-items: center; gap: 0.5rem; }
 .metrics.is-flat { margin: 0; }

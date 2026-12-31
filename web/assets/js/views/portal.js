@@ -6,7 +6,8 @@ import { icon } from "../icons.js";
 import { brandMark } from "../shell.js";
 import { store } from "../store.js";
 
-const SECTIONS = [["/mis-turnos", "Turnos", "week"], ["/mis-pedidos", "Pedidos", "calendar"], ["/mis-avisos", "Avisos", "bell"], ["/mi-cuenta", "Cuenta", "user"]];
+/** The hours only where people mark them. */
+const sections = () => [["/mis-turnos", "Turnos", "week"], ...(store.me.clock_enabled ? [["/mis-horas", "Horas", "clock"]] : []), ["/mis-pedidos", "Pedidos", "calendar"], ["/mis-avisos", "Avisos", "bell"], ["/mi-cuenta", "Cuenta", "user"]];
 
 /** What is new for this person: the last notifications, shared by the screens and the count of the menu. */
 export const news = { items: [], load: async (signal) => { news.items = await get("/me/notifications", { signal }); drawCount(); return news.items; } };
@@ -32,7 +33,7 @@ export function buildPortal() {
   count = h("span", { class: "badge-count", hidden: true });
   const root = h("div", { class: "portal" },
     h("header", { class: "portal-top" }, h("a", { class: "portal-brand", href: "#/mis-turnos" }, brandMark(), h("span", { class: "clip" }, store.me.company.name)), h("span", { class: "portal-who clip" }, store.me.employee_name)),
-    h("nav", { class: "portal-nav", "aria-label": t("Secciones") }, h("ul", null, SECTIONS.map(([path, text, name]) => h("li", null, h("a", { href: `#${path}`, data: { path } }, h("span", { class: "portal-icon" }, icon(name, 22), path === "/mis-avisos" && count), h("span", null, t(text))))))),
+    h("nav", { class: "portal-nav", "aria-label": t("Secciones") }, h("ul", null, sections().map(([path, text, name]) => h("li", null, h("a", { href: `#${path}`, data: { path } }, h("span", { class: "portal-icon" }, icon(name, 22), path === "/mis-avisos" && count), h("span", null, t(text))))))),
     main);
   drawCount();
   return {

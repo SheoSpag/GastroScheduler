@@ -6,6 +6,7 @@ import { openMenu } from "../menu.js";
 import { link } from "../router.js";
 import { toast } from "../ui.js";
 import { undoAction } from "./common.js";
+import { canCover, openCoverDialog } from "./cover.js";
 import { duplicateShift, openShiftDialog, removeShift } from "./shift-dialog.js";
 import { openSwapDialog, swappable } from "./swap-dialog.js";
 import { dateOf, lockText } from "./week-parts.js";
@@ -97,6 +98,7 @@ export function shiftMenu(context, item, anchor, at) {
     { label: item.shift.is_pinned ? "Soltar" : "Fijar", hint: item.shift.is_pinned ? "Al generar se puede reemplazar" : "Queda donde está al generar la semana", icon: "pin", run: () => togglePin(context, item.shift) },
     person.is_active && { label: "Intercambiar con…", hint: swappable(model, item).length > 0 ? "Cada persona toma el turno de la otra" : "Nadie más tiene turnos esta semana", disabled: swappable(model, item).length === 0, icon: "swap", run: () => openSwapDialog(context, item) },
     person.is_active && { label: "Duplicar…", hint: "Elegís la persona y el día", icon: "copy", run: () => duplicateShift(context, item.shift) },
+    canCover(item.shift) && !person.gone && { label: "No viene…", hint: "Pregunta en la app quién puede cubrirlo", icon: "alert", run: () => openCoverDialog({ shiftId: item.shift.id, name: person.name, reload: context.reload }) },
     !person.gone && { label: `Ver la ficha de ${person.name.split(" ")[0]}`, icon: "user", href: link("/equipo/persona", { id: person.id }) },
     "-",
     { label: "Borrar", icon: "trash", danger: true, run: () => removeShift(context, item.shift) },

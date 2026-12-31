@@ -30,6 +30,30 @@
 .next-shift.is-none h2 { font-size: 1.0625rem; font-weight: 640; color: inherit; }
 .next-shift.is-none p { color: var(--ink-2); }
 
+/* Marking the hours: one large button for each thing that can be done now */
+.clock-card { display: grid; gap: 0.9rem; padding: 1.25rem 1.35rem 1.35rem; border: 1px solid var(--line); border-radius: var(--r-l); background: var(--surface); }
+.clock-card h2 { font-size: 1.0625rem; }
+.clock-card.is-running { border: 2px solid var(--good-mark); }
+.clock-card.is-resting { border: 2px solid var(--warn-mark); }
+.clock-time { font-size: clamp(2rem, 9vw, 2.75rem); line-height: 1.2; font-weight: 700; letter-spacing: -0.03em; font-stretch: 92%; }
+.clock-actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr)); gap: 0.6rem; }
+.clock-note { color: var(--ink-2); font-size: 0.8125rem; }
+.clock-pending { display: flex; align-items: center; gap: 0.4rem; margin-top: 0.4rem; color: var(--warn); }
+.btn.is-big { min-height: 3.25rem; justify-content: center; font-size: 1.0625rem; }
+
+/* A shift that somebody is asked to cover */
+.cover-card { display: grid; gap: 0.6rem; padding: 1.1rem 1.35rem 1.25rem; border: 1px solid var(--line-2); border-radius: var(--r-l); background: var(--surface); }
+.cover-card.is-new { border: 2px solid var(--action); background: var(--action-soft); }
+.cover-card.is-confirmed { border-color: var(--good-mark); background: var(--good-soft); }
+.cover-card h2 { display: flex; align-items: center; gap: 0.5rem; font-size: 1.0625rem; }
+.cover-when { display: grid; }
+.cover-when span { font-size: 1.5rem; line-height: 1.25; font-weight: 700; letter-spacing: -0.02em; }
+
+.hours-sum { display: flex; flex-wrap: wrap; gap: 0.75rem 2rem; }
+.hours-sum div { display: grid; }
+.hours-sum dt { color: var(--ink-2); font-size: 0.8125rem; }
+.hours-sum dd { margin: 0; font-size: 1.5rem; font-weight: 680; letter-spacing: -0.02em; }
+
 .portal-tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.6rem; }
 .portal-tools .week-pick-label { min-width: 10.5rem; }
 

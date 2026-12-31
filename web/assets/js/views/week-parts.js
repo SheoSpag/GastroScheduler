@@ -1,5 +1,5 @@
 // Pieces shared by the grid and the day view: positions on the time axis, coverage strips and texts.
-import { DAY_MINUTES, addDays, clock, DAYS } from "../dates.js";
+import { DAY_MINUTES, DAYS, DAYS_SHORT, addDays, clock, dayNumber, longDate } from "../dates.js";
 import { h } from "../dom.js";
 import { hours, plural } from "../format.js";
 import { peaksOf } from "../hours.js";
@@ -62,3 +62,18 @@ export function coverageText(area, cell) {
 }
 
 export const dateOf = (model, day) => addDays(model.monday, day);
+
+/** The hours that are missing on a day, and the areas where. */
+export function missingOn(model, day) {
+  const short = model.isEmpty ? [] : model.areas.filter((area) => model.coverage.get(area.id)[day].missing > 0);
+  return { hours: short.reduce((sum, area) => sum + model.coverage.get(area.id)[day].missing, 0), areas: short };
+}
+
+/** The seven days to choose one, where the week does not fit. */
+export const dayStrip = ({ model, day, selectDay }) => h("div", { class: "day-strip", role: "group", "aria-label": "Elegir día" }, DAYS.map((name, d) => {
+  const isShort = !model.isClosed(d) && missingOn(model, d).hours > 0;
+  return h("button", {
+    type: "button", class: ["day-pick", dateOf(model, d) === model.today && "is-today", model.isClosed(d) && "is-closed"], "aria-pressed": d === day, data: { focusKey: `day-${d}` },
+    "aria-label": `${name} ${longDate(dateOf(model, d))}${model.isClosed(d) ? ", cerrado" : isShort ? ", falta gente" : ""}`, on: { click: () => selectDay(d) },
+  }, h("span", null, DAYS_SHORT[d]), h("strong", null, dayNumber(dateOf(model, d))), h("span", { class: "day-flag", "aria-hidden": "true" }, isShort && "!"));
+}));

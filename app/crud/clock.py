@@ -247,8 +247,11 @@ def get_branch_time(db: Session, account: Account, branch_id: int, first: date, 
     return {
         "entries": _described(entries, account.company),
         "missed": [{"employee_id": lock.employee_id, "date": lock.locked_date, "minutes": lock.missed_minutes, "lock_reason": lock.lock_reason} for lock in missed.order_by(Lock.locked_date)],
-        "waiting": visible(db, account, TimeEntry).filter(Branch.id == branch_id, TimeEntry.review == PENDING, TimeEntry.is_running.is_(False)).count(),
+        "waiting": count_waiting(db, account, branch_id),
     }
+
+def count_waiting(db: Session, account: Account, branch_id: int) -> int:
+    return visible(db, account, TimeEntry).filter(Branch.id == branch_id, TimeEntry.review == PENDING, TimeEntry.is_running.is_(False)).count()
 
 def _set_times(company, entry: TimeEntry, start: datetime | None, end: datetime | None, breaks):
     if start:

@@ -34,6 +34,8 @@ def test_who_can_cover(team, branch):  # noqa: F811
     branch.post("/employee/", json={"name": "Cook", "hourly_wage": 10.0, "monthly_hours": 40, "branch_id": 1})  # of nothing here
     found = branch.get("/shift/1/cover").json()
     assert found["is_published"] and found["request"] is None
+    shift = found["shift"]
+    assert (shift["id"], shift["version"], shift["date"], shift["employee_name"], shift["start_date_time"][11:16]) == (1, 1, MONDAY, "Employee 1", "10:00")
     assert [(item["name"], item["can_be_told"], item["warning"]) for item in found["candidates"]] == [
         ("Employee 3", True, None), ("Employee 4", False, "The employee works more than their contract"),
     ]
@@ -170,3 +172,15 @@ def test_changing_the_reason_keeps_the_hours(team, branch, db):  # noqa: F811
     branch.put("/branch/1/absences", json={**freed["undo"], "seen_shifts": [1]})
     db.rollback()
     assert db.query(Lock).one().missed_minutes == 360
+
+def test_the_bell_has_everything_that_waits(team, branch):  # noqa: F811
+    news = lambda monday: branch.get("/branch/1/news", params={"week_start": monday})  # noqa: E731
+    assert news(TUESDAY).status_code == 422
+    assert news(MONDAY).json() == {"requests": [], "published": [MONDAY], "covers": [], "hours_waiting": 0}
+    assert news("2026-12-28").json()["published"] == [MONDAY] and news("2027-01-11").json()["published"] == []
+    ask(branch)
+    team[3].post("/me/covers/1/answer", json={"answer": "yes"})
+    team[3].post("/me/requests", json={"kind": "vacation", "first_date": "2027-02-01", "last_date": "2027-02-02"})
+    waiting = news(MONDAY).json()
+    assert [item["employee"]["name"] for item in waiting["requests"]] == ["Employee 3"]
+    assert [item["answers"][0]["answer"] for item in waiting["covers"]] == ["yes"]

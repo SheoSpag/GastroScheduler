@@ -2,7 +2,7 @@
 import { post, request } from "../api.js";
 import { h, replace } from "../dom.js";
 import { createForm, emailError, nameError, passwordError, required, selectField, textField } from "../forms.js";
-import { LANGUAGES, language, savedLanguage, setLanguage, t } from "../i18n.js";
+import { LANGUAGES, hasChosen, language, t, useLanguage } from "../i18n.js";
 import { enter, goToIntended, leaveSession } from "../main.js";
 import { parseHash, rewrite } from "../router.js";
 import { CURRENCIES, usualCurrency } from "../regions.js";
@@ -13,20 +13,27 @@ import { button, linkButton, notice, skeleton } from "../ui.js";
 /** A picture of the product itself: one evening of a restaurant drawn as shifts. */
 const EVENING = [["tone-1", 2, 34, "Cocina"], ["tone-1", 40, 44, "Cocina"], ["tone-2", 12, 30, "Salón"], ["tone-2", 46, 42, "Salón"], ["tone-3", 52, 46, "Barra"], ["tone-4", 30, 38, "Caja"]];
 
-/** `again` draws the same screen in another language; without it there is no choice of language. */
-function layout(main, title, lead, again, ...content) {
+/** `choose`: whether the language can be changed here. */
+function layout(main, title, lead, choose, ...content) {
   replace(main, h("div", { class: "auth" },
     h("section", { class: "auth-side", "aria-hidden": "true" },
       h("p", { class: "auth-brand" }, brandMark(), "GastroScheduler"),
       h("p", { class: "auth-claim" }, t("La semana del restaurante, turno por turno.")),
       h("div", { class: "auth-rails" }, EVENING.map(([tone, start, width, name]) => h("div", { class: `auth-rail ${tone}`, vars: { start: `${start}%`, width: `${width}%` } }, h("span", null, name))))),
-    h("section", { class: "auth-main" }, h("div", { class: "auth-box" }, h("h1", { tabIndex: -1 }, title), lead && h("p", { class: "lead" }, lead), content, again && languages(again)), legalLinks())));
+    h("section", { class: "auth-main" }, h("div", { class: "auth-box" }, h("h1", { tabIndex: -1 }, title), lead && h("p", { class: "lead" }, lead), content, choose && languages()), legalLinks())));
 }
 
-const languages = (again) => h("div", { class: "auth-langs", role: "group", "aria-label": t("Idioma") }, LANGUAGES.map(([code, name]) => h("button", {
+const languages = () => h("div", { class: "auth-langs", role: "group", "aria-label": t("Idioma") }, LANGUAGES.map(([code, name]) => h("button", {
   type: "button", lang: code, "aria-pressed": code === language(), data: { focusKey: `lang-${code}` },
-  on: { click: () => { setLanguage(code, { remember: true }); again(); document.querySelector(`[data-focus-key="lang-${code}"]`)?.focus(); } },
+  on: { click: () => { keepToken(); useLanguage(code, { chosen: true }); } },
 }, name)));
+
+/** The token of a link, while its screen is open: the page has to have it again if it opens in another language. */
+const TOKEN = "gs-link";
+let kept = null;
+function keepToken() {
+  if (kept) try { sessionStorage.setItem(TOKEN, JSON.stringify(kept)); } catch { /* private mode: the language cannot be changed either */ }
+}
 
 /** Privacy, imprint and terms, if whoever runs the server has published them. */
 export function legalLinks() {
@@ -48,12 +55,18 @@ const newPasswordProblems = (values) => ({ password: passwordError(values.passwo
 const isBadLink = (error) => error.code === "Invalid or expired token" || (error.status === 422 && !error.fields.password);
 /** The token leaves the address bar so that it is not kept in the history. */
 function takeToken(path, params) {
+  let { token } = params;
+  try {
+    const before = JSON.parse(sessionStorage.getItem(TOKEN));
+    sessionStorage.removeItem(TOKEN);
+    if (before?.path === path) token ??= before.token;
+  } catch { /* private mode */ }
   if (params.token) rewrite(path, {});
-  return params.token;
+  kept = token ? { path, token } : null;
+  return token;
 }
 
 export function login(main) {
-  setLanguage(savedLanguage());
   const { params } = parseHash();
   const extra = h("div", { "aria-live": "polite" });
   const form = createForm({
@@ -71,7 +84,7 @@ export function login(main) {
       goToIntended();
     },
   });
-  layout(main, t("Entrar"), null, () => login(main),
+  layout(main, t("Entrar"), null, true,
     params.volver && notice("info", t("Entrá para seguir donde estabas.")),
     form.el, extra,
     h("p", { class: "auth-alt" }, store.config.email_verification ? h("a", { href: "#/recuperar" }, t("¿Olvidaste la contraseña?"))
@@ -80,9 +93,8 @@ export function login(main) {
 }
 
 export function signup(main) {
-  setLanguage("es");
   if (!store.config.signup_enabled) {
-    layout(main, "El registro está cerrado", "Por ahora no se crean cuentas nuevas desde acá. Si trabajás en un restaurante que ya usa GastroScheduler, pedile el acceso al dueño.", null, linkButton("Entrar", "#/entrar", "primary"));
+    layout(main, "El registro está cerrado", "Por ahora no se crean cuentas nuevas desde acá. Si trabajás en un restaurante que ya usa GastroScheduler, pedile el acceso al dueño.", true, linkButton("Entrar", "#/entrar", "primary"));
     return;
   }
   const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -98,14 +110,14 @@ export function signup(main) {
     validate: (values) => ({ company_name: nameError(values.company_name), email: emailError(values.email), password: passwordError(values.password) }),
     async onSubmit(values) {
       const email = values.email.trim();
-      const body = { company_name: values.company_name.trim(), email, password: values.password, currency: values.currency };
+      const body = { company_name: values.company_name.trim(), email, password: values.password, currency: values.currency, language: language() };
       // The browser may know its time zone by a name that the server does not: then the one of the server stays.
       const result = await post("/auth/signup", { ...body, time_zone: zone }).catch((error) => { if (error.fields.time_zone) return post("/auth/signup", body); throw error; });
       if (result.verification_required) checkInbox(main, email);
       else { await enter(result.account); goToIntended(); }
     },
   });
-  layout(main, "Crear cuenta", "Una cuenta por empresa. Después sumás las sucursales y sus encargados.", null, form.el, h("p", { class: "auth-alt" }, "¿Ya tenés cuenta? ", h("a", { href: "#/entrar" }, "Entrar")));
+  layout(main, "Crear cuenta", "Una cuenta por empresa. Después sumás las sucursales y sus encargados.", true, form.el, h("p", { class: "auth-alt" }, "¿Ya tenés cuenta? ", h("a", { href: "#/entrar" }, "Entrar")));
 }
 
 function checkInbox(main, email) {
@@ -139,7 +151,6 @@ function resend(email) {
 /** The link proves that the address is theirs; the password, that they are who created the account. */
 export function verify(main, { params }) {
   const token = takeToken("/verificar", params);
-  setLanguage(savedLanguage());
 
   const askAgain = (failed) => {
     const form = createForm({
@@ -151,7 +162,7 @@ export function verify(main, { params }) {
       },
     });
     const [title, text] = failed ? [t("El enlace no sirve o ya venció"), t("Escribí tu correo y te mandamos uno nuevo. Si ya lo habías usado, entrá directamente.")] : [t("Verificar el correo"), t("Escribí tu correo y te mandamos un enlace nuevo.")];
-    layout(main, title, text, () => askAgain(failed), form.el, h("p", { class: "auth-alt" }, h("a", { href: "#/entrar" }, t("Volver a Entrar"))));
+    layout(main, title, text, true, form.el, h("p", { class: "auth-alt" }, h("a", { href: "#/entrar" }, t("Volver a Entrar"))));
     focusTitle(main);
   };
   if (!token) return askAgain(false);
@@ -171,13 +182,12 @@ export function verify(main, { params }) {
         }
       },
     });
-    layout(main, t("Verificar el correo"), t("Escribí la contraseña de tu cuenta para terminar."), draw, form.el);
+    layout(main, t("Verificar el correo"), t("Escribí la contraseña de tu cuenta para terminar."), true, form.el);
   };
   draw();
 }
 
 export function forgot(main) {
-  setLanguage(savedLanguage());
   const form = createForm({
     fields: [loginField()], submitLabel: t("Mandar el enlace"), busyLabel: t("Enviando…"),
     validate: (values) => ({ email: required(values.email, t("Escribí tu correo o tu usuario.")) }),
@@ -187,16 +197,15 @@ export function forgot(main) {
       focusTitle(main);
     },
   });
-  layout(main, t("Recuperar el acceso"), t("Escribí el correo de tu cuenta y te mandamos un enlace para elegir otra contraseña."), () => forgot(main), form.el,
+  layout(main, t("Recuperar el acceso"), t("Escribí el correo de tu cuenta y te mandamos un enlace para elegir otra contraseña."), true, form.el,
     h("p", { class: "auth-alt" }, t("Si entrás con un usuario y no con un correo, pedile a tu encargado que te invite de nuevo: el enlace te deja elegir otra contraseña.")),
     h("p", { class: "auth-alt" }, h("a", { href: "#/entrar" }, t("Volver a Entrar"))));
 }
 
 export function newPassword(main, { params }) {
   const token = takeToken("/nueva-clave", params);
-  setLanguage(savedLanguage());
   const badLink = () => {
-    layout(main, t("El enlace no sirve o ya venció"), t("Pedí uno nuevo. Cada enlace sirve una sola vez."), badLink, linkButton(t("Pedir otro enlace"), "#/recuperar", "primary"));
+    layout(main, t("El enlace no sirve o ya venció"), t("Pedí uno nuevo. Cada enlace sirve una sola vez."), true, linkButton(t("Pedir otro enlace"), "#/recuperar", "primary"));
     focusTitle(main);
   };
   if (!token) return badLink();
@@ -214,7 +223,7 @@ export function newPassword(main, { params }) {
         focusTitle(main);
       },
     });
-    layout(main, t("Elegí una contraseña nueva"), null, draw, form.el);
+    layout(main, t("Elegí una contraseña nueva"), null, true, form.el);
   };
   draw();
 }
@@ -222,9 +231,8 @@ export function newPassword(main, { params }) {
 /** Where an employee gets in for the first time, from an email or from a link that the manager hands over. */
 export function invitation(main, { params }) {
   const token = takeToken("/invitacion", params);
-  setLanguage(savedLanguage());
   const badLink = () => {
-    layout(main, t("El enlace no sirve o ya venció"), t("Pedile a tu encargado una invitación nueva. Si ya la habías aceptado, entrá con tu contraseña."), badLink, linkButton(t("Entrar"), "#/entrar", "primary"));
+    layout(main, t("El enlace no sirve o ya venció"), t("Pedile a tu encargado una invitación nueva. Si ya la habías aceptado, entrá con tu contraseña."), true, linkButton(t("Entrar"), "#/entrar", "primary"));
     focusTitle(main);
   };
   if (!token) return badLink();
@@ -233,7 +241,8 @@ export function invitation(main, { params }) {
     layout(main, t("Abriendo la invitación"), null, null, skeleton(3));
     try {
       const invited = await post("/auth/invitation", { token }, { quiet401: true });
-      setLanguage(invited.language, { remember: true });
+      // The one that the manager chose for them, unless they have already changed it here.
+      if (!hasChosen()) { keepToken(); if (useLanguage(invited.language)) return; }
       draw(invited);
       focusTitle(main);
     } catch (error) {
@@ -256,15 +265,14 @@ export function invitation(main, { params }) {
         goToIntended();
       },
     });
-    layout(main, t("Hola, {name}", { name: invited.name.split(" ")[0] }), t("{company} te invita a ver tus turnos. Elegí una contraseña y listo.", { company: invited.company }), () => draw(invited), form.el);
+    layout(main, t("Hola, {name}", { name: invited.name.split(" ")[0] }), t("{company} te invita a ver tus turnos. Elegí una contraseña y listo.", { company: invited.company }), true, form.el);
   }
   open();
 }
 
 export function confirmEmail(main, { params }) {
   const token = takeToken("/confirmar-email", params);
-  setLanguage(savedLanguage());
-  const badLink = () => { layout(main, t("El enlace no sirve o ya venció"), t("Pedí uno nuevo. Cada enlace sirve una sola vez."), badLink, linkButton(t("Ir al inicio"), "#/", "primary")); focusTitle(main); };
+  const badLink = () => { layout(main, t("El enlace no sirve o ya venció"), t("Pedí uno nuevo. Cada enlace sirve una sola vez."), true, linkButton(t("Ir al inicio"), "#/", "primary")); focusTitle(main); };
   if (!token) return badLink();
   // With the password: if the address was mistyped, whoever reads that mailbox must not keep the account.
   const draw = () => {
@@ -283,7 +291,7 @@ export function confirmEmail(main, { params }) {
         focusTitle(main);
       },
     });
-    layout(main, t("Confirmar la dirección"), t("Escribí la contraseña de tu cuenta para terminar."), draw, form.el);
+    layout(main, t("Confirmar la dirección"), t("Escribí la contraseña de tu cuenta para terminar."), true, form.el);
   };
   draw();
 }

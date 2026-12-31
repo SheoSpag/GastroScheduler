@@ -54,6 +54,11 @@ class Account(Base):
         return self.employee.name if self.employee else None
 
     @property
+    def clock_enabled(self) -> bool:
+        """Whether they mark when they start and finish."""
+        return bool(self.employee and self.employee.branch.clock_enabled)
+
+    @property
     def has_email(self) -> bool:
         return "@" in self.email
 

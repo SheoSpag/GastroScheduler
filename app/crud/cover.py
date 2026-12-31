@@ -140,6 +140,10 @@ def get_cover(db: Session, account: Account, shift_id: int):
     moment = local_now(account.company)
     current = _loaded(db.query(CoverRequest)).filter(CoverRequest.shift_id == shift.id, CoverRequest.status == OPEN).first()
     return {
+        "shift": {
+            "id": shift.id, "version": shift.version, "date": day, "start_date_time": shift.start_date_time, "end_date_time": shift.end_date_time,
+            "area_name": role.area.name, "role_name": role.name or "", "employee_name": shift.employee.name,
+        },
         "is_published": _published(db, branch.id, week_start) is not None,
         "request": _describe(current, moment) if current and _is_live(current, moment) else None,
         # First those it costs nothing to ask

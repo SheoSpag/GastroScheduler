@@ -9,9 +9,10 @@ from app.crud import branch as branches
 from app.crud import clock as clocks
 from app.crud import cover as covers
 from app.crud import demand as demands
+from app.crud import news
 from app.schemas.absence import AbsencesOut, AbsencesUpdate
 from app.schemas.area import AreaOut
-from app.schemas.branch import BranchBase, BranchCreate, BranchOut, BranchUpdate
+from app.schemas.branch import BranchBase, BranchCreate, BranchNews, BranchOut, BranchUpdate
 from app.schemas.clock import BranchTime, ClockSettings, ClockSettingsOut, TimeEntryCreate, TimeEntryOut
 from app.schemas.common import Limit, PathId, Skip
 from app.schemas.cover import CoverOut
@@ -93,6 +94,11 @@ def get_branch_time(branch_id: PathId, first: Annotated[date, Query(alias="from"
 def create_time(branch_id: PathId, data: TimeEntryCreate, account: CurrentAccount, db: DB):
     """The hours of somebody who did not mark them."""
     return clocks.create_time(db, account, branch_id, data)
+
+@router.get("/{branch_id}/news", response_model=BranchNews)
+def get_branch_news(branch_id: PathId, week_start: date, account: CurrentAccount, db: DB):
+    """What waits for an answer, and whether that week and the next one are published."""
+    return news.get_branch_news(db, account, branch_id, week_start)
 
 @router.get("/{branch_id}/covers", response_model=List[CoverOut])
 def get_covers(branch_id: PathId, account: CurrentAccount, db: DB):

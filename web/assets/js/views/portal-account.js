@@ -3,12 +3,13 @@ import { get, patch, post } from "../api.js";
 import { download } from "../csv.js";
 import { h, replace } from "../dom.js";
 import { checkField, choiceField, selectField } from "../forms.js";
-import { LANGUAGES, language, setLanguage, t } from "../i18n.js";
-import { leaveSession, refreshScreen, redrawFrame } from "../main.js";
+import { LANGUAGES, language, t, useLanguage } from "../i18n.js";
+import { leaveSession } from "../main.js";
 import { askLogout } from "../shell.js";
 import { startSession, store } from "../store.js";
 import { button, pageHead, toast } from "../ui.js";
 import { emailForm, legalLinks, passwordForm } from "./auth.js";
+import { pushField } from "./push-field.js";
 
 /** Runs an action of a button once at a time, and shows its error. */
 export async function once(target, action) {
@@ -23,14 +24,12 @@ export async function once(target, action) {
 export function mount(main) {
   const { me } = store;
   const hasEmail = me.email.includes("@");
-  const save = async (change) => startSession(await patch("/me/preferences", change));
+  const save = async (change) => startSession(await patch("/auth/preferences", change));
 
   const lang = selectField({ name: "language", label: t("Idioma"), options: LANGUAGES.map(([value, label]) => ({ value, label })), value: language() });
   lang.input.addEventListener("change", () => once(lang.input, async () => {
     await save({ language: lang.value });
-    setLanguage(lang.value, { remember: true });
-    redrawFrame();
-    refreshScreen();
+    useLanguage(lang.value);
   }));
   const mails = checkField({ name: "mails", label: t("Avisarme por correo cuando cambien mis turnos o respondan un pedido"), value: hasEmail && me.email_notifications, hint: !hasEmail ? t("Para recibir avisos por correo, agregá primero una dirección.") : me.is_verified ? null : t("Todavía no verificaste tu dirección, así que no te mandamos correos.") });
   mails.input.disabled = !hasEmail;
@@ -50,7 +49,7 @@ export function mount(main) {
 
   replace(main, pageHead(t("Mi cuenta")), h("div", { class: "stack-l" },
     h("section", { class: "panel" }, h("h2", null, t("Tus datos")), h("dl", { class: "facts" }, fact(t("Nombre"), me.employee_name), fact(t("Empresa"), me.company.name), fact(t("Entrás con"), me.email)), verify),
-    h("section", { class: "panel" }, h("h2", null, t("Preferencias")), lang.el, mails.el, theme.el),
+    h("section", { class: "panel" }, h("h2", null, t("Preferencias")), lang.el, pushField({ hint: t("Turnos nuevos, cambios y pedidos para cubrir, aunque la app esté cerrada.") }), mails.el, theme.el),
     h("details", { class: "panel fold-panel" }, h("summary", null, t("Cambiar contraseña")), password.el),
     email && h("details", { class: "panel fold-panel" }, h("summary", null, t("Cambiar el correo")), h("p", { class: "muted" }, t("Mandamos un enlace a la dirección nueva. El cambio vale cuando lo abras.")), email.el),
     h("section", { class: "panel" }, h("h2", null, t("Tus datos personales")), h("p", { class: "muted" }, t("Descargá todo lo que esta aplicación guarda sobre vos. Para corregir o borrar algo, hablá con tu empresa, que es la responsable de esos datos.")), h("div", null, data)),

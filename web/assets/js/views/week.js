@@ -7,13 +7,16 @@ import { hours, moneyWhole, num, plural, sentence } from "../format.js";
 import { paidHours } from "../hours.js";
 import { icon } from "../icons.js";
 import { openMenu } from "../menu.js";
-import { rewrite } from "../router.js";
+import { link, rewrite } from "../router.js";
+import { followPulse, openCovers } from "../pulse.js";
 import { isOwner, store } from "../store.js";
-import { areaMark, button, createLoader, emptyState, monthPicker, notice, segmented, toast, weekPicker } from "../ui.js";
+import { areaMark, button, createLoader, emptyState, linkButton, monthPicker, notice, segmented, tabs, toast, weekPicker } from "../ui.js";
 import { costGaps } from "./common.js";
+import { coverBoard, openCoverDialog } from "./cover.js";
 import { needsSetup, onboarding } from "./onboarding.js";
 import { openShiftDialog } from "./shift-dialog.js";
 import { renderDay } from "./week-day.js";
+import { renderCoverage } from "./week-cover.js";
 import { askGenerate, countsOf, generationPanel, isGenerating, onGenerationChange } from "./week-generate.js";
 import { renderGrid } from "./week-grid.js";
 import { renderList } from "./week-list.js";
@@ -31,7 +34,7 @@ export function mount(main, { params, signal }) {
   }
 
   const branchId = store.branchId;
-  const state = { monday: null, day: 0, view: "semana", areaId: null, roleId: null, query: "", data: null, model: null, loaded: "", openShift: null };
+  const state = { tab: "horarios", monday: null, day: 0, view: "semana", areaId: null, roleId: null, query: "", data: null, model: null, loaded: "", openShift: null, openCover: null };
   const listState = { sort: "when", descending: false, page: 0, size: 25 };
 
   const title = h("h1", { tabIndex: -1 }, "Turnos");
@@ -43,16 +46,22 @@ export function mount(main, { params, signal }) {
   const viewSlot = h("div");
   const areaSlot = h("div");
   const roleSlot = h("div");
-  const toolbar = h("div", { class: "toolbar" }, viewSlot, h("div", { class: "search-box is-short" }, icon("search", 18), search), areaSlot, roleSlot);
+  const tabSlot = h("div");
+  const searchBox = h("div", { class: "search-box is-short" }, icon("search", 18), search);
+  const toolbar = h("div", { class: "toolbar" }, viewSlot, searchBox, areaSlot, roleSlot);
+  const board = coverBoard({ reload: () => reload({ quiet: true }) });
   const publisher = createPublisher({ branchId, reload: () => reload({ quiet: true }), namesOf: () => state.model.employees, onPublished: () => drawPanel() });
   const summary = h("div", { class: "week-summary", role: "status" });
   const panel = h("div", { class: "week-panel" });
   const body = h("div", { class: "week-body" });
   const load = createLoader(body, { signal, rows: 10 });
 
-  replace(main, h("header", { class: "week-head" }, h("div", { class: "week-when" }, title, picker), h("div", { class: "actions" }, share, add, generateButton)), publisher.el, toolbar, panel, body, summary);
+  replace(main, h("header", { class: "week-head" }, h("div", { class: "week-when" }, title, picker), h("div", { class: "actions" }, share, add, generateButton)), board.el, publisher.el, tabSlot, toolbar, panel, body, summary);
+  board.show(openCovers());
+  followPulse(() => board.show(openCovers()), signal);
 
   const isMonth = () => state.view === "mes";
+  const isCoverage = () => state.tab === "cobertura";
   /** A month is read whole, from the Monday of its first day to the Sunday of its last one. */
   function rangeOf() {
     if (!isMonth()) return { from: state.monday, weeks: 1 };
@@ -67,24 +76,27 @@ export function mount(main, { params, signal }) {
     apply(next);
   }
 
-  const addressOf = ({ monday, day, view, areaId, roleId }) => ({ sucursal: isOwner() && store.branches.length > 1 ? branchId : null, semana: monday, vista: view === "semana" ? null : view, dia: day || null, area: areaId, puesto: roleId });
+  const addressOf = ({ tab, monday, day, view, areaId, roleId }) => ({ sucursal: isOwner() && store.branches.length > 1 ? branchId : null, semana: monday, ver: tab === "cobertura" ? tab : null, vista: view === "semana" ? null : view, dia: day || null, area: areaId, puesto: roleId });
 
   function readParams(next) {
     const base = isIsoDate(next.semana) ? { monday: mondayOf(next.semana), day: 0 } : store.week ?? { monday: mondayOf(today()), day: weekday(today()) };
+    const tab = next.ver === "cobertura" ? "cobertura" : "horarios";
     return {
-      monday: base.monday, day: /^[0-6]$/.test(next.dia ?? "") ? Number(next.dia) : base.day, view: VIEWS.some((view) => view.id === next.vista) ? next.vista : "semana",
-      areaId: Number(next.area) || null, roleId: Number(next.puesto) || null, openShift: Number(next.turno) || null,
+      tab, monday: base.monday, day: /^[0-6]$/.test(next.dia ?? "") ? Number(next.dia) : base.day, view: tab === "horarios" && VIEWS.some((view) => view.id === next.vista) ? next.vista : "semana",
+      areaId: Number(next.area) || null, roleId: Number(next.puesto) || null, openShift: Number(next.turno) || null, openCover: Number(next.cubrir) || null,
     };
   }
 
-  function apply({ monday, day, view, areaId, roleId, openShift = null }) {
+  function apply({ tab, monday, day, view, areaId, roleId, openShift = null, openCover = null }) {
     if (view !== state.view || monday !== state.monday) listState.page = 0;
-    Object.assign(state, { monday, day, view, areaId, roleId, openShift });
+    Object.assign(state, { tab, monday, day, view, areaId, roleId, openShift, openCover });
     store.week = { monday, day };
     rewrite("/semana", addressOf(state));
     title.setAttribute("aria-label", isMonth() ? `Turnos de ${monthLabel(monthOfWeek(monday))}` : `Turnos de la semana del ${weekLabelLong(monday)}`);
     keepFocus(() => {
-      replace(viewSlot, segmented("Vista", VIEWS, view, (id) => go({ view: id })));
+      replace(tabSlot, tabs("Turnos", [{ id: "horarios", label: "Horarios", href: link("/semana", addressOf({ ...state, tab: "horarios" })) }, { id: "cobertura", label: "Cobertura", href: link("/semana", addressOf({ ...state, tab: "cobertura", view: "semana", roleId: null })) }], tab));
+      replace(viewSlot, !isCoverage() && segmented("Vista", VIEWS, view, (id) => go({ view: id })));
+      viewSlot.hidden = searchBox.hidden = roleSlot.hidden = isCoverage();
       replace(picker, isMonth() ? monthPicker(monthOfWeek(monday), (month) => go({ monday: month === monthOfWeek(today()) ? mondayOf(today()) : firstWeekOf(month), day: 0 }))
         : weekPicker(monday, (next) => go({ monday: next, day: next === mondayOf(today()) ? weekday(today()) : state.day })));
     });
@@ -119,6 +131,7 @@ export function mount(main, { params, signal }) {
   const context = () => ({
     model: state.model, branchId, day: state.day, reload: () => reload({ quiet: true }),
     selectDay: (day) => go({ day }, { push: false }),
+    coverageLink: (day) => link("/semana", addressOf({ ...state, tab: "cobertura", view: "semana", roleId: null, day })),
     openWeek: (iso) => go({ view: "semana", monday: mondayOf(iso), day: weekday(iso) }),
   });
 
@@ -128,10 +141,10 @@ export function mount(main, { params, signal }) {
     if (state.areaId && !data.areas.some((area) => area.id === state.areaId)) state.areaId = null;
     if (state.roleId && !data.roles.some((role) => role.id === state.roleId && (!state.areaId || role.area_id === state.areaId))) state.roleId = null;
     const setup = needsSetup(data) && data.shifts.length === 0;
-    state.model = buildModel(state.monday, data, state);
+    state.model = buildModel(state.monday, data, isCoverage() ? { areaId: state.areaId } : state);
     const { model } = state;
 
-    toolbar.hidden = setup;
+    toolbar.hidden = tabSlot.hidden = setup;
     keepFocus(() => {
       drawButtons(setup);
       drawFilters();
@@ -145,10 +158,18 @@ export function mount(main, { params, signal }) {
       if (item) openShiftDialog(context(), { shift: item.shift });
       else toast("Ese turno ya no existe.", "bad");
     }
+    if (state.openCover) {
+      const request = openCovers().find((one) => one.shift_id === state.openCover);
+      const item = model.placed.find((one) => one.shift.id === state.openCover);
+      state.openCover = null;
+      if (item) openCoverDialog({ shiftId: item.shift.id, name: request?.absent_name ?? model.employees.get(item.shift.employee_id).name, reload: () => reload({ quiet: true }) });
+      else toast("Ese turno ya no existe.", "bad");
+    }
   }
 
   function content(model) {
     if (model.isFiltered && model.people.length === 0) return emptyState({ title: "Nadie coincide con los filtros", actions: [button("Quitar los filtros", { onClick: clearFilters })] });
+    if (isCoverage()) return state.data.areas.length === 0 ? emptyState({ title: "Todavía no hay áreas", text: "La cobertura compara la gente que hay con la que pide cada área.", actions: [linkButton("Agregar áreas", "#/areas", "primary")] }) : renderCoverage(context(), { wide: wideEnough.matches });
     if (isMonth()) return renderMonth({ ...context(), month: monthOfWeek(state.monday), filter: state });
     if (state.view === "lista") return model.isEmpty ? emptyState({ title: "Esta semana todavía no tiene turnos", text: "Generala desde el planificador o agregá el primero a mano.", actions: [button("Agregar turno", { onClick: () => add.click() })] }) : renderList(context(), listState);
     return [
@@ -188,7 +209,7 @@ export function mount(main, { params, signal }) {
     replace(summary,
       // Coverage belongs to the whole team: it says nothing about the person being searched.
       !model.query.trim() && (totals.missing > 0
-        ? h("div", { class: "is-bad" }, icon("alert", 18), h("strong", null, `Faltan ${hours(totals.missing)}`), "para llegar al mínimo")
+        ? h("div", { class: "is-bad" }, icon("alert", 18), h("strong", null, `Faltan ${hours(totals.missing)}`), "para llegar al mínimo", !isCoverage() && h("a", { href: context().coverageLink(state.day) }, "Ver cobertura"))
         : totals.required > 0 && h("div", { class: "is-good" }, icon("check", 18), h("strong", null, "Mínimos cubiertos"))),
       h("div", null, h("strong", null, hours(totals.hours)), partial ? "con este filtro" : `de ${num(totals.contracted)} de contrato`),
       h("div", null, h("strong", null, num(totals.shifts)), totals.shifts === 1 ? "turno" : "turnos"),

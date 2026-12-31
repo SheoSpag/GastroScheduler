@@ -9,8 +9,10 @@ import { markSeen, onPulse, unseenCount, visibleAlerts } from "./pulse.js";
 import { link, navigate, parseHash } from "./router.js";
 import { openSearch } from "./search.js";
 import { currentBranch, isOwner, isReadOnly, store } from "./store.js";
-import { avatar, button, iconButton } from "./ui.js";
-import { diffDays, numericDate, today, weekLabel } from "./dates.js";
+import { avatar, button, iconButton, toast } from "./ui.js";
+import { diffDays, numericDate, shortDate, today, weekLabel } from "./dates.js";
+import { refreshScreen } from "./main.js";
+import { openCoverDialog } from "./views/cover.js";
 import { showTour, startTour } from "./views/tour.js";
 
 export const brandMark = () => h("span", { class: "brand-mark", "aria-hidden": "true" }, h("i"), h("i"), h("i"));
@@ -75,6 +77,9 @@ export function buildShell(sections, { onLeave }) {
   }
   onPulse(() => {
     drawCount();
+    // Somebody has just said yes. Whoever is choosing already sees it there.
+    const [first] = store.pulse?.arrived ?? [];
+    if (first && !document.querySelector("dialog[open]")) toast(`${first.name} puede cubrir: ${first.request.area_name}, ${shortDate(first.request.date)}.`, "good", { label: "Ver", run: () => openCoverDialog({ shiftId: first.request.shift_id, name: first.request.absent_name ?? "Alguien", reload: refreshScreen }) });
     // Whoever opened the bell before the alerts were there was told to wait: now they are.
     if (document.querySelector(".popover .is-waiting") && store.pulse) { closeMenu(); openAlerts(bell); }
   });
@@ -156,6 +161,7 @@ const helpItems = () => [
     "En Planificador elegí la semana, mirá la revisión y generala. Queda como borrador.",
     "En Turnos corregí lo que haga falta y fijá lo que no querés que se mueva si generás de nuevo.",
     "Publicá la semana: quien tiene acceso a la app recibe un aviso y ve sus turnos. Para el resto, copiá el mensaje para el grupo o imprimí la hoja.",
+    "Si después alguien no viene, abrí su turno y elegí “No viene”: la app le pregunta a quienes pueden cubrirlo.",
   ], true) },
   currentBranch() && { label: "Recorrido por la app", icon: "right", run: () => { startTour(); if (parseHash().path === "/panel") showTour(); else navigate("/panel"); } },
   { label: "Teclado y atajos", icon: "info", run: () => helpDialog("Teclado y atajos", [
@@ -175,6 +181,8 @@ function helpDialog(title, points, ordered = false) {
 
 export const alertRow = (alert) => h("li", null, h("a", { class: ["alert-row", `alert-${alert.level}`], href: alert.href }, h("span", { class: "alert-mark" }, icon(alert.icon, 16)), h("span", { class: "grow" }, h("strong", null, alert.title), h("span", { class: "small" }, alert.text))));
 
+const isTeam = (alert) => ["cover", "request", "time"].includes(alert.kind);
+
 function openAlerts(anchor) {
   const alerts = visibleAlerts();
   const weeks = store.pulse?.weeks ?? [];
@@ -182,7 +190,7 @@ function openAlerts(anchor) {
     h("div", { class: "pop-head" }, h("h2", null, "Avisos"), iconButton("Elegir qué avisos ver", "settings", () => { closeMenu(); navigate("/ajustes", { seccion: "avisos" }); })),
     h("div", { class: "pop-body" }, !store.pulse ? h("p", { class: ["pop-empty", currentBranch() && "is-waiting"] }, currentBranch() ? "Todavía estamos revisando la semana." : "Los avisos aparecen cuando la sucursal tiene equipo y turnos.")
       : alerts.length === 0 ? h("p", { class: "pop-empty" }, "Nada pendiente en esta semana ni en la próxima.")
-      : [alerts.some((alert) => alert.kind === "request") && [h("p", { class: "pop-group" }, "Pedidos del equipo"), h("ul", { class: "alert-list" }, alerts.filter((alert) => alert.kind === "request").map(alertRow))], weeks.map(({ week, alerts: own }, i) => {
+      : [alerts.some(isTeam) && [h("p", { class: "pop-group" }, "Del equipo"), h("ul", { class: "alert-list" }, alerts.filter(isTeam).map(alertRow))], weeks.map(({ week, alerts: own }, i) => {
         const shown = own.filter((alert) => alerts.includes(alert));
         return shown.length > 0 && [h("p", { class: "pop-group" }, `${i === 0 ? "Esta semana" : "La próxima"}, ${weekLabel(week)}`), h("ul", { class: "alert-list" }, shown.map(alertRow))];
       })]),
@@ -192,7 +200,7 @@ function openAlerts(anchor) {
 
 const searchable = (sections) => [
   ...sections.map((section) => ({ ...section, href: link(section.path) })),
-  ...[["Horarios de la sucursal", "horarios", "clock", "abre cierra feriado"], ["Sucursales", "sucursales", "store", "locales"], ["Encargados y permisos", "permisos", "key", "usuarios accesos"], ["Reglas de los turnos", "reglas", "rules", "descanso limite pausas"], ["Mensajes al equipo", "mensajes", "team", "avisos comunicar"], ["Registro de actividad", "actividad", "history", "auditoria quien cambio"], ["Guía y recorrido", "guia", "help", "asistente configurar empezar ayuda tutorial"], ["Empresa", "empresa", "store", "moneda zona horaria suscripcion exportar"], ["Mi cuenta", "cuenta", "user", "contraseña salir tema"]]
+  ...[["Horarios de la sucursal", "horarios", "clock", "abre cierra feriado"], ["Fichaje", "fichaje", "place", "reloj entrada salida ubicacion wifi marcar"], ["Sucursales", "sucursales", "store", "locales"], ["Encargados y permisos", "permisos", "key", "usuarios accesos"], ["Reglas de los turnos", "reglas", "rules", "descanso limite pausas"], ["Mensajes al equipo", "mensajes", "team", "avisos comunicar"], ["Registro de actividad", "actividad", "history", "auditoria quien cambio"], ["Guía y recorrido", "guia", "help", "asistente configurar empezar ayuda tutorial"], ["Empresa", "empresa", "store", "moneda zona horaria suscripcion exportar"], ["Mi cuenta", "cuenta", "user", "contraseña salir tema"]]
     .filter(([, id]) => isOwner() || !["sucursales", "permisos", "actividad", "empresa"].includes(id)).map(([title, seccion, name, words]) => ({ title, words, icon: name, href: link("/ajustes", { seccion }) })),
 ];
 

@@ -10,7 +10,7 @@ import { icon } from "../icons.js";
 import { link } from "../router.js";
 import { areaBadge, button, iconButton, notice, segmented, status, toast } from "../ui.js";
 import { describeHours, openAreaDialog, staffRange } from "./area-dialogs.js";
-import { ruleFields } from "./company.js";
+import { ruleFields } from "./rules.js";
 import { demandTable } from "./demand-table.js";
 import { createHoursEditor, daysText, hoursText, settingsOf } from "./hours-editor.js";
 

@@ -237,7 +237,7 @@ export async function removePerson(person) {
   // What is left without anybody. If it cannot be known, the question is asked anyway.
   const next = await listAll(`/branch/${person.branch_id}/shifts?from=${today()}&to=${addDays(today(), 60)}`).then((shifts) => shifts.filter((shift) => shift.employee_id === person.id).length, () => 0);
   const done = await confirmDialog({
-    title: `¿Eliminar a ${person.name}?`, points: [next > 0 && `Tiene ${plural(next, "turno", "turnos")} de hoy en adelante: ${next === 1 ? "queda" : "quedan"} sin cubrir, y nadie recibe un aviso.`, "Se borran todos sus turnos, los pasados y los futuros.", "Se borran sus días bloqueados, sus pedidos y su acceso.", "No se puede deshacer. Si dejó de trabajar, desactivala: así conservás el historial."].filter(Boolean),
+    title: `¿Eliminar a ${person.name}?`, points: [next > 0 && `Tiene ${plural(next, "turno", "turnos")} de hoy en adelante: ${next === 1 ? "queda" : "quedan"} sin cubrir, y nadie recibe un aviso.`, "Se borran todos sus turnos, los pasados y los futuros.", "Se borran sus días bloqueados, sus pedidos y su acceso.", "Se borran las horas que marcó. En Alemania hay que guardarlas al menos dos años: descargalas antes desde Horas.", "No se puede deshacer. Si dejó de trabajar, desactivala: así conservás el historial."].filter(Boolean),
     confirmLabel: "Eliminar", busyLabel: "Eliminando…", danger: true,
     action: () => del(`/employee/${person.id}`).catch((error) => { if (error.status !== 404) throw error; }),
   });

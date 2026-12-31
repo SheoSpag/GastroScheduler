@@ -1,16 +1,14 @@
-// The week as a grid. Every day column is a working day drawn to scale: a shift that ends at 02:00 stays
-// in the evening it belongs to, over the shaded band that starts at midnight.
-import { DAY_MINUTES, DAYS_SHORT, dayNumber, fullDate, monthShort } from "../dates.js";
+// The week as a grid: who works each day and at what time. A shift that ends at 02:00 stays in the day on which it starts.
+import { DAYS_SHORT, dayNumber, fullDate, monthShort } from "../dates.js";
 import { h } from "../dom.js";
-import { hours, num, plural } from "../format.js";
-import { staffRange } from "./area-dialogs.js";
+import { hours, list, num, plural } from "../format.js";
 import { weeklyHours } from "../hours.js";
 import { icon } from "../icons.js";
 import { link } from "../router.js";
 import { areaMark, avatar } from "../ui.js";
-import { openCoverageDialog, openLockDialog, openShiftDialog } from "./shift-dialog.js";
+import { openLockDialog, openShiftDialog } from "./shift-dialog.js";
 import { enableDrag, shiftMenu } from "./week-actions.js";
-import { bar, coverageStrip, coverageText, dateOf, lockText, position, spokenRange, ticks, timeRange } from "./week-parts.js";
+import { dateOf, lockText, missingOn, spokenRange, timeRange } from "./week-parts.js";
 
 const WEEK = [0, 1, 2, 3, 4, 5, 6];
 
@@ -22,12 +20,12 @@ export function renderGrid(context) {
     h("th", { scope: "col", class: "corner" }, model.people.length === 1 ? "1 persona" : `${model.people.length} personas`),
     WEEK.map((day) => {
       const date = dateOf(model, day);
+      const missing = missingOn(model, day);
       return h("th", { scope: "col", class: laneClass(day), "aria-label": `${fullDate(date)}${date === model.today ? ", hoy" : ""}${model.isClosed(day) ? ", cerrado" : ""}` },
         h("span", { class: "day-name" }, DAYS_SHORT[day], " ", h("strong", null, dayNumber(date)), h("span", { class: "day-month" }, ` ${monthShort(date)}`), date === model.today && h("span", { class: "today-tag" }, "hoy")),
-        model.isClosed(day) ? h("span", { class: "closed-tag" }, "Cerrado") : ticks(model.axis));
+        model.isClosed(day) ? h("span", { class: "closed-tag" }, "Cerrado") : missing.hours > 0 && h("a", { class: "short-tag", href: context.coverageLink(day), title: list(missing.areas.map((area) => area.name)), data: { focusKey: `short-${day}` } }, `Faltan ${hours(missing.hours)}`));
     })));
 
-  const coverage = h("tbody", { class: ["cover", model.isEmpty && "is-blank"] }, model.areas.map((area) => coverageRow(context, area, laneClass)));
   const people = h("tbody", { class: "people" }, model.people.map((person) => personRow(context, person, laneClass)));
   const foot = h("tfoot", null, h("tr", null, h("th", { scope: "row" }, "Por día"), WEEK.map((day) => {
     const items = model.placed.filter((item) => item.day === day && model.matches(item));
@@ -35,26 +33,10 @@ export function renderGrid(context) {
     return h("td", { class: laneClass(day) }, items.length > 0 && [h("strong", null, hours(total)), ` ${plural(new Set(items.map((item) => item.shift.employee_id)).size, "persona", "personas")}`]);
   })));
 
-  const table = h("table", { class: "week-grid", role: "grid", "aria-label": "Turnos de la semana", vars: { midnight: `${position(model.axis, DAY_MINUTES)}%` } }, head, coverage, people, foot);
+  const table = h("table", { class: "week-grid", role: "grid", "aria-label": "Turnos de la semana" }, head, people, foot);
   enableArrows(table);
   enableDrag(table, context);
   return h("div", { class: "grid-box" }, table);
-}
-
-function coverageRow(context, area, laneClass) {
-  const { model } = context;
-  const style = model.styleOf(area.id);
-  return h("tr", { class: style.tone },
-    h("th", { scope: "row" }, h("span", { class: "row-name" }, areaMark(style), h("span", { class: "clip" }, area.name)), h("span", { class: "row-sub" }, staffRange(area))),
-    WEEK.map((day) => {
-      const cell = model.coverage.get(area.id)[day];
-      if (!cell.open) return h("td", { class: laneClass(day) }, h("span", { class: "sr-only" }, "No abre"));
-      return h("td", { class: laneClass(day) }, h("button", {
-        type: "button", class: ["cover-cell", cell.missing > 0 && "is-short"], data: { focusKey: `v-${area.id}-${day}` },
-        "aria-label": `${area.name}, ${fullDate(dateOf(model, day))}: ${coverageText(area, cell)}. Ver detalle`,
-        on: { click: () => openCoverageDialog(context, area, day) },
-      }, coverageStrip(model.axis, area, cell, day), cell.missing > 0 && h("span", { class: "short-tag" }, "Faltan ", hours(cell.missing)), cell.missing === 0 && cell.over && h("span", { class: "over-tag" }, "Sobre el máximo")));
-    }));
 }
 
 function personRow(context, person, laneClass) {
@@ -93,7 +75,6 @@ export function hoursLine(worked, contracted, person) {
 function shiftButton(context, item, spoken, data) {
   const { model } = context;
   const style = model.styleOf(item.areaId);
-  const drawn = bar(model.axis, item);
   const problems = model.problems.get(item.shift.id);
   const person = model.employees.get(item.shift.employee_id);
   const card = h("button", {
@@ -105,18 +86,18 @@ function shiftButton(context, item, spoken, data) {
     },
   }, h("span", { class: "shift-text" },
     h("span", { class: "shift-time" }, timeRange(item), problems ? icon("alert", 14) : item.shift.is_pinned && icon("pin", 13)),
-    h("span", { class: "shift-role" }, areaMark(style), h("span", { class: "clip" }, model.roleName(item.shift.role_id)))), drawn.el);
+    h("span", { class: "shift-role" }, areaMark(style), h("span", { class: "clip" }, model.roleName(item.shift.role_id)))));
   const more = h("button", { type: "button", class: "more-btn", tabIndex: -1, "aria-label": `Acciones del turno de ${spoken}`, "aria-haspopup": "menu", "aria-expanded": "false", on: { click: () => shiftMenu(context, item, more) } }, icon("more", 16));
   return h("div", { class: "slot" }, card, !person.gone && more);
 }
 
 /** Grid keyboard pattern: one tab stop, arrows between cells, Home/End for the row, Ctrl for the corners. */
-function enableArrows(table) {
+export function enableArrows(table) {
   const rows = [...table.tBodies].flatMap((body) => [...body.rows]).map((row) => [...row.cells].slice(1).map((cell) => cell.querySelector("button")));
   const all = rows.flat().filter(Boolean);
   if (all.length === 0) return;
   for (const item of all) item.tabIndex = -1;
-  let stop = rows.slice(table.querySelectorAll("tbody.cover tr").length).flat().find(Boolean) ?? all[0];
+  let stop = all[0];
   stop.tabIndex = 0;
 
   table.addEventListener("focusin", (event) => {
@@ -126,7 +107,7 @@ function enableArrows(table) {
     stop = target;
     stop.tabIndex = 0;
   });
-  const find = (list) => list.find(Boolean);
+  const find = (items) => items.find(Boolean);
   table.addEventListener("keydown", (event) => {
     if (event.altKey || event.metaKey) return;
     const cell = event.target.closest("td");

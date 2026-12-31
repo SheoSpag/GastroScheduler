@@ -83,6 +83,7 @@ REQUESTS = {
     ("POST", "/branch/{branch_id}/time"): ({"employee_id": 1, "started_at": "2025-07-08T10:00:00", "ended_at": "2025-07-08T14:00:00"}, 201, 201),
     ("PATCH", "/time/{entry_id}"): ({"version": 1, "review": "fine"}, 200, 200),
     ("GET", "/branch/{branch_id}/covers"): (None, 200, 200),
+    ("GET", "/branch/{branch_id}/news"): (None, 200, 200),
     # The only shift ended long ago: see test_cover.py
     ("GET", "/shift/{shift_id}/cover"): (None, 200, 200),
     ("POST", "/shift/{shift_id}/cover"): ({"version": 1, "is_sick": True, "employee_ids": [1]}, 409, 409),
@@ -240,7 +241,7 @@ def send(client, route, body, number=1):
     method, path = route
     path = path.replace("{month_number}", "7").replace("{year_number}", "2025").replace("{week_start}", WEEK)
     path = "/".join(str(number) if part.startswith("{") else part for part in path.split("/"))
-    params = {"from": "2025-07-01", "to": "2025-07-31"} if path.endswith(("/shifts", "/weeks", "/absences", "/time")) else {"since": "2025-07-01"} if path.endswith("/base") else None
+    params = {"from": "2025-07-01", "to": "2025-07-31"} if path.endswith(("/shifts", "/weeks", "/absences", "/time")) else {"since": "2025-07-01"} if path.endswith("/base") else {"week_start": WEEK} if path.endswith("/news") else None
     headers = {"X-Requested-With": "GastroScheduler"}
     return client.request(method, path, json=body, params=params, headers=headers)
 

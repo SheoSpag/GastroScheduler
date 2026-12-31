@@ -13,6 +13,7 @@ import { accountSection } from "./account.js";
 import { announcementsSection } from "./announcements.js";
 import { describeHours, staffText } from "./area-dialogs.js";
 import { branchesSection, hoursSection } from "./branch.js";
+import { clockSection } from "./clock-settings.js";
 import { auditSection, companySection, rulesSection } from "./company.js";
 import { managersSection } from "./managers.js";
 import { startTour } from "./tour.js";
@@ -23,7 +24,8 @@ const SECTIONS = [
   { id: "sucursales", label: "Sucursales", icon: "home", owner: true, title: "Sucursales", lead: "Cada una tiene su equipo, sus áreas, sus horarios y su semana.", draw: branchesSection },
   { id: "horarios", label: "Horarios", icon: "clock", branch: true, title: "Horario semanal", lead: "Cuándo está abierta la sucursal. Las áreas y los turnos no pasan de estas horas.", draw: hoursSection },
   { id: "areas", label: "Áreas y puestos", icon: "areas", branch: true, title: "Áreas y puestos", lead: "Cuánta gente necesita cada área y qué puestos tiene.", draw: areasSection },
-  { id: "reglas", label: "Reglas de turnos", icon: "rules", title: "Reglas de turnos", lead: "Valen para todas las sucursales y se revisan en cada cambio.", draw: rulesSection },
+  { id: "reglas", label: "Reglas de turnos", icon: "rules", title: "Reglas de turnos", lead: "Contestá estas preguntas una vez: la app cuida que cada turno las cumpla, en todas las sucursales.", draw: rulesSection },
+  { id: "fichaje", label: "Fichaje", icon: "place", branch: true, title: "Fichaje", lead: "Tu equipo marca desde el teléfono cuándo entra, descansa y sale, solo si está en la sucursal.", draw: clockSection },
   { id: "mensajes", label: "Mensajes al equipo", icon: "team", branch: true, title: "Mensajes al equipo", lead: "Los leen en su teléfono quienes tienen acceso a la app.", draw: announcementsSection },
   { id: "avisos", label: "Avisos", icon: "bell", title: "Avisos", lead: "Qué querés ver en la campana y en el panel. Se guarda en este dispositivo.", draw: alertsSection },
   { id: "permisos", label: "Accesos y permisos", icon: "key", owner: true, title: "Accesos y permisos", lead: "Cada encargado maneja una sola sucursal con su propio correo y contraseña.", draw: managersSection },
@@ -97,6 +99,6 @@ function integrationsSection(content) {
   const row = (title, text, state) => h("li", { class: "integration" }, h("div", null, h("strong", null, title), h("p", { class: "muted" }, text)), state);
   replace(content, h("section", { class: "panel" }, h("ul", { class: "plain-list" },
     row("Correo", mail ? "Manda las invitaciones, los avisos de turnos nuevos y los enlaces para recuperar la contraseña." : "El servidor no tiene un proveedor de correo: los enlaces se pasan a mano y los avisos se ven solo en la app.", status(mail ? "good" : "plain", mail ? "Activo" : "Sin configurar", mail ? "check" : undefined)),
-    row("Planillas (CSV)", "Podés descargar la semana desde Turnos y los totales desde Análisis, y abrirlos en Excel o Google Sheets. La planilla es el plan, no un registro de las horas trabajadas.", h("a", { href: "#/analisis" }, "Ir a Análisis")))),
-  notice("info", "Por ahora no hay conexión con sistemas de sueldos, reloj de fichadas, calendarios ni punto de venta. Cuando exista alguna, va a aparecer acá."));
+    row("Planillas (CSV)", "Podés descargar los turnos desde Turnos, las horas trabajadas desde Horas y los totales desde Análisis, y abrirlos en Excel o Google Sheets.", h("a", { href: "#/analisis" }, "Ir a Análisis")))),
+  notice("info", "Por ahora no hay conexión con sistemas de sueldos, relojes de fichar de otras marcas, calendarios ni punto de venta. Cuando exista alguna, va a aparecer acá."));
 }

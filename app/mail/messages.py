@@ -21,7 +21,7 @@ def link_for(kind: str, account: Account, data: dict) -> str:
         "invitation": lambda: f"invitacion?token={create_invitation_token(account)}",
         "change_email": lambda: f"confirmar-email?token={create_change_email_token(account, data['new_email'])}",
         "request_approved": lambda: "mis-pedidos", "request_rejected": lambda: "mis-pedidos",
-        "announcement": lambda: "mis-avisos", "cover_asked": lambda: "mis-turnos", "cover_confirmed": lambda: "mis-turnos", "cover_answered": lambda: "turnos", "time_changed": lambda: "mis-horas",
+        "announcement": lambda: "mis-avisos", "cover_asked": lambda: "mis-turnos", "cover_confirmed": lambda: "mis-turnos", "cover_answered": lambda: "semana", "time_changed": lambda: "mis-horas",
     }
     return f"{settings.public_base_url}/#/{pages.get(kind, lambda: '')()}"
 

@@ -6,6 +6,8 @@ import { day, number, shortDay, t } from "../i18n.js";
 import { icon } from "../icons.js";
 import { link, rewrite } from "../router.js";
 import { button, createLoader, iconButton, notice, segmented } from "../ui.js";
+import { clockCard } from "./portal-clock.js";
+import { coverCards } from "./portal-covers.js";
 import { markRead, news, unread } from "./portal.js";
 
 const ABSENCE = { vacation: "Vacaciones", sick: "Enfermedad", wish: "Franco pedido" };
@@ -26,7 +28,9 @@ export function mount(main, { params, signal }) {
   const body = h("div");
   const loadTop = createLoader(hero, { signal, rows: 2 });
   const loadBody = createLoader(body, { signal, rows: 7 });
-  replace(main, h("h1", { class: "sr-only" }, t("Mis turnos")), changes, hero, tools, body);
+  const card = clockCard({ signal });
+  const covers = coverCards({ signal });
+  replace(main, h("h1", { class: "sr-only" }, t("Mis turnos")), covers.el, changes, card.el, hero, tools, body);
 
   const read = (values) => ({ view: values.vista === "mes" ? "mes" : "semana", monday: mondayOf(isIsoDate(values.semana) ? values.semana : today()) });
   const address = (value) => ({ vista: value.view === "mes" ? "mes" : null, semana: value.monday === mondayOf(today()) ? null : value.monday });
@@ -47,7 +51,7 @@ export function mount(main, { params, signal }) {
   }, options);
   refreshTop();
   // On a phone the application stays open for days: coming back to it has to show what is published now.
-  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && Date.now() - loadedAt > FRESH) { refreshTop({ quiet: true, keep: true }); apply(state); } }, { signal });
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && Date.now() - loadedAt > FRESH) { refreshTop({ quiet: true, keep: true }); covers.refresh(); apply(state); } }, { signal });
 
   function drawChanges() {
     const fresh = unread().filter((item) => item.kind.startsWith("schedule_") && addDays(item.data.week_start, 6) >= today());

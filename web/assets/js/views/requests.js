@@ -5,7 +5,6 @@ import { openDialog } from "../dialogs.js";
 import { h, replace } from "../dom.js";
 import { areaField, createForm } from "../forms.js";
 import { list, plural } from "../format.js";
-import { icon } from "../icons.js";
 import { link } from "../router.js";
 import { avatar, button, emptyState, notice, status, toast } from "../ui.js";
 

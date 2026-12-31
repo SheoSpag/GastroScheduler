@@ -4,7 +4,7 @@ import { download } from "../csv.js";
 import { confirmDialog, openDialog } from "../dialogs.js";
 import { h, replace } from "../dom.js";
 import { createForm, emailError, selectField, textField } from "../forms.js";
-import { LANGUAGES } from "../i18n.js";
+import { LANGUAGES, language as current } from "../i18n.js";
 import { button, notice, toast } from "../ui.js";
 
 export const ACCESS = {
@@ -31,7 +31,7 @@ function copyBox(text, label) {
 export function openAccessDialog(person, { reload }) {
   const first = person.access === "none";
   const email = textField({ name: "email", label: "Correo", type: "email", inputmode: "email", autocapitalize: "none", spellcheck: "false", optional: true, value: isEmail(person.login) ? person.login : "", hint: "Con correo puede recibir avisos y recuperar su contraseña. Sin correo entra con un usuario que le damos." });
-  const language = selectField({ name: "language", label: "En qué idioma lo va a ver", options: LANGUAGES.map(([value, label]) => ({ value, label })), value: "es" });
+  const language = selectField({ name: "language", label: "En qué idioma lo va a ver", options: LANGUAGES.map(([value, label]) => ({ value, label })), value: current() });
   const remove = !first && button("Quitar acceso", { kind: "quiet-danger", iconName: "close", onClick: async () => {
     if (form.busy) return;
     const done = await confirmDialog({

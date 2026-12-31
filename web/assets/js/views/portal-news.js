@@ -17,6 +17,11 @@ function describe({ kind, data }) {
     const values = { first: short(data.week_start), last: short(addDays(data.week_start, 6)) };
     return [kind === "schedule_changed" ? t("Cambiaron tus turnos del {first} al {last}", values) : t("Se publicaron tus turnos del {first} al {last}", values), link("/mis-turnos", { semana: data.week_start }), "week"];
   }
+  if (kind.startsWith("cover_")) {
+    const values = { day: short(data.start.slice(0, 10)), from: data.start.slice(11, 16), to: data.end.slice(11, 16), area: data.area };
+    return [kind === "cover_asked" ? t("Preguntan si podés cubrir {area} el {day} de {from} a {to}", values) : kind === "cover_confirmed" ? t("Cubrís {area} el {day} de {from} a {to}", values) : t("Ya no hace falta cubrir {area} el {day} de {from} a {to}", values), kind === "cover_closed" ? null : "#/mis-turnos", "team"];
+  }
+  if (kind === "time_changed") return [t("Tu encargado cambió tus horas del {day}", { day: short(data.date) }), link("/mis-horas", { mes: data.date.slice(0, 7) }), "clock"];
   if (kind === "announcement") return [t("Aviso nuevo: {title}", data), null, "bell"];
   const values = { first: short(data.first), last: short(data.last) };
   return [kind === "request_approved" ? t("Aprobaron tu pedido del {first} al {last}", values) : t("No aprobaron tu pedido del {first} al {last}", values), "#/mis-pedidos", "calendar"];

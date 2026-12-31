@@ -9,6 +9,7 @@ import { hours, num, plural, sentence } from "../format.js";
 import { breakMinutes, openIntervals, paidHours, peaksOf, rules, rulesFor, weeklyHours } from "../hours.js";
 import { button, linkButton, notice, toast } from "../ui.js";
 import { peaksText, staffRange } from "./area-dialogs.js";
+import { canCover, openCoverDialog } from "./cover.js";
 import { dateOf, LOCK_TEXT, spokenRange, timeRange } from "./week-parts.js";
 
 export const LOCK_OPTIONS = Object.entries(LOCK_TEXT).map(([value, label]) => ({ value, label }));
@@ -153,7 +154,13 @@ export function openShiftDialog(context, { shift, to: target, employeeId, day = 
   const copy = editing && !target && button("Duplicar", { kind: "quiet", iconName: "copy", "aria-label": "Duplicar turno", onClick: async () => {
     if (form.busy) return;
     await dialog.tryClose();
-    if (!dialog.el.isConnected) duplicateShift(context, shift);
+    if (!dialog.el.open) duplicateShift(context, shift);
+  } });
+  // Who is away is not somebody to take out of the shift: it is kept that they were going to work.
+  const away = editing && !target && !before.gone && canCover(shift) && button("No viene: buscar quién cubra", { iconName: "team", onClick: async () => {
+    if (form.busy) return;
+    await dialog.tryClose();
+    if (!dialog.el.open) openCoverDialog({ shiftId: shift.id, name: before.name, reload: context.reload });
   } });
   const block = !editing && employeeId && button("Bloquear este día", { kind: "quiet", iconName: "lock", onClick: () => {
     const target = chosen();
@@ -166,7 +173,7 @@ export function openShiftDialog(context, { shift, to: target, employeeId, day = 
   const form = createForm({
     draftKey: editing ? `shift-${shift.id}` : `shift-new-${employeeId ?? ""}-${model.monday}-${day}`,
     onStale: context.reload, fields, submitLabel: editing ? "Guardar turno" : "Agregar turno",
-    layout: [person.el, date.el, noRoles, role.el, h("div", { class: "field-row" }, from.el, to.el), quick, info, pinned.el],
+    layout: [person.el, date.el, noRoles, role.el, h("div", { class: "field-row" }, from.el, to.el), quick, info, pinned.el, away && h("div", null, away)],
     secondary: editing ? [remove, copy] : block || [], foot: "dialog-foot",
     validate(values) {
       const both = values.start_date_time && values.end_date_time;

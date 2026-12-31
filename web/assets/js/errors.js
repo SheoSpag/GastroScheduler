@@ -1,5 +1,6 @@
-// Every message the API can send, in Spanish. Exact strings first, then patterns, then a fallback by status.
-import { language, t, translated } from "./i18n.js";
+// Every message the API can send, for people to read. Exact strings first, then patterns, then a fallback by status.
+import { day, inside } from "./i18n.js";
+import { decimalForInput } from "./format.js";
 import { clock } from "./dates.js";
 import { rules } from "./hours.js";
 import { minutesOfRetry } from "./retry.js";
@@ -88,6 +89,35 @@ export const EXACT = {
   "Shift end time must be after start time": "La salida tiene que ser después de la entrada.",
   "The shift date must match its start date": "La fecha del turno tiene que ser la del día en que empieza.",
   "The shift is outside the working hours of the area": "El turno queda fuera del horario del área ese día.",
+  // The time clock
+  "Your location is needed to know that you are at the branch": "Hace falta tu ubicación para saber que estás en la sucursal.",
+  "Your telephone does not know well enough where it is": "El teléfono no sabe con precisión dónde está. Salí a un lugar abierto o acercate a una ventana, y probá de nuevo.",
+  "You are not on the network of the branch": "No estás en la red de la sucursal. Conectate al wifi del trabajo y probá de nuevo.",
+  "You have already started working": "Ya habías marcado la entrada.",
+  "You have not started working": "Todavía no marcaste la entrada.",
+  "You are already on a break": "Ya estás en pausa.",
+  "You are not on a break": "La pausa ya había terminado.",
+  "The time clock is not in use in this branch": "Esta sucursal no usa el fichaje.",
+  "Say first where the branch is, or which its network is": "Antes de activarlo, guardá dónde está la sucursal o cuál es su red.",
+  "A place needs its latitude and its longitude": "Falta la latitud o la longitud del lugar.",
+  "Only the network you are using now can be added": "Solo se puede agregar la red en la que estás ahora.",
+  "It must end after it starts, and not more than 24 hours later": "La salida tiene que ser después de la entrada, y no más de 24 horas después.",
+  "What has not happened yet cannot be saved": "No se puede guardar algo que todavía no pasó.",
+  "Breaks must be inside the time worked, one after another": "Las pausas tienen que quedar entre la entrada y la salida, una después de la otra.",
+  "That person already has hours saved at that time": "Esa persona ya tiene horas cargadas en ese horario.",
+  "The employee is of another branch": "Esa persona es de otra sucursal.",
+  "Say first when that person left": "Primero escribí a qué hora se fue.",
+  "Time entry not found": "Ese fichaje ya no existe.",
+  "Notices for telephones are not in use": "Este servidor no tiene activados los avisos en el teléfono.",
+  "Notices cannot be sent to that browser": "A este navegador no se le pueden mandar avisos.",
+
+  // Looking for somebody to cover a shift
+  "This shift no longer needs to be covered": "Ese turno ya no hace falta cubrirlo.",
+  "Publish the week first: nobody knows about this shift yet": "Primero publicá la semana: todavía nadie sabe de este turno.",
+  "That shift has already ended": "Ese turno ya terminó.",
+  "It is the person who is missing": "Es la persona que falta.",
+  "They are under 18": "Tiene menos de 18: si querés, dale el turno a mano.",
+
   "The end of the range must not be before its start": "La fecha final no puede ser anterior a la inicial.",
   "A value is out of range": "Hay un valor fuera de lo permitido.",
 
@@ -123,6 +153,7 @@ export const EXACT = {
 };
 
 export const PATTERNS = [
+  [/^You are too far from the branch$/, (m, details) => `Estás a unos ${details?.metres ?? 0} metros de la sucursal. Acercate y probá de nuevo.`],
   [/^The employee must rest ([\d.]+) hours between shifts$/, (m) => `Tiene que descansar ${limit(m[1])} horas entre un turno y otro.`],
   [/^A shift cannot be longer than ([\d.]+) hours$/, (m) => `Un turno no puede durar más de ${limit(m[1])} horas.`],
   [/^Area '([\s\S]*)' has a minimum staff greater than its maximum$/, (m) => `En ${m[1]} el mínimo de personas supera al máximo. Corregilo en Áreas y puestos.`],
@@ -176,6 +207,9 @@ const VALIDATION = {
   extra_forbidden: () => "El servidor no acepta este dato.",
   control_characters: () => "Tiene caracteres que no se pueden usar, como saltos de línea.",
   local_minutes: () => "Escribí una hora en horas y minutos, por ejemplo 18:30.",
+  emoji: () => "Elegí un solo emoji.",
+  push_service: () => "A este navegador no se le pueden mandar avisos.",
+  push_key: () => "A este navegador no se le pueden mandar avisos.",
   bonus_when: () => "Elegí días de la semana o una fecha para el bono.",
   bonus_times: () => "El horario del bono tiene que terminar a otra hora de la que empieza.",
   bonus_percent: () => "El porcentaje puede ser hasta 1000.",
@@ -197,14 +231,14 @@ const VALUE_ERRORS = [
 
 function limit(value) {
   const text = String(value);
-  return /^\d{4}-\d{2}-\d{2}/.test(text) ? `el ${text.slice(8, 10)}/${text.slice(5, 7)}/${text.slice(0, 4)}` : text.replace(".", ",");
+  return /^\d{4}-\d{2}-\d{2}/.test(text) ? day(text.slice(0, 10), { day: "numeric", month: "long", year: "numeric" }) : decimalForInput(Number(text));
 }
 
-export function translateMessage(message) {
+export function translateMessage(message, details = null) {
   if (Object.hasOwn(EXACT, message)) return EXACT[message];
   for (const [pattern, build] of PATTERNS) {
     const match = message.match(pattern);
-    if (match) return build(match);
+    if (match) return build(match, details);
   }
   return null;
 }
@@ -234,15 +268,6 @@ const BY_STATUS = {
 
 /** -> { message, fields: {name: text}, details: object|null, code: original English text } */
 export function describe(status, body, retryAfter) {
-  const result = describeInSpanish(status, body, retryAfter);
-  if (language() === "es") return result;
-  const general = status === 0 ? BY_STATUS[0] : status === 429 ? "Demasiados intentos. Probá de nuevo en unos minutos." : status < 500 ? BY_STATUS[422] : "El servidor tuvo un problema. Probá de nuevo en un momento.";
-  for (const [name, text] of Object.entries(result.fields)) result.fields[name] = translated(text) ?? t("Este dato no es válido.");
-  result.message = translated(result.message) ?? t(general);
-  return result;
-}
-
-function describeInSpanish(status, body, retryAfter) {
   const result = { message: "", fields: {}, details: null, code: "" };
 
   if (Array.isArray(body?.detail)) {
@@ -251,7 +276,7 @@ function describeInSpanish(status, body, retryAfter) {
       const field = [...(item.loc ?? [])].reverse().find((part) => typeof part === "string" && part !== "body");
       const text = translateValidation(item);
       if (field) result.fields[field] ??= text;
-      loose.push(field && FIELD_NAMES[field] ? `${FIELD_NAMES[field]}: ${text.charAt(0).toLowerCase()}${text.slice(1)}` : text);
+      loose.push(field && FIELD_NAMES[field] ? `${FIELD_NAMES[field]}: ${inside(text)}` : text);
     }
     result.message = [...new Set(loose)].join(" ") || BY_STATUS[422];
     return result;
@@ -265,7 +290,7 @@ function describeInSpanish(status, body, retryAfter) {
     result.code = raw;
   }
 
-  result.message = translateMessage(result.code) ?? BY_STATUS[status] ?? (status >= 500 ? "El servidor tuvo un problema y no completó la acción. Probá de nuevo en un momento." : `El servidor rechazó la acción (código ${status}).`);
-  if (status === 429 && !result.message.includes("Probá")) result.message += ` Probá de nuevo ${minutesOfRetry(retryAfter)}.`;
+  result.message = translateMessage(result.code, result.details) ?? BY_STATUS[status] ?? (status >= 500 ? "El servidor tuvo un problema y no completó la acción. Probá de nuevo en un momento." : `El servidor rechazó la acción (código ${status}).`);
+  if (status === 429 && !result.code.startsWith("The server is busy")) result.message += ` Probá de nuevo ${minutesOfRetry(retryAfter)}.`;
   return result;
 }

@@ -1,27 +1,19 @@
-// The week on a phone: one day at a time, with the same scale as the grid but the whole width for it.
-import { DAY_MINUTES, DAYS, DAYS_SHORT, dayNumber, fullDate, longDate } from "../dates.js";
+// The week on a phone: one day at a time.
+import { fullDate } from "../dates.js";
 import { h } from "../dom.js";
-import { byName, hours, sentence } from "../format.js";
+import { byName, hours, list, sentence } from "../format.js";
 import { weeklyHours } from "../hours.js";
 import { icon } from "../icons.js";
 import { areaMark, button, iconButton } from "../ui.js";
-import { openCoverageDialog, openLockDialog, openShiftDialog } from "./shift-dialog.js";
+import { openLockDialog, openShiftDialog } from "./shift-dialog.js";
 import { shiftMenu } from "./week-actions.js";
-import { bar, coverageStrip, coverageText, dateOf, lockText, position, spokenRange, ticks, timeRange } from "./week-parts.js";
+import { dateOf, dayStrip, lockText, missingOn, spokenRange, timeRange } from "./week-parts.js";
 import { hoursLine } from "./week-grid.js";
 
 export function renderDay(context) {
   const { model, day } = context;
   const date = dateOf(model, day);
-  const midnight = { midnight: `${position(model.axis, DAY_MINUTES)}%` };
-  const isShort = (d) => model.areas.some((area) => model.coverage.get(area.id)[d].missing > 0);
-
-  const strip = h("div", { class: "day-strip", role: "group", "aria-label": "Elegir día" }, DAYS.map((name, d) => h("button", {
-    type: "button", class: ["day-pick", dateOf(model, d) === model.today && "is-today", model.isClosed(d) && "is-closed"], "aria-pressed": d === day, data: { focusKey: `day-${d}` },
-    "aria-label": `${name} ${longDate(dateOf(model, d))}${model.isClosed(d) ? ", cerrado" : !model.isEmpty && isShort(d) ? ", falta gente" : ""}`,
-    on: { click: () => context.selectDay(d) },
-  }, h("span", null, DAYS_SHORT[d]), h("strong", null, dayNumber(dateOf(model, d))), h("span", { class: "day-flag", "aria-hidden": "true" }, !model.isEmpty && !model.isClosed(d) && isShort(d) && "!"))));
-
+  const missing = missingOn(model, day);
   const placed = model.placed.filter((item) => item.day === day && model.matches(item));
   const order = new Map(model.data.areas.map((area, i) => [area.id, i]));
   placed.sort((a, b) => (order.get(a.areaId) ?? 99) - (order.get(b.areaId) ?? 99) || a.start - b.start);
@@ -31,19 +23,13 @@ export function renderDay(context) {
   const free = rest.filter((person) => !model.locks.has(`${person.id}/${date}`));
 
   const closed = model.isClosed(day);
-  return h("div", { class: "day-view" }, strip,
+  return h("div", { class: "day-view" }, dayStrip(context),
     h("h2", { class: "day-title" }, sentence(fullDate(date))),
     closed && h("p", { class: "day-closed" }, "La sucursal está cerrada este día."),
-    !closed && h("section", { class: ["day-cover", model.isEmpty && "is-blank"], "aria-label": "Cobertura por área", vars: midnight }, h("div", { class: "day-axis" }, ticks(model.axis, 3)), model.areas.map((area) => {
-      const cell = model.coverage.get(area.id)[day];
-      const style = model.styleOf(area.id);
-      return h("button", { type: "button", class: ["cover-line", style.tone, cell.missing > 0 && "is-short"], disabled: !cell.open, data: { focusKey: `v-${area.id}-${day}` }, "aria-label": `${area.name}: ${coverageText(area, cell)}. Ver detalle`, on: { click: () => openCoverageDialog(context, area, day) } },
-        h("span", { class: "cover-line-head" }, areaMark(style), h("span", { class: "clip" }, area.name), h("span", { class: cell.missing > 0 ? "short-tag" : "cover-ok" }, !cell.open ? "No abre" : cell.missing > 0 ? `Faltan ${hours(cell.missing)}` : cell.over ? "Sobre el máximo" : cell.required === 0 ? "Sin mínimo" : "Cubierta")),
-        h("span", { class: "track" }, coverageStrip(model.axis, area, cell, day)));
-    })),
+    missing.hours > 0 && h("a", { class: "short-note", href: context.coverageLink(day) }, icon("alert", 18), h("span", { class: "grow" }, `Faltan ${hours(missing.hours)} en ${list(missing.areas.map((area) => area.name))}`), h("span", { class: "text-link" }, "Ver")),
     h("section", { class: "day-shifts" },
       h("div", { class: "section-head" }, h("h3", null, placed.length === 1 ? "1 turno" : `${placed.length} turnos`), !closed && button("Agregar turno", { iconName: "plus", "data-focus-key": "add", onClick: () => openShiftDialog(context, { day }) })),
-      placed.length > 0 && h("ul", { class: "shift-list", vars: midnight }, placed.map((item) => shiftLine(context, item)))),
+      placed.length > 0 && h("ul", { class: "shift-list" }, placed.map((item) => shiftLine(context, item)))),
     blocked.length > 0 && h("section", null, h("h3", null, "Con el día bloqueado"), h("ul", { class: "plain-list" }, blocked.map((person) => {
       const lock = model.locks.get(`${person.id}/${date}`);
       return h("li", null, h("button", { type: "button", class: "line-btn", data: { focusKey: `c-${person.id}-${day}` }, on: { click: () => openLockDialog(context, lock, person) } }, icon(lock.lock_reason ?? "lock", 18), h("span", { class: "grow" }, person.name), h("span", { class: "muted" }, lockText(lock.lock_reason))));
@@ -63,6 +49,5 @@ function shiftLine(context, item) {
     "aria-label": `${person.name}: ${spokenRange(item)}, ${model.roleName(item.shift.role_id)}${style.area ? `, ${style.area.name}` : ""}${item.shift.is_pinned ? ", fijo" : ""}${problems ? `. Atención: ${problems.join("; ")}` : ""}. Editar`,
     on: { click: () => openShiftDialog(context, { shift: item.shift }) },
   }, h("span", { class: "shift-line-head" }, h("strong", { class: "clip" }, person.name), h("span", { class: "shift-time" }, timeRange(item), problems ? icon("alert", 16) : item.shift.is_pinned && icon("pin", 14))),
-  h("span", { class: "shift-role" }, areaMark(style), h("span", { class: "clip" }, model.roleName(item.shift.role_id))),
-  h("span", { class: "track" }, bar(model.axis, item).el)), !person.gone && more);
+  h("span", { class: "shift-role" }, areaMark(style), h("span", { class: "clip" }, model.roleName(item.shift.role_id)))), !person.gone && more);
 }

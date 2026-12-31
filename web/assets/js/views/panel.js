@@ -6,11 +6,13 @@ import { DAYS, addDays, dayNumber, fullDate, isIsoDate, longDate, mondayOf, mont
 import { h, replace } from "../dom.js";
 import { hours, moneyCents, moneyShort, moneyWhole, num, percent, plural, sentence } from "../format.js";
 import { icon } from "../icons.js";
+import { followPulse, openCovers } from "../pulse.js";
 import { link, rewrite } from "../router.js";
 import { alertRow } from "../shell.js";
 import { currentBranch, isOwner, store } from "../store.js";
 import { boardSkeleton, button, cardHead, createLoader, emptyState, linkButton, metric, notice, weekPicker } from "../ui.js";
 import { costGaps, deltaText, jumpToShifts } from "./common.js";
+import { coverBoard } from "./cover.js";
 import { areaKey, miniWeek } from "./mini-week.js";
 import { needsSetup, onboarding, openGuideOnce } from "./onboarding.js";
 import { openAnnouncementDialog } from "./announcements.js";
@@ -40,12 +42,15 @@ export function mount(main, { params, signal }) {
 
   const picker = h("div");
   const generate = button("Generar semana", { kind: "primary", iconName: "wand", "data-focus-key": "generate", disabled: true, onClick: () => askGenerate({ branchId, monday, ...countsOf(model) }) });
+  const board = coverBoard({ reload: () => reload() });
   const panel = h("div", { class: "week-panel" });
   const body = h("div");
   const load = createLoader(body, { signal, rows: boardSkeleton });
   replace(main, h("header", { class: "week-head" },
     h("div", null, h("h1", { tabIndex: -1 }, `${greeting()}, ${store.me.company.name}`), h("p", { class: "lead" }, `${sentence(fullDate(today()))}. ${currentBranch().address}`)),
-    h("div", { class: "actions" }, picker, generate)), panel, body);
+    h("div", { class: "actions" }, picker, generate)), board.el, panel, body);
+  board.show(openCovers());
+  followPulse(() => board.show(openCovers()), signal);
 
   const reload = (quiet = true) => { const week = monday; return load((abort) => fetchWeeks(branchId, addDays(week, -7 * (WEEKS - 1)), WEEKS, abort), draw, { quiet }); };
 

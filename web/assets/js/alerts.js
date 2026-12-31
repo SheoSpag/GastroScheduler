@@ -1,12 +1,14 @@
 // What deserves attention in a week, worked out from the saved data. The panel, the bell and the planner share it.
-import { DAYS_SHORT, numericDate, shortDate, weekLabel } from "./dates.js";
+import { DAYS_SHORT, mondayOf, numericDate, shortDate, weekLabel } from "./dates.js";
 import { hours, list, plural } from "./format.js";
 import { weeklyHours } from "./hours.js";
 import { overContract } from "./data.js";
 import { link } from "./router.js";
 
 export const ALERT_KINDS = {
+  cover: { label: "Turnos que alguien tiene que cubrir", hint: "Alguien no viene: quién contestó que puede, o que todavía falta.", icon: "team" },
   request: { label: "Pedidos del equipo", hint: "Alguien pidió vacaciones o un día libre y espera respuesta.", icon: "calendar" },
+  time: { label: "Horas por aprobar", hint: "Alguien marcó sin que se pudiera comprobar, o se olvidó de la salida.", icon: "clock" },
   publish: { label: "Semana sin publicar", hint: "Tiene turnos, pero el equipo todavía no los ve.", icon: "publish" },
   coverage: { label: "Horas sin cubrir", hint: "Un área tiene menos gente que su mínimo.", icon: "alert" },
   conflict: { label: "Turnos con conflicto", hint: "El día quedó bloqueado o cerrado, falta descanso o la persona perdió el puesto.", icon: "alert" },
@@ -57,5 +59,19 @@ export const requestAlerts = (requests) => requests.map((request) => ({
   id: `request/${request.id}`, kind: "request", level: "warn", icon: ALERT_KINDS.request.icon, title: `${request.employee.name} pide ${request.kind === "vacation" ? "vacaciones" : "días libres"}`,
   text: request.first_date === request.last_date ? numericDate(request.first_date) : `${numericDate(request.first_date)} al ${numericDate(request.last_date)}`, href: link("/disponibilidad", { ver: "pedidos" }),
 }));
+
+/** One for each shift that somebody is being looked for. It is new again when somebody else can. */
+export const coverAlerts = (covers) => covers.filter((request) => request.status === "open").map((request) => {
+  const able = request.answers.filter((item) => item.answer === "yes");
+  return {
+    id: `cover/${request.id}/${able.length}`, kind: "cover", level: able.length > 0 ? "warn" : "bad", icon: ALERT_KINDS.cover.icon,
+    title: able.length > 0 ? `${list(able.map((item) => item.name))}: ${able.length === 1 ? "puede" : "pueden"} cubrir` : "Todavía nadie dijo que puede cubrir",
+    text: `${request.area_name}, ${shortDate(request.date)} de ${request.start_date_time.slice(11, 16)} a ${request.end_date_time.slice(11, 16)}`, href: link("/semana", { semana: mondayOf(request.date), cubrir: request.shift_id }),
+  };
+});
+
+export const hoursAlert = (waiting) => (waiting === 0 ? [] : [{
+  id: `time/${waiting}`, kind: "time", level: "warn", icon: ALERT_KINDS.time.icon, title: `${plural(waiting, "fichada espera", "fichadas esperan")} tu aprobación`, text: "Hasta que las apruebes figuran como pendientes.", href: link("/horas"),
+}]);
 
 export const unpublishedAlert = (monday) => ({ id: `publish/${monday}`, kind: "publish", level: "warn", icon: ALERT_KINDS.publish.icon, title: "La semana no está publicada", text: "El equipo todavía no ve estos turnos.", href: link("/semana", { semana: monday }) });

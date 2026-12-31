@@ -80,6 +80,7 @@ class Me(BaseModel):
     branch_id: Optional[int]
     employee_id: Optional[int]
     employee_name: Optional[str]
+    clock_enabled: bool  # an employee, in a branch that uses the time clock
     tour_pending: bool
     language: str
     email_notifications: bool

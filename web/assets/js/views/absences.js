@@ -69,7 +69,7 @@ export async function blockDays({ branchId, picks, reason, note = null, reload }
       submitLabel: free.length === 0 ? `Cambiar por ${name.toLowerCase()}` : busy.length > 0 ? "Cargar igual" : "Cargar",
       secondary: button("Cancelar", { onClick: () => dialog.tryClose() }),
       layout: [
-        busy.length > 0 && notice("warn", [linesOf(busy, (pick) => ` de ${list(pick.shifts.map((shift) => `${shift.start_date_time.slice(11, 16)} a ${shift.end_date_time.slice(11, 16)}`))}`), h("p", null, "Los turnos no se borran. Pasáselos a otra persona en Turnos y publicá el cambio.")], { title: busy.length === 1 ? "Ese día ya tiene turno" : "Ya hay turnos esos días" }),
+        busy.length > 0 && notice("warn", [linesOf(busy, (pick) => ` de ${list(pick.shifts.map((shift) => `${shift.start_date_time.slice(11, 16)} a ${shift.end_date_time.slice(11, 16)}`))}`), h("p", null, "Los turnos no se borran. Para cubrirlos, abrí cada uno en Turnos y elegí “No viene”, o pasáselo a otra persona.")], { title: busy.length === 1 ? "Ese día ya tiene turno" : "Ya hay turnos esos días" }),
         taken.length > 0 && notice("warn", [linesOf(taken, (pick) => ` (${lockText(pick.lock.lock_reason).toLowerCase()})`), taken.some((pick) => pick.lock.note) && h("p", null, "Si la cambiás, se pierde la nota que tenía.")], { title: "Ya hay ausencias cargadas" }),
         choice && choice.el,
       ],

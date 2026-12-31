@@ -1,9 +1,10 @@
 // Start-up, session guards and the frame around every screen.
-import { ApiError, get, listAll, onSessionProblem } from "./api.js";
+import { ApiError, get, listAll, onSessionProblem, patch } from "./api.js";
 import { closeAllDialogs, dialogGuard } from "./dialogs.js";
 import { h, replace } from "./dom.js";
-import { setLanguage, t } from "./i18n.js";
+import { takeChosen, t, useLanguage } from "./i18n.js";
 import { closeMenu } from "./menu.js";
+import { resumePush } from "./push.js";
 import { forgetRecent } from "./recent.js";
 import { pulseSoon, refreshPulse, stopPulse } from "./pulse.js";
 import { hasUnsavedWork, link, navigate, parseHash, rewrite, setDialogGuard, setLeaveGuard, startRouter } from "./router.js";
@@ -22,11 +23,13 @@ import * as person from "./views/person.js";
 import * as planner from "./views/planner.js";
 import { buildPortal } from "./views/portal.js";
 import * as myAccount from "./views/portal-account.js";
+import * as myHours from "./views/portal-hours.js";
 import * as myNews from "./views/portal-news.js";
 import * as myRequests from "./views/portal-requests.js";
 import * as myShifts from "./views/portal-shifts.js";
 import * as settings from "./views/settings.js";
 import * as team from "./views/team.js";
+import * as hours from "./views/time.js";
 import { removeTour, showTour, tourWrote } from "./views/tour.js";
 import * as week from "./views/week.js";
 
@@ -45,6 +48,7 @@ const ROUTES = {
   "/equipo": { title: "Equipo", mount: team.mount, icon: "team", branch: true, main: true },
   "/equipo/persona": { title: "Ficha", mount: person.mount, branch: true },
   "/disponibilidad": { title: "Disponibilidad", short: "Ausencias", mount: availability.mount, icon: "calendar", branch: true, wide: true, main: true },
+  "/horas": { title: "Horas", mount: hours.mount, icon: "clock", branch: true, wide: true },
   "/areas": { title: "Áreas", mount: areas.mount, icon: "areas", branch: true },
   "/areas/detalle": { title: "Área", mount: area.mount, branch: true },
   "/analisis": { title: "Análisis", mount: analytics.mount, icon: "chart", branch: true, gap: true },
@@ -53,6 +57,7 @@ const ROUTES = {
   "/guia": { title: "Guía inicial", mount: guide.mount, branch: true, wide: true },
   "/ajustes": { title: "Ajustes", mount: settings.mount, icon: "settings", branch: true, gap: true },
   "/mis-turnos": { title: "Mis turnos", mount: myShifts.mount, portal: true },
+  "/mis-horas": { title: "Mis horas", mount: myHours.mount, portal: true },
   "/mis-pedidos": { title: "Mis pedidos", mount: myRequests.mount, portal: true },
   "/mis-avisos": { title: "Avisos", mount: myNews.mount, portal: true },
   "/mi-cuenta": { title: "Mi cuenta", mount: myAccount.mount, portal: true },
@@ -69,9 +74,6 @@ let frame = null;
 const home = () => (isEmployee() ? "/mis-turnos" : isOwner() && store.branches.length === 0 ? "/guia" : "/panel");
 /** An address that was saved, or arrived by email, may belong to the other kind of account. */
 const isForThisAccount = (route) => Boolean(route.portal) === isEmployee();
-/** After changing the language. */
-export const redrawFrame = () => { frame = null; };
-
 function drawFrame() {
   const shell = isEmployee() ? buildPortal() : buildShell(sections, { onLeave: leaveSession });
   const skip = h("a", { class: "skip", href: "#main", on: { click: (event) => { event.preventDefault(); (shell.main.querySelector("h1") ?? shell.main).focus(); } } }, t("Saltar al contenido"));
@@ -97,9 +99,13 @@ export function updateBranches(branches) {
   if (store.pulse?.branchId !== store.branchId) refreshPulse();
 }
 
+/** Waits for ever if the page is about to open again in the language of the account: nothing else has to be drawn. */
 export async function enter(me, asked = null) {
+  const chosen = takeChosen();
+  if (chosen && chosen !== me.language) me = await patch("/auth/preferences", { language: chosen }).catch(() => me);
+  if (useLanguage(me.language)) await new Promise(() => {});
   startSession(me);
-  setLanguage(me.role === "employee" ? me.language : "es");
+  resumePush().catch(() => {}); // it is tried again the next time
   rememberPlans(me.role !== "employee");
   if (!me.must_change_password) updateBranches((me.role !== "employee" && await asked) || await fetchBranches(me));
 }
@@ -137,8 +143,8 @@ async function compareSession() {
     setLeaveGuard(null);
     closeAllDialogs();
     if (me.id !== before.id) clearSession();
+    if (me.id !== before.id && useLanguage(me.language)) return;
     startSession(me);
-    setLanguage(me.role === "employee" ? me.language : "es");
     setBranches(branches);
     frame = null;
     refreshScreen();

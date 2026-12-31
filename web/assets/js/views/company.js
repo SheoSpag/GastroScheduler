@@ -3,15 +3,15 @@ import { get, patch, put } from "../api.js";
 import { download } from "../csv.js";
 import { momentText, numericDate, shortDate, today } from "../dates.js";
 import { h, replace } from "../dom.js";
-import { changesOf, choiceField, createForm, integerError, required, selectField, textField } from "../forms.js";
-import { list, num, parseDecimal, plural } from "../format.js";
+import { changesOf, createForm, required, selectField, textField } from "../forms.js";
+import { list, plural } from "../format.js";
 import { rules } from "../hours.js";
 import { updateBranches } from "../main.js";
 import { CURRENCIES, timeZones } from "../regions.js";
 import { isOwner, isReadOnly, store, updateSettings } from "../store.js";
 import { button, createLoader, emptyState, notice, status, toast } from "../ui.js";
 import { once } from "./portal-account.js";
-import { ruleList, uncheckedList } from "./rules.js";
+import { alwaysList, chosenList, ruleFields, uncheckedList } from "./rules.js";
 
 const path = (rest = "") => `/company/${store.me.company.id}${rest}`;
 
@@ -57,52 +57,14 @@ function subscription({ subscription: plan, paid_until: until }) {
     support && h("p", { class: "muted" }, "Para renovar o darla de baja, escribinos a ", h("a", { href: `mailto:${support}` }, support), "."));
 }
 
-const inHours = (minutes) => num(minutes / 60);
-/** "8" or "7,5" hours -> minutes, or null when it is not a multiple of half an hour within the limits. */
-function halfHours(text, min, max) {
-  const minutes = parseDecimal(text.trim()) * 60;
-  return Number.isInteger(minutes) && minutes % 30 === 0 && minutes >= min && minutes <= max ? minutes : null;
-}
-
 export function rulesSection(content) {
-  const editable = isOwner();
-  const current = h("section", { class: "panel" }, editable && h("h2", null, "Qué se cumple con estos valores"), ruleList());
-  if (!editable) return replace(content, h("p", { class: "muted" }, "Los límites los define el dueño de la empresa y valen para todas las sucursales."), current, unchecked());
+  const fixed = [h("section", { class: "panel" }, h("h2", null, "Lo que la app cuida siempre"), h("p", { class: "muted" }, "No hay nada que configurar: vale para todas las sucursales."), alwaysList()), unchecked()];
+  if (!isOwner()) return replace(content, h("section", { class: "panel" }, h("h2", null, "Lo que eligió la empresa"), h("p", { class: "muted" }, "Lo define el dueño de la empresa y vale para todas las sucursales."), chosenList()), fixed);
 
   const { fields, layout, validate, read } = ruleFields(rules());
-  const form = createForm({
-    fields, layout, validate, submitLabel: "Guardar reglas",
-    async onSubmit(values) {
-      await save(read(values));
-      replace(current, h("h2", null, "Qué se cumple con estos valores"), ruleList());
-    },
-  });
-  replace(content, h("section", { class: "panel" }, h("h2", null, "Límites de la empresa"), form.el),
-    notice("info", "Los valores iniciales siguen la ley alemana de jornada (ArbZG). Tu convenio puede pedir otra cosa, y la responsabilidad de cumplirlo es de tu empresa: revisalos con tu asesor laboral. Los turnos ya cargados no cambian."), current, unchecked());
-}
-
-/** The limits of the company as fields: {fields, layout, validate(values), read(values)}. `read` returns them as the server keeps them. */
-export function ruleFields(value) {
-  const field = (name, label, hint) => textField({ name, label, value: inHours(value[name]), inputmode: "decimal", maxlength: 5, hint });
-  const min = field("min_shift_minutes", "Turno más corto, en horas", "Para el planificador. A mano podés cargar turnos más cortos.");
-  const max = field("max_shift_minutes", "Turno más largo, en horas", "Hasta 10, con las pausas incluidas.");
-  const rest = field("min_rest_minutes", "Descanso entre turnos, en horas", "De 11 a 24.");
-  const week = field("max_week_minutes", "Horas por semana antes de avisar", "Hasta 60. No impide cargar el turno: avisa al publicar.");
-  const days = textField({ name: "max_days_per_week", label: "Días por semana", value: value.max_days_per_week, inputmode: "numeric", maxlength: 1, hint: "De 1 a 6, para el planificador." });
-  const notify = textField({ name: "notice_days", label: "Aviso previo, en días", value: value.notice_days, inputmode: "numeric", maxlength: 2, hint: "Te avisa si publicás un cambio con menos tiempo. 0 no avisa nunca." });
-  const paid = choiceField({ name: "breaks_paid", legend: "Pausas", value: value.breaks_paid ? "yes" : "no", hint: "30 minutos en turnos de más de 6 horas, 45 en los de más de 9. Con 16 o 17 años, 30 desde 4,5 horas y 60 desde 6.", options: [{ value: "yes", label: "Se pagan y cuentan para el contrato" }, { value: "no", label: "No se pagan: se descuentan del costo y del contrato" }] });
-  const limits = { min_shift_minutes: [60, 600, "de 1 a 10"], max_shift_minutes: [60, 600, "de 1 a 10"], min_rest_minutes: [660, 1440, "de 11 a 24"], max_week_minutes: [60, 3600, "de 1 a 60"] };
-  return {
-    fields: [min, max, rest, days, week, notify, paid],
-    layout: [h("div", { class: "field-grid" }, min.el, max.el, rest.el, days.el, week.el, notify.el), paid.el],
-    validate(values) {
-      const errors = { max_days_per_week: integerError(values.max_days_per_week, 1, 6), notice_days: integerError(values.notice_days, 0, 28) };
-      for (const [name, [low, high, text]] of Object.entries(limits)) if (halfHours(values[name], low, high) === null) errors[name] = `Tiene que ser ${text} horas, de media en media.`;
-      if (!errors.min_shift_minutes && !errors.max_shift_minutes && halfHours(values.min_shift_minutes, 60, 600) > halfHours(values.max_shift_minutes, 60, 600)) errors.min_shift_minutes = "No puede durar más que el turno más largo.";
-      return errors;
-    },
-    read: (values) => ({ ...Object.fromEntries(Object.entries(limits).map(([name, [low, high]]) => [name, halfHours(values[name], low, high)])), max_days_per_week: Number(values.max_days_per_week), notice_days: Number(values.notice_days), breaks_paid: values.breaks_paid === "yes" }),
-  };
+  const form = createForm({ fields, layout, validate, submitLabel: "Guardar reglas", onSubmit: (values) => save(read(values)) });
+  replace(content, h("section", { class: "panel is-reading" }, form.el),
+    notice("info", "Los valores iniciales siguen la ley alemana de jornada (ArbZG). Tu convenio puede pedir otra cosa, y la responsabilidad de cumplirlo es de tu empresa: revisalos con tu asesor laboral. Los turnos ya cargados no cambian."), fixed);
 }
 
 const unchecked = () => h("section", { class: "panel" }, h("h2", null, "Qué no revisa GastroScheduler"), h("p", { class: "muted" }, "Si algo de esto vale en tu restaurante, tenés que controlarlo vos."), uncheckedList());
@@ -110,6 +72,8 @@ const unchecked = () => h("section", { class: "panel" }, h("h2", null, "Qué no 
 const ACTIONS = {
   "absence.created": "Cargó una ausencia", "absence.updated": "Cambió una ausencia", "absence.deleted": "Liberó un día", "announcement.created": "Envió un mensaje al equipo", "announcement.deleted": "Borró un mensaje al equipo",
   "area.created": "Creó un área", "area.updated": "Cambió un área", "area.deleted": "Eliminó un área", "area.peaks_updated": "Cambió las horas pico de un área", "branch.demand_updated": "Cambió cuánta gente hace falta", "branch.hours_set": "Cargó el horario de la semana", "guide.applied": "Configuró una sucursal con la guía", "branch.created": "Creó una sucursal", "branch.updated": "Cambió una sucursal", "branch.deleted": "Eliminó una sucursal",
+  "clock.updated": "Cambió el fichaje de una sucursal", "time.started": "Marcó la entrada", "time.break_started": "Empezó una pausa", "time.break_ended": "Terminó una pausa", "time.ended": "Marcó la salida", "time.created": "Cargó horas a mano", "time.updated": "Revisó o corrigió horas",
+  "cover.asked": "Buscó quién cubra un turno", "cover.answered": "Contestó si puede cubrir", "cover.confirmed": "Confirmó quién cubre un turno", "cover.cancelled": "Dejó de buscar quién cubra",
   "company.created": "Creó la empresa", "company.updated": "Cambió el nombre de la empresa", "company.settings_updated": "Cambió los ajustes de la empresa", "day_settings.updated": "Cambió el horario de un día", "email.changed": "Cambió su correo",
   "employee.created": "Sumó a una persona", "employee.updated": "Cambió los datos de una persona", "employee.bonuses_updated": "Cambió los bonos de una persona", "employee.erased": "Eliminó a una persona", "employee.invited": "Dio acceso a la app", "employee.login_changed": "Cambió el correo de un acceso", "employee.access_removed": "Quitó un acceso a la app", "employee.role_added": "Dio un puesto", "employee.role_removed": "Quitó un puesto",
   "invitation.accepted": "Aceptó su invitación", "manager.created": "Creó un encargado", "manager.updated": "Cambió un encargado", "manager.deleted": "Eliminó un encargado", "manager.password_reset": "Dio una contraseña nueva a un encargado", "password.changed": "Cambió su contraseña", "password.reset": "Recuperó su contraseña",
@@ -127,7 +91,11 @@ const PAGE = 50;
 /** What the entry says besides its name. The names of people are not kept in the log: only their number. */
 function detailOf({ action, entity_id: id, data }) {
   const parts = [];
-  if (/^(absence|employee|request|invitation)\./.test(action) && id) parts.push(nameOf(id));
+  if (/^(absence|employee|request|invitation|time)\./.test(action) && id) parts.push(nameOf(id));
+  if (/^cover\./.test(action) && data.employee_id) parts.push(nameOf(data.employee_id));
+  if (action === "time.created" || action === "time.updated") parts.push(timesOf(data));
+  if (action === "clock.updated") parts.push(data.enabled ? "activado" : "apagado");
+  if (action === "cover.asked") parts.push(plural(data.asked, "persona", "personas"));
   if (/^shift\./.test(action)) { const shift = data.after ?? data.before; if (shift) parts.push(nameOf(shift.employee_id), `${shortDate(shift.start.slice(0, 10))}, ${shift.start.slice(11, 16)} a ${shift.end.slice(11, 16)}`); }
   if (data.week_start) parts.push(`semana del ${numericDate(data.week_start)}`);
   if (data.number) parts.push(`versión ${data.number}`);
@@ -138,6 +106,13 @@ function detailOf({ action, entity_id: id, data }) {
   if (data.accepted_errors > 0) parts.push(`con ${plural(data.accepted_errors, "conflicto aceptado", "conflictos aceptados")}`);
   if (data.shifts_deleted > 0) parts.push(`${plural(data.shifts_deleted, "turno borrado", "turnos borrados")}`);
   return parts.filter(Boolean).join(", ");
+}
+/** "10:00 a 18:00, antes 10:15 a 18:00" */
+function timesOf({ before, after }) {
+  const write = ({ start, end }) => `${start.slice(11, 16)} a ${end?.slice(11, 16) ?? "…"}`;
+  if (!after) return null;
+  const changed = before && write(before) !== write(after);
+  return `${shortDate(after.start.slice(0, 10))}, ${write(after)}${changed ? `, antes ${write(before)}` : ""}${after.review === "rejected" ? ", no aprobadas" : ""}`;
 }
 const nameOf = (id) => store.pulse?.data && [...store.pulse.data.employees, ...store.pulse.data.former].find((person) => person.id === id)?.name || `persona n.º ${id}`;
 

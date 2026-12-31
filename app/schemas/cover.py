@@ -52,7 +52,18 @@ class CoverOut(BaseModel):
     covered_by_name: Optional[str]
     answers: List[CoverAnswerOut]
 
+class ShiftToCover(BaseModel):
+    id: int
+    version: int
+    date: date
+    start_date_time: datetime
+    end_date_time: datetime
+    area_name: str
+    role_name: str
+    employee_name: str
+
 class CoverOptions(BaseModel):
+    shift: ShiftToCover
     is_published: bool  # before that nobody knows about the shift
     request: Optional[CoverOut]  # the one that is open
     candidates: List[Candidate]
