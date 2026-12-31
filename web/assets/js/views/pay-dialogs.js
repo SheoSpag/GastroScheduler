@@ -75,7 +75,7 @@ export function openBonusesDialog(person, { reload }) {
       el: h("li", { class: "peak-row", role: "group", "aria-label": t("Bono {n}", { n: rows.length + 1 }) },
         h("div", { class: "peak-times" }, when, date, iconButton(t("Quitar el bono"), "trash", () => { rows.splice(rows.indexOf(row), 1); row.el.remove(); draw(); add.focus(); })),
         chips,
-        h("div", { class: "peak-times" }, h("span", null, t("De")), start, h("span", null, "a"), end, h("span", { class: "muted" }, t("o vacío: todo el día"))),
+        h("div", { class: "peak-times" }, h("span", null, t("De")), start, h("span", null, t("a")), end, h("span", { class: "muted" }, t("o vacío: todo el día"))),
         h("div", { class: "peak-times" }, amount, kind),
         said, error),
     };

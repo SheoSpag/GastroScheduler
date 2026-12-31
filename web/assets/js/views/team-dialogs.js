@@ -70,7 +70,7 @@ export function openEmployeeDialog({ data, branchId, reload, person, guided = fa
   const mode = choiceField({ name: "management_mode", legend: t("Management"), value: person?.management_mode ?? "preferred", options: MANAGEMENT_MODES.map(({ value, label, hint }) => ({ value, label: [label, h("span", { class: "cell-sub" }, hint)] })) });
   const favourite = selectField({ name: "preferred_role_id", label: t("Puesto preferido"), options: [] });
   const days = daysField({ name: "preferred_days", legend: t("Días que prefiere trabajar"), value: person?.preferred_days });
-  const band = choiceField({ name: "preferred_band", legend: t("Franja que prefiere"), options: [{ value: "", label: t("Indistinto") }, { value: "morning", label: t("Mañana") }, { value: "evening", label: t("Noche") }], value: person?.preferred_band ?? "", class: "inline-choices", hint: t("Mañana es entrar antes de las 15.") });
+  const band = choiceField({ name: "preferred_band", legend: t("Franja que prefiere"), options: [{ value: "", label: t("Indistinto") }, { value: "morning", label: t("A la mañana") }, { value: "evening", label: t("A la noche") }], value: person?.preferred_band ?? "", class: "inline-choices", hint: t("A la mañana es entrar antes de las 15.") });
   const prefers = h("details", { class: "fold", open: Boolean(person && preferenceText(person, new Map(data.roles.map((role) => [role.id, role]))).length > 0) }, h("summary", null, t("Preferencias"), h("span", { class: "optional" }, ` ${t("(opcional)")}`)),
     h("div", { class: "stack" }, h("p", { class: "field-hint" }, t("El planificador las tiene en cuenta mientras el área quede cubierta. No suman horas ni dejan huecos.")), mode.el, favourite.el, days.el, band.el));
   let wanted = person?.preferred_role_id ?? null;
