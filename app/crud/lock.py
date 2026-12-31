@@ -3,7 +3,7 @@ from datetime import date
 from fastapi import status
 from sqlalchemy.orm import Session
 
-from app.auth.scope import get_visible, lock_branch, visible
+from app.auth.scope import get_visible, lock_branch, lock_row, visible
 from app.crud.audit import record
 from app.crud.cover import close_of
 from app.crud.missed import note_missed, set_reason
@@ -47,13 +47,15 @@ def update_lock(db: Session, account: Account, lock_id: int, lock: LockUpdate):
     if "locked_date" in update_data:
         _check_not_repeated(db, searched_lock.employee_id, update_data["locked_date"], lock_id)
 
-    if "locked_date" in update_data and update_data["locked_date"] != searched_lock.locked_date:
+    is_moved = "locked_date" in update_data and update_data["locked_date"] != searched_lock.locked_date
+    if is_moved:
         close_of(db, account, searched_lock.employee_id, [searched_lock.locked_date])
+    searched_lock = lock_row(db, searched_lock)
     if "lock_reason" in update_data:
         set_reason(searched_lock, update_data.pop("lock_reason"))
     for key, value in update_data.items():
         setattr(searched_lock, key, value)
-    if "locked_date" in update_data:
+    if is_moved:
         searched_lock.missed_minutes = searched_lock.reason_before = None  # those were of the other day
     note_missed(db, account, [searched_lock])
     record(db, account, "absence.updated", searched_lock.employee_id, date=searched_lock.locked_date.isoformat())  # not what: that the reason changed already says something of their health

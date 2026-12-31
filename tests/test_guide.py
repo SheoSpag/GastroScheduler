@@ -191,6 +191,13 @@ def test_what_is_missing_is_filled_in_and_marked(new):
     assert new.get(GUIDE).json()["status"] == "new"
 
 
+@pytest.mark.parametrize("mode, named, others", [("closed", "closed", "open"), ("free", "free", "closed")])
+def test_the_days_that_nobody_named(new, mode, named, others):
+    """"We close on Mondays" says that it opens on the others. Naming one that it opens says the contrary."""
+    full = new.post(f"{GUIDE}/preview", json={"draft": {"days": [{"week_day": 0, "mode": mode}]}, "complete": True}).json()["draft"]
+    assert [item["mode"] for item in full["days"]] == [named] + [others] * 6
+    assert {mark for mark in full["suggested"] if mark.startswith("day:")} == {f"day:{number}" for number in range(1, 7)}
+
 def test_the_busiest_hours_after_midnight(new):
     night = draft(areas=[area(maximum_staff=2)], has_management=False)
     night["days"][5] |= {"rush": [{"start": "00:00:00", "end": "01:00:00"}], "opening": "20:00:00"}

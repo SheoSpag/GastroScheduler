@@ -1,4 +1,6 @@
 """Somebody does not come: who is asked, what they are told, and what happens with the shift and its hours."""
+from datetime import date, datetime
+
 import pytest
 
 from app import worker
@@ -295,6 +297,71 @@ def test_whoever_goes_home_ill_missed_only_the_rest(team, branch, db, at, marked
     assert [item["minutes"] for item in seen["missed"]] == [left]
     assert team[1].get("/me/absences", params={"from": MONDAY, "to": MONDAY}).json()[0]["missed_minutes"] == left
     assert team[1].get("/me/export").json()["absences"][0]["missed_minutes"] == left
+
+@pytest.mark.parametrize("how", ["reason", "freed"])
+def test_an_illness_noted_again_finds_the_hours_that_somebody_covers(team, branch, db, how):  # noqa: F811
+    ask(branch)
+    branch.post("/cover/1/confirm", json={"employee_id": 3})
+    number = db.query(Lock).one().id
+    # A note with the same date is not moving it
+    assert branch.patch(f"/lock/{number}", json={"locked_date": MONDAY, "note": "Certificate"}).json()["missed_minutes"] == 360
+    if how == "reason":
+        assert branch.patch(f"/lock/{number}", json={"lock_reason": "vacation"}).json()["missed_minutes"] is None
+        assert branch.patch(f"/lock/{number}", json={"lock_reason": "sick"}).json()["missed_minutes"] == 360
+    else:
+        branch.delete(f"/lock/{number}")
+        assert branch.post("/lock/", json={"employee_id": 1, "locked_date": MONDAY, "lock_reason": "sick"}).json()["missed_minutes"] == 360
+
+def test_a_night_that_somebody_covers_is_counted_once(team, branch, db, at):  # noqa: F811
+    branch.patch("/area/1", json={"closing_time": "06:00:00"})
+    branch.patch("/shift/1", json={"start_date_time": f"{MONDAY}T21:00:00", "end_date_time": f"{TUESDAY}T05:00:00"})
+    assert publish(branch, accept_issues=True).status_code == 201
+    at(f"{TUESDAY}T03:00")
+    entry = branch.post("/branch/1/time", json={"employee_id": 1, "started_at": f"{MONDAY}T21:00:00", "ended_at": f"{TUESDAY}T02:00:00"}).json()
+    assert ask(branch, version=branch.get("/shift/1").json()["version"]).status_code == 201
+    assert branch.post("/cover/1/confirm", json={"employee_id": 3}).status_code == 200
+    seen = lambda: branch.get("/branch/1/time", params={"from": MONDAY, "to": TUESDAY}).json()
+    assert [item["minutes"] for item in seen()["missed"]] == [480 - 300]
+    # Correcting them after midnight, or writing them again, leaves them in the shift that they had
+    branch.patch(f"/time/{entry['id']}", json={"version": entry["version"], "started_at": f"{TUESDAY}T00:10:00"})
+    assert [(item["date"], item["minutes"], item["planned_start"]) for item in seen()["entries"]] == [(MONDAY, 110, f"{MONDAY}T21:00:00")]
+    assert [item["minutes"] for item in seen()["missed"]] == [480 - 110]
+    branch.patch(f"/time/{entry['id']}", json={"version": entry["version"] + 1, "review": "rejected"})
+    branch.post("/branch/1/time", json={"employee_id": 1, "started_at": f"{TUESDAY}T00:10:00", "ended_at": f"{TUESDAY}T02:00:00"})
+    assert [item["minutes"] for item in seen()["missed"]] == [480 - 110]
+
+def test_an_illness_of_a_night_when_the_clocks_change(team, branch, db, at):  # noqa: F811
+    at("2027-03-20T10:00")
+    db.query(Lock).delete()
+    version = ScheduleVersion(branch_id=1, week_start=date(2027, 3, 22), number=1, is_current=True, changes={}, shifts=[PublishedShift(
+        start_date_time=datetime(2027, 3, 27, 22), end_date_time=datetime(2027, 3, 28, 6), date=date(2027, 3, 27), break_minutes=30, area_name="Bar", role_name="", role_id=1, employee_id=1,
+    )])
+    db.add(version)
+    db.commit()
+    noted = branch.post("/lock/", json={"employee_id": 1, "locked_date": "2027-03-27", "lock_reason": "sick"}).json()
+    assert noted["missed_minutes"] == 420  # at 2 it is already 3
+
+@pytest.mark.parametrize("comes", ["before", "after"])
+def test_a_holiday_that_is_withdrawn_does_not_come_back(team, branch, db, at, comes):  # noqa: F811
+    at("2026-12-30T10:00")
+    request = team[1].post("/me/requests", json={"kind": "vacation", "first_date": MONDAY, "last_date": MONDAY}).json()["id"]
+    branch.post(f"/request/{request}/approve", json={})
+    branch.put("/branch/1/absences", json={"days": [{"employee_id": 1, "date": MONDAY, "seen": db.query(Lock).one().id, "absence": {"lock_reason": "sick"}}], "seen_shifts": [1]})
+    for step in ("comes", "withdrawn") if comes == "before" else ("withdrawn", "comes"):
+        assert (branch.delete("/shift/1/cover") if step == "comes" else branch.post(f"/request/{request}/reject", json={})).status_code == 200
+    db.rollback()
+    assert db.query(Lock).count() == 0
+
+def test_not_coming_on_a_holiday(team, branch, db, at):  # noqa: F811
+    """The shift was still theirs, but they were not going to work it."""
+    at("2026-12-30T10:00")
+    request = team[1].post("/me/requests", json={"kind": "vacation", "first_date": MONDAY, "last_date": MONDAY}).json()["id"]
+    branch.post(f"/request/{request}/approve", json={})
+    ask(branch, is_sick=False)
+    own = lambda: [(item["lock_reason"], item["missed_minutes"]) for item in team[1].get("/me/absences", params={"from": MONDAY, "to": MONDAY}).json()]
+    assert own() == [("vacation", None)]
+    branch.post(f"/request/{request}/reject", json={})  # it is not a holiday any more, and they do not come
+    assert own() == [(None, 360)]
 
 @pytest.mark.parametrize("how", ["calendar", "day"])
 def test_freeing_the_day_ends_the_search(team, branch, db, how):  # noqa: F811

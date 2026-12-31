@@ -4,21 +4,33 @@ from datetime import timedelta
 
 from sqlalchemy.orm import Session, selectinload
 
-from app.models import Account, Lock, PublishedShift, ScheduleVersion, TimeEntry
+from app.models import Account, CoverRequest, Employee, Lock, PublishedShift, ScheduleVersion, TimeEntry
 from app.models.clock import REJECTED
+from app.models.cover import FILLED
 from app.models.lock_reason import LockReason
-from app.utils.clock import utcnow
+from app.utils.clock import elapsed_minutes, utcnow
+from app.utils.shift_rules import break_minutes
 
 
 def told_minutes(db: Session, account: Account, locks):
-    """{(employee, date): what they had been told that they would work that day}. Without the break, if it is not paid."""
-    dates, minutes = [lock.locked_date for lock in locks], defaultdict(int)
+    """
+    {(employee, date): what they had been told that they would work that day}. Without the break, if it is not paid.
+    If somebody already covers it, the shift is not theirs any more: it is known by the request.
+    """
+    ids, dates, minutes = {lock.employee_id for lock in locks}, [lock.locked_date for lock in locks], defaultdict(int)
     shifts = db.query(PublishedShift).join(PublishedShift.version).filter(
-        ScheduleVersion.is_current, PublishedShift.employee_id.in_({lock.employee_id for lock in locks}), PublishedShift.date.between(min(dates), max(dates)),
+        ScheduleVersion.is_current, PublishedShift.employee_id.in_(ids), PublishedShift.date.between(min(dates), max(dates)),
     )
     for shift in shifts:
-        length = round((shift.end_date_time - shift.start_date_time).total_seconds() / 60)
+        length = elapsed_minutes(account.company, shift.start_date_time, shift.end_date_time)
         minutes[shift.employee_id, shift.date] += length - (0 if account.company.breaks_paid else shift.break_minutes)
+    covered = db.query(CoverRequest, Employee.is_minor).join(Employee, Employee.id == CoverRequest.absent_id).filter(
+        CoverRequest.status == FILLED, CoverRequest.absent_id.in_(ids), CoverRequest.date.between(min(dates), max(dates)),
+    )
+    for request, is_minor in covered.order_by(CoverRequest.id.desc()):  # the last one of each day
+        if (request.absent_id, request.date) not in minutes:
+            length = elapsed_minutes(account.company, request.start_date_time, request.end_date_time)
+            minutes[request.absent_id, request.date] = length - (0 if account.company.breaks_paid else break_minutes(length, is_minor))
     return minutes
 
 def note_missed(db: Session, account: Account, locks):
@@ -42,19 +54,24 @@ def set_reason(lock: Lock, reason: LockReason):
         lock.reason_before = lock.lock_reason or LockReason.WISH
     lock.lock_reason = reason
 
+def worked_minutes(entry: TimeEntry, end) -> int:
+    """Without the breaks. Each part is rounded as it is shown, so that what is seen adds up."""
+    rested = sum(((item.ended_at or end) - item.started_at for item in entry.breaks), timedelta())
+    return max(0, round((end - entry.started_at).total_seconds() / 60) - round(rested.total_seconds() / 60))
+
 def still_missed(db: Session, locks):
     """
     {id of the lock: minutes}, without what they did work that day: whoever goes home ill at noon has worked the
     morning, and missed only the rest. It is taken away when it is read, because those hours can still be corrected.
+    Whoever is on holiday was not going to work, although the shift was still theirs.
     """
-    locks = [lock for lock in locks if lock.missed_minutes]
+    locks = [lock for lock in locks if lock.missed_minutes and lock.lock_reason is not LockReason.VACATION]
     if not locks:
         return {}
-    dates, worked, moment = [lock.locked_date for lock in locks], defaultdict(timedelta), utcnow()
+    dates, worked, moment = [lock.locked_date for lock in locks], defaultdict(int), utcnow()
     entries = db.query(TimeEntry).filter(TimeEntry.employee_id.in_({lock.employee_id for lock in locks}), TimeEntry.date.between(min(dates), max(dates)), TimeEntry.review != REJECTED)
     for entry in entries.options(selectinload(TimeEntry.breaks)):
         end = entry.ended_at or (moment if entry.is_running else entry.started_at)
-        rested = sum(((item.ended_at or end) - item.started_at for item in entry.breaks), timedelta())
-        worked[entry.employee_id, entry.date] += max(timedelta(), end - entry.started_at - rested)
-    left = {lock.id: lock.missed_minutes - round(worked[lock.employee_id, lock.locked_date].total_seconds() / 60) for lock in locks}
+        worked[entry.employee_id, entry.date] += worked_minutes(entry, end)
+    left = {lock.id: lock.missed_minutes - worked[lock.employee_id, lock.locked_date] for lock in locks}
     return {number: minutes for number, minutes in left.items() if minutes > 0}

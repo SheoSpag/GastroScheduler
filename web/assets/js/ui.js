@@ -93,11 +93,14 @@ export function skeleton(rows = 6, label = t("Cargando…")) {
 
 export const boardSkeleton = () => h("div", null, h("div", { class: "skeleton skeleton-cards", "aria-hidden": "true" }, Array.from({ length: 4 }, () => h("div", { class: "skeleton-row" }))), skeleton(7));
 
-/** Draws again a part of the screen. If what had the focus is gone, such as a deleted row, the title gets it. */
+/** Draws again a part of the screen. What had the focus keeps it. If it is gone, such as a deleted row, the title gets it. */
 export function redrawKeepingFocus(container, draw) {
   const inside = container.contains(document.activeElement);
+  const key = inside && document.activeElement.dataset.focusKey;
   draw();
-  if (inside && document.activeElement === document.body) document.querySelector("main h1")?.focus({ preventScroll: true });
+  if (!inside || document.activeElement !== document.body) return;
+  const same = key && container.querySelector(`[data-focus-key="${CSS.escape(key)}"]`);
+  (same || document.querySelector("main h1"))?.focus({ preventScroll: true });
 }
 
 /**

@@ -12,6 +12,7 @@ from app.crud.missed import note_missed, set_reason
 from app.db.errors import commit_unique
 from app.exceptions.customError import CustomError
 from app.models import Account, Branch, Employee, Lock, Shift, TimeOffRequest
+from app.models.lock_reason import LockReason
 from app.models.request import APPROVED
 from app.schemas.absence import AbsencesUpdate
 
@@ -43,6 +44,15 @@ def set_absences(db: Session, account: Account, branch_id: int, update: Absences
     if len(employees) != len(ids):
         raise not_found(Employee)
 
+    # Those that wait for an answer before the days, as whoever ends one of them does
+    _check_requests(db, account, update.days)
+    freed = defaultdict(list)
+    for day in update.days:
+        if day.seen and not day.absence:
+            freed[day.employee_id].append(day.date)
+    for employee_id in sorted(freed):
+        close_of(db, account, employee_id, freed[employee_id])
+
     inside = lambda model, day: db.query(model).filter(model.employee_id.in_(ids), day.between(min(dates), max(dates))).order_by(model.id).populate_existing()
     locks = {(lock.employee_id, lock.locked_date): lock for lock in inside(Lock, Lock.locked_date).with_for_update()}
     shifts = defaultdict(set)
@@ -55,7 +65,6 @@ def set_absences(db: Session, account: Account, branch_id: int, update: Absences
             raise CustomError(status.HTTP_409_CONFLICT, CHANGED)
         if lock:
             undo_shifts += sorted(there)
-    _check_requests(db, account, update.days)
 
     before, made = {}, {}
     for day in update.days:
@@ -73,6 +82,8 @@ def set_absences(db: Session, account: Account, branch_id: int, update: Absences
             else:  # to put it back as it was, or a new one
                 lock.missed_minutes, lock.reason_before = new.missed_minutes, new.reason_before
             lock.note, lock.request_id = new.note, new.request_id
+            if old and "request_id" not in new.model_fields_set and new.lock_reason in (LockReason.SICK, old["lock_reason"], old["reason_before"]):
+                lock.request_id = old["request_id"]  # if that request is withdrawn, the day is still one of its days
             lock.lock_reason = new.lock_reason or null()  # some old ones have none, and a plain None would be given the default
             made[day.employee_id, day.date] = lock
     note_missed(db, account, made.values())
@@ -83,8 +94,6 @@ def set_absences(db: Session, account: Account, branch_id: int, update: Absences
         action = "updated" if key in before and key in made else "created" if key in made else "deleted"
         actions[action, key[0]].append(key[1])
     for (action, employee_id), changed in actions.items():
-        if action == "deleted":
-            close_of(db, account, employee_id, changed)
         record(db, account, f"absence.{action}", employee_id, dates=[day.isoformat() for day in changed])
     commit_unique(db, CHANGED)
     return {"undo": {

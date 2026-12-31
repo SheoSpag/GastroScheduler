@@ -23,7 +23,7 @@ from app.models import Account, Branch, CoverAnswer, CoverRequest, DaySettings, 
 from app.models.account import OWNER
 from app.models.cover import CANCELLED, FILLED, NO, OPEN, YES
 from app.models.lock_reason import LockReason
-from app.utils.clock import now as local_now, today, utcnow
+from app.utils.clock import elapsed_minutes, now as local_now, today, utcnow
 from app.utils.shift_rules import break_minutes, weekly_minutes
 
 DAYS_SEEN = 7  # how long a finished one is still shown
@@ -200,7 +200,7 @@ def ask_for_cover(db: Session, account: Account, shift_id: int, version: int, is
         record(db, account, "absence.updated", absent.id, date=shift.date.isoformat())  # always: only when they are ill would say that they are
     if lock.missed_minutes is None:
         told = told_minutes(db, account, [lock]).get((absent.id, shift.date))
-        lock.missed_minutes = told or _counted(account, _minutes(shift.start_date_time, shift.end_date_time), absent.is_minor)
+        lock.missed_minutes = told or _counted(account, elapsed_minutes(account.company, shift.start_date_time, shift.end_date_time), absent.is_minor)
     if not asked:
         commit_unique(db, CHANGED)
         return None

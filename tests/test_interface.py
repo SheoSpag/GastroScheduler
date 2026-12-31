@@ -107,6 +107,7 @@ def test_every_text_is_translated(code):
 def test_the_translations_fill_in_the_same_data(code):
     for spanish, text in translated(code).items():
         assert text.strip(), spanish
+        assert not re.search(r"[\r\n\t]|  ", text), spanish
         assert data(text) == data(spanish), spanish
         assert (text[0] == " ", text[-1] == " ") == (spanish[0] == " ", spanish[-1] == " "), spanish
 

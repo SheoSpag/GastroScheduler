@@ -106,14 +106,14 @@ export function clockCard({ signal, onChange = () => {} }) {
 
   function left(act) {
     return [
-      h("div", null, h("h2", { tabIndex: -1 }, t("Ya marcaste la salida")), h("p", null, t("Trabajaste de {from} a {to}. Si volvés a trabajar, marcá la entrada de nuevo.", { from: at(state.last.started_at), to: at(state.last.ended_at) }))),
+      h("div", null, h("h2", { tabIndex: -1, "data-focus-key": "clock-title" }, t("Ya marcaste la salida")), h("p", null, t("Trabajaste de {from} a {to}. Si volvés a trabajar, marcá la entrada de nuevo.", { from: at(state.last.started_at), to: at(state.last.ended_at) }))),
       act(t("Marcar entrada"), "start", { iconName: "clock", class: "is-big", onClick: () => mark("start") }),
     ];
   }
 
   function waiting(shift, act) {
     return [
-      h("div", null, h("h2", { tabIndex: -1 }, t("¿Ya llegaste?")),
+      h("div", null, h("h2", { tabIndex: -1, "data-focus-key": "clock-title" }, t("¿Ya llegaste?")),
         h("p", null, shift ? t("Tu turno es de {from} a {to}, {where}.", { from: at(shift.start_date_time), to: at(shift.end_date_time), where: shift.role || shift.area }) : state.is_early ? t("Todavía falta para tu turno. Si marcás la entrada ahora, tu encargado la tiene que aprobar.") : t("Ahora no tenés un turno publicado. Si marcás la entrada, tu encargado la tiene que aprobar."))),
       act(t("Marcar entrada"), "start", { kind: "primary", iconName: "clock", class: "is-big", onClick: () => mark("start") }),
       h("p", { class: "clock-note" }, state.by_location ? (state.by_network ? t("Sirve estar conectado al wifi del trabajo o estar cerca de la sucursal. Tu ubicación se usa solo en ese momento y no se guarda.") : t("Tenés que estar en la sucursal. Tu ubicación se usa solo en ese momento y no se guarda.")) : t("Tenés que estar conectado al wifi del trabajo.")),
@@ -130,7 +130,7 @@ export function clockCard({ signal, onChange = () => {} }) {
     const isForgotten = since(entry.started_at) > LONG || (entry.planned_end && minutes - minutesFrom(date, entry.planned_end) > LATE);
     const worked = Math.max(0, since(entry.started_at) - rested - (pause ? since(pause.started_at) : 0));
     return [
-      h("div", null, h("h2", { tabIndex: -1 }, pause ? t("Estás en pausa") : t("Estás trabajando")),
+      h("div", null, h("h2", { tabIndex: -1, "data-focus-key": "clock-title" }, pause ? t("Estás en pausa") : t("Estás trabajando")),
         h("p", { class: "clock-time" }, pause ? duration(since(pause.started_at)) : duration(worked)),
         h("p", null, pause ? t("Pausa desde las {from}. Trabajaste {worked}.", { from: at(pause.started_at), worked: duration(worked) })
           : rested > 0 ? t("Desde las {from}, con {rested} de pausa.", { from: at(entry.started_at), rested: duration(rested) }) : t("Desde las {from}.", { from: at(entry.started_at) })),

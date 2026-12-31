@@ -915,6 +915,7 @@ class Restaurant:
         expect(field).to_be_hidden()
         page.get_by_role("button", name="Seguir con las preguntas").click()
         expect(page.get_by_role("heading", name="¿Qué días abrís y a qué hora?", level=2)).to_be_visible()
+        expect(side("Días y horarios")).to_contain_text("Sugerido")  # what they did not say, and nothing else
         expect(side("Días y horarios")).to_contain_text("Lunes: cerrado")
         self.done("At its limit, the chat hands over to the questions with what it already knows", page)
 

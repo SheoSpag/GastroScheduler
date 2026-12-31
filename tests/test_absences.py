@@ -47,7 +47,8 @@ def test_undoing_puts_back_exactly_what_there_was(branch, db, owner_of_a_request
     for absence in ({"lock_reason": "sick"}, None):  # changing them, and freeing them
         response = branch.put(URL, json={"days": days((1,), MONTH[:5], absence, ids(branch))})
         assert response.status_code == 200, response.json()
-        assert [row[2:] for row in state(db)] == [("sick", None, None)] * (5 if absence else 0)
+        # An illness on a day of a request is still of that request
+        assert [row[2:] for row in state(db)] == ([("sick", None, number) for number in (None, request_id, request_id, None, None)] if absence else [])
         undone = branch.put(URL, json=response.json()["undo"])
         assert undone.status_code == 200, undone.json()
         assert state(db) == before

@@ -25,8 +25,17 @@ function layout(main, title, lead, choose, ...content) {
 
 const languages = () => h("div", { class: "auth-langs", role: "group", "aria-label": t("Idioma") }, LANGUAGES.map(([code, name]) => h("button", {
   type: "button", lang: code, "aria-pressed": code === language(), data: { focusKey: `lang-${code}` },
-  on: { click: () => { keepToken(); keepEmail(); useLanguage(code, { chosen: true }); } },
+  on: { click: () => openIn(code, { chosen: true }) },
 }, name)));
+
+/** Opens the page in another language with what was in it. What is kept for that does not stay if it is not opened again. */
+function openIn(code, options) {
+  keepToken();
+  keepEmail();
+  const goes = useLanguage(code, options);
+  if (!goes) try { sessionStorage.removeItem(TOKEN); sessionStorage.removeItem(TYPED); } catch { /* private mode */ }
+  return goes;
+}
 
 /** The token of a link, while its screen is open: the page has to have it again if it opens in another language. */
 const TOKEN = "gs-link";
@@ -112,7 +121,7 @@ export function signup(main) {
     draftKey: "signup",
     fields: [
       textField({ name: "company_name", label: t("Nombre de la empresa"), autocomplete: "organization", maxlength: 120 }),
-      emailField(),
+      emailField(takeEmail()),
       textField({ name: "password", label: t("Contraseña"), type: "password", autocomplete: "new-password", hint: t("12 caracteres o más. Una frase corta funciona bien.") }),
       selectField({ name: "currency", label: t("Moneda de los sueldos"), options: CURRENCIES, value: usualCurrency(zone) }),
     ],
@@ -199,7 +208,7 @@ export function verify(main, { params }) {
 
 export function forgot(main) {
   const form = createForm({
-    fields: [loginField()], submitLabel: t("Mandar el enlace"), busyLabel: t("Enviando…"),
+    fields: [loginField(takeEmail())], submitLabel: t("Mandar el enlace"), busyLabel: t("Enviando…"),
     validate: (values) => ({ email: required(values.email, t("Escribí tu correo o tu usuario.")) }),
     async onSubmit(values) {
       await post("/auth/forgot-password", { email: values.email.trim() });
@@ -252,7 +261,7 @@ export function invitation(main, { params }) {
     try {
       const invited = await post("/auth/invitation", { token }, { quiet401: true });
       // The one that the manager chose for them, unless they have already changed it here.
-      if (!hasChosen()) { keepToken(); if (useLanguage(invited.language)) return; }
+      if (!hasChosen() && openIn(invited.language, { own: true })) return;
       draw(invited);
       focusTitle(main);
     } catch (error) {

@@ -201,11 +201,11 @@ def completed(draft: GuideDraft, has: dict, company: Company, language: str) -> 
     if not has["hours"]:
         days = {day.week_day: day for day in new.days}
         known = [day for day in days.values() if day.mode == "open" and day.opening is not None and day.closing is not None and day.opening != day.closing]
-        said = any(day.mode for day in days.values())
+        said = any(day.mode in ("open", "free") for day in days.values())
         for number in range(7):
             day = days.setdefault(number, GuideDay(week_day=number))
             if not day.mode:
-                # If only some days were named, the others are the ones on which it does not open.
+                # If they named the days that it opens, it does not on the others. If only those that it does not, it opens on the others.
                 day.mode = "closed" if said else "open"
                 marks.add(f"day:{number}")
             if day.mode == "open" and day not in known:

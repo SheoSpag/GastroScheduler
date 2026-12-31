@@ -118,7 +118,7 @@ function openBranchDialog(branch, redraw) {
 async function removeBranch(branch, redraw) {
   const done = await confirmDialog({
     title: t("¿Eliminar esta sucursal?"), message: branch.address,
-    points: [t("Se borran su equipo, sus áreas, sus puestos y sus horarios."), t("Se borran todos sus turnos, los pasados y los futuros."), t("Se borran las horas que marcó el equipo. En Alemania hay que guardarlas al menos dos años: descargalas antes desde Horas."), t("Sus encargados pierden el acceso: se borran sus cuentas."), t("No se puede deshacer.")],
+    points: [t("Se borran su equipo, sus áreas, sus puestos y sus horarios."), t("Se borran todos sus turnos, los pasados y los futuros."), t("Se borran las horas marcadas acá, también las de quienes se pasaron a otra sucursal. En Alemania hay que guardarlas al menos dos años: descargalas antes desde Horas."), t("Sus encargados pierden el acceso: se borran sus cuentas."), t("No se puede deshacer.")],
     acknowledge: t("Entiendo que se borra todo lo de esta sucursal."), confirmLabel: t("Eliminar sucursal"), busyLabel: t("Eliminando…"), danger: true,
     action: () => del(`/branch/${branch.id}`).catch((error) => { if (error.status !== 404) throw error; }),
   });

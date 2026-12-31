@@ -4,8 +4,8 @@ Results of 31 December 2026, on Windows 11, Python 3.12 and PostgreSQL 17. GitHu
 
 | | Result |
 |---|---|
-| Automatic tests with PostgreSQL | **936 passed**, 0 failed |
-| The same with SQLite | 907 passed, 29 skipped (they need PostgreSQL) |
+| Automatic tests with PostgreSQL | **945 passed**, 0 failed |
+| The same with SQLite | 916 passed, 29 skipped (they need PostgreSQL) |
 | A restaurant from beginning to end | 34 of 34 steps, on Chrome, Firefox and WebKit (the engine of Safari) |
 | 44 screens in five languages (Spanish, German, English, Turkish and Italian), 390, 820 and 1,440 px wide | none wider than the screen, no Spanish left in the others, no errors in the page |
 | `ruff`, `pip-audit` | nothing. `shellcheck`, on the previous version: no script has changed since |
@@ -26,7 +26,7 @@ Nothing was removed from the 383 tests that existed at the beginning. Those that
 | Limits of attempts (18) | `test_rate_limit.py` |
 | Planner: rules, nights, rush hours, breaks, impossible weeks and their explanation, large teams, fewest hours, preferences, exchanges (103) | `test_scheduler.py`, `test_schedule.py`, `test_planner_demand.py`, `test_exchanges.py` |
 | Time clock: place, network, breaks, forgotten leaves, approval, corrections, what is not kept (37) | `test_clock.py` |
-| Covering an absence: who is asked, what they are told, several who say yes, hours of illness, falling ill in the middle of a shift, undoing it (35) | `test_cover.py` |
+| Covering an absence: who is asked, what they are told, several who say yes, hours of illness, falling ill in the middle of a shift, undoing it (42) | `test_cover.py` |
 | Notices on the telephone: encryption, addresses that are refused, expired subscriptions (40) | `test_push.py` |
 | Publication, versions, changes, requests, announcements, minors, clock changes (34) | `test_publication.py` |
 | Simultaneous requests, migrations and going back one version, only with PostgreSQL (29) | `test_postgres.py` |
@@ -34,7 +34,7 @@ Nothing was removed from the 383 tests that existed at the beginning. Those that
 | Settings of production, headers, CSRF, errors (63) | `test_config.py`, `test_web.py` |
 | Update, going back and restore, with a simulated `docker` (12) | `test_deploy_scripts.py` |
 | How many people are needed, absences of several days, swaps, preferences (50) | `test_demand.py`, `test_absences.py`, `test_swap.py`, `test_preferences.py` |
-| The guide and its assistant: what it understands, what it refuses, limits, failures (40) | `test_guide.py`, `test_assistant.py` |
+| The guide and its assistant: what it understands, what it refuses, limits, failures (42) | `test_guide.py`, `test_assistant.py` |
 | Companies, branches, areas, jobs, people, pay, console (107) | the others |
 | Imports of the interface and translations: none missing in any language (17) | `test_interface.py` |
 

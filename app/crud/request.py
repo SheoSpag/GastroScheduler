@@ -58,11 +58,13 @@ def reject(db: Session, account: Account, request_id: int, answer: str | None, s
     request = _get_locked(db, account, request_id)
     if request.status not in (PENDING, APPROVED) or (seen and seen != request.status):
         raise CustomError(status.HTTP_409_CONFLICT, "The request was already answered")
-    for lock in db.query(Lock).filter(Lock.request_id == request.id):
+    for lock in db.query(Lock).filter(Lock.request_id == request.id).order_by(Lock.id).with_for_update():
         if lock.missed_minutes is None and lock.lock_reason is not LockReason.SICK:
             db.delete(lock)
         else:  # since then they fell ill, or did not come: that is still true
             lock.request_id = lock.reason_before = None
+            if lock.lock_reason is not LockReason.SICK:
+                lock.lock_reason = None
     _decide(db, account, request, REJECTED, answer)
     notify(db, "request_rejected", {request.employee_id: _dates(request)})
     db.commit()

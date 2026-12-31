@@ -14,12 +14,13 @@ from app.auth.scope import get_visible, lock_row, visible
 from app.config import settings
 from app.crud.audit import record
 from app.crud.branch import MAX_SHIFT_DAYS
-from app.crud.missed import still_missed
+from app.crud.missed import still_missed, worked_minutes
 from app.crud.notification import notify
 from app.db.errors import commit_unique
 from app.exceptions.customError import CustomError
-from app.models import Account, Branch, Employee, Lock, PublishedShift, ScheduleVersion, TimeBreak, TimeEntry
+from app.models import Account, Branch, CoverRequest, Employee, Lock, PublishedShift, ScheduleVersion, TimeBreak, TimeEntry
 from app.models.clock import BY_MANAGER, FINE, LOCATION, NETWORK, NOTHING, PENDING, REJECTED
+from app.models.cover import FILLED
 from app.schemas.clock import MAX_BREAKS, ClockSettings, Position, TimeEntryCreate, TimeEntryUpdate
 from app.utils.clock import now as local_now, to_local, to_utc, utcnow
 from app.utils.shift_rules import break_minutes
@@ -252,7 +253,7 @@ def describe(entry: TimeEntry, company):
     return {
         "id": entry.id, "employee_id": entry.employee_id, "date": entry.date, "version": entry.version, "is_running": entry.is_running,
         "started_at": to_local(company, entry.started_at), "ended_at": entry.ended_at and to_local(company, entry.ended_at), "breaks": breaks,
-        "minutes": present and max(0, present - _minutes(rested)), "break_minutes": _minutes(rested),
+        "minutes": present and worked_minutes(entry, entry.ended_at), "break_minutes": _minutes(rested),
         "missing_break": present is not None and real_breaks < break_minutes(present, entry.employee.is_minor),
         "planned_start": entry.planned_start, "planned_end": entry.planned_end, "start_proof": entry.start_proof, "end_proof": entry.end_proof,
         "review": entry.review, "note": entry.note,
@@ -320,10 +321,13 @@ def _in_audit(company, entry: TimeEntry):
     return {**times, "breaks": _minutes(sum(((item.ended_at - item.started_at) for item in entry.breaks if item.ended_at), timedelta())), "review": entry.review}
 
 def _set_plan(db: Session, entry: TimeEntry, start: datetime, end: datetime):
-    """What they were going to work then. In local time."""
+    """What they were going to work then, although somebody covers it since they went home ill. In local time."""
     shift = db.query(PublishedShift).join(PublishedShift.version).filter(
         ScheduleVersion.is_current, PublishedShift.employee_id == entry.employee_id, PublishedShift.start_date_time < end, PublishedShift.end_date_time > start,
     ).order_by(PublishedShift.start_date_time).first()
+    shift = shift or db.query(CoverRequest).filter(
+        CoverRequest.status == FILLED, CoverRequest.absent_id == entry.employee_id, CoverRequest.start_date_time < end, CoverRequest.end_date_time > start,
+    ).order_by(CoverRequest.id.desc()).first()
     entry.date = shift.date if shift else start.date()
     entry.planned_start, entry.planned_end = shift and shift.start_date_time, shift and shift.end_date_time
 

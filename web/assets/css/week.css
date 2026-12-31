@@ -141,11 +141,14 @@ td.is-saving > * { opacity: 0.45; }
 .is-today .month-num b { background: var(--today); color: var(--action-ink); }
 .month-areas { display: flex; flex-wrap: wrap; gap: 0.2rem 0.5rem; }
 .month-areas span.pair { display: inline-flex; align-items: center; gap: 0.25rem; font-size: 0.8125rem; }
-.month-line { font-size: 0.8125rem; color: var(--ink-2); }
+.month-line { font-size: 0.8125rem; }
+.month-line:not(.text-bad) { color: var(--ink-2); }
+.month-key { display: none; margin: 0 0 0.5rem; }
 .month-shift { display: block; padding: 0.1rem 0.35rem; border-radius: 4px; background: var(--tint); font-size: 0.75rem; font-stretch: var(--narrow); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--ink); }
 @media (max-width: 759px) {
   .month th { padding: 0.4rem 0; text-align: center; }
   .month-day { min-height: 3.75rem; padding: 0.35rem 0.1rem; justify-items: center; gap: 0.1rem; }
+  .month-key { display: block; }
   .month-num b { margin: 0; }
   .month-num .icon { width: 12px; height: 12px; }
   .month-areas, .month-shift, .month-line .wide-only { display: none; }

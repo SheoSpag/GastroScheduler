@@ -14,7 +14,7 @@ export function renderMonth({ model: base, month, filter, openWeek }) {
   for (let monday = mondayOf(`${month}-01`); monday <= lastOfMonth(month); monday = addDays(monday, 7)) weeks.push(buildModel(monday, data, filter));
   const byName = filter.query.trim() !== "";
 
-  return h("div", { class: "grid-box" }, h("table", { class: "month" },
+  return h("div", null, h("p", { class: "month-key muted small", "aria-hidden": "true" }, t("Cada día: cuántas personas trabajan y, en rojo, las horas que faltan.")), h("div", { class: "grid-box" }, h("table", { class: "month" },
     h("caption", { class: "sr-only" }, t("Turnos del mes. Cada día abre su semana.")),
     h("thead", null, h("tr", null, DAYS.map((day, i) => h("th", { scope: "col" }, h("abbr", { title: day, "aria-label": day }, DAYS_SHORT[i]))))),
     h("tbody", null, weeks.map((model) => {
@@ -41,5 +41,5 @@ export function renderMonth({ model: base, month, filter, openWeek }) {
           ],
           short && h("span", { class: "month-line text-bad" }, h("span", { class: "wide-only" }, `${t("Faltan")} `), hours(missing))));
       }));
-    }))));
+    })))));
 }

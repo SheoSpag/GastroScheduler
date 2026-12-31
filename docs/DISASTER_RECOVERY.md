@@ -58,10 +58,10 @@ The new database is prepared apart. If the file is damaged, the application has 
 **Then, always:**
 
 - **Change `SECRET_KEY`** in `.env.production` and `sh deploy/compose.sh up -d --no-build --wait`. Numbers of accounts are used again after a restore, so an old session could fit a new account. Everybody has to log in again.
-- **Repeat the deletions** that were done after the backup, because the law requires them. Those of employees are in the previous database:
+- **Repeat the deletions** that were done after the backup, because the law requires them. Those of employees and of whole branches, with their team, are in the previous database:
 
   ```sh
-  sh deploy/compose.sh exec db psql -U postgres -d gastro_before_… -c "SELECT created_at, company_id, entity_id FROM audit_entry WHERE action = 'employee.erased' ORDER BY id DESC LIMIT 50"
+  sh deploy/compose.sh exec db psql -U postgres -d gastro_before_… -c "SELECT created_at, company_id, action, entity_id FROM audit_entry WHERE action IN ('employee.erased', 'branch.deleted') ORDER BY id DESC LIMIT 50"
   ```
 
   Those of whole companies are in your own list (see [GDPR_AND_LEGAL_READINESS.md](GDPR_AND_LEGAL_READINESS.md)).

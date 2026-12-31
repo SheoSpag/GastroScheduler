@@ -12,7 +12,7 @@ Last review: 31 December 2026, branch `mejoras-revision-2`.
 |---|---|---|
 | **Technical** | | |
 | No P0 or P1 open in the code | ✔ verified | [audit](PRODUCTION_AUDIT.md) |
-| Critical tests pass | ✔ verified | [936 of 936](TESTING_REPORT.md) |
+| Critical tests pass | ✔ verified | [945 of 945](TESTING_REPORT.md) |
 | What existed still works | ✔ verified | the 383 earlier tests, and the scenario on three browsers |
 | Migrations | ✔ verified | on PostgreSQL 17, also from an old database and going back one version |
 | Reproducible builds | ◐ not verified outside | versions with hashes and images by digest. The image has never been built |
