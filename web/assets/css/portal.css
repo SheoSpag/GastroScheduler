@@ -98,7 +98,7 @@
 }
 
 /* Before getting in */
-.auth-langs { display: flex; gap: 0.25rem; margin: 0.5rem 0 0 -0.6rem; }
+.auth-langs { display: flex; flex-wrap: wrap; gap: 0 0.25rem; margin: 0.5rem 0 0 -0.6rem; }
 .auth-langs button { min-height: 2.75rem; padding: 0 0.6rem; border: 0; border-radius: 7px; background: none; color: var(--ink-2); }
 .auth-langs button:hover { background: var(--sunk); color: var(--ink); }
 .auth-langs button[aria-pressed="true"] { color: var(--ink); font-weight: 660; text-decoration: underline; text-underline-offset: 0.3em; }

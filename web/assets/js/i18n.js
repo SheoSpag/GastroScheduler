@@ -56,7 +56,11 @@ export function takeChosen() {
   } catch { return null; }
 }
 
-const fill = (text, values) => text.replace(/\{(\w+)\}/g, (_, name) => values[name] ?? "");
+/** "8 Std." at the end of a sentence already has its full stop. */
+const fill = (text, values) => text.replace(/\{(\w+)\}(\.(?!\.))?/g, (_, name, stop = "") => {
+  const value = values[name] ?? "";
+  return stop && lang === "de" && String(value).endsWith(".") ? value : `${value}${stop}`;
+});
 
 export const t = (text, values = {}) => fill(texts[text] ?? text, values);
 /** One text for one and another for the rest, zero included. {n} is the number. */
@@ -72,7 +76,7 @@ function format(kind, options) {
 }
 /** A "YYYY-MM-DD" as the reader writes it. `options` are those of Intl.DateTimeFormat. */
 export const day = (iso, options = { weekday: "long", day: "numeric", month: "long" }) => format(Intl.DateTimeFormat, { ...options, timeZone: "UTC" }).format(new Date(`${iso}T00:00:00Z`));
-export const days = (from, to, options) => format(Intl.DateTimeFormat, { ...options, timeZone: "UTC" }).formatRange(new Date(`${from}T00:00:00Z`), new Date(`${to}T00:00:00Z`));
+export const days = (from, to, options) => format(Intl.DateTimeFormat, { ...options, timeZone: "UTC" }).formatRange(new Date(`${from}T00:00:00Z`), new Date(`${to}T00:00:00Z`)).replace(/(^|[^\d.:])0(\d)(?=\D)/g, "$1$2");
 export const shortDay = (iso) => day(iso, { weekday: "short", day: "numeric", month: "numeric" }).replace(",", ""); // in a list, one comma is enough
 export const number = (value, options = { maximumFractionDigits: 1 }) => format(Intl.NumberFormat, options).format(value);
 export const listOf = (items) => (lang === "es" ? (items.length < 2 ? items.join("") : `${items.slice(0, -1).join(", ")} y ${items.at(-1)}`) : format(Intl.ListFormat, { type: "conjunction" }).format(items.map(String)));

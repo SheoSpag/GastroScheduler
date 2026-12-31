@@ -1218,7 +1218,7 @@ export default {
   "Esto es una propuesta": "Das ist ein Vorschlag",
   "Cómo es el {day}": "Wie läuft der {day}",
   "Sin definir": "Nicht festgelegt",
-  "Cerrado": "Geschlossen",
+  "Cerrado": "Geschlos­sen",
   "Volver a la propuesta": "Zurück zum Vorschlag",
   "La sucursal cierra este día.": "Die Filiale ist an diesem Tag geschlossen.",
   "Ninguna área abre este día.": "Kein Bereich ist an diesem Tag geöffnet.",

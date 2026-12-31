@@ -58,6 +58,7 @@
 .mini-week td.is-off { background: var(--kt); color: var(--k); }
 .mini-week td.is-closed { background: repeating-linear-gradient(135deg, transparent 0 5px, var(--line-2) 5px 6px); }
 .mini-week .is-cover td { background: none; }
+@media (max-width: 480px) { .mini-week .is-cover td .muted { font-size: 0; } .mini-week .is-cover td .muted::after { content: "–" / ""; font-size: 0.8125rem; } }
 .mini-week .is-cover th { color: var(--ink-2); font-size: 0.8125rem; }
 .mini-week td .icon { vertical-align: -3px; }
 .mini-key { display: flex; flex-wrap: wrap; gap: 0.25rem 1rem; font-size: 0.8125rem; color: var(--ink-2); }
