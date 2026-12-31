@@ -9,6 +9,7 @@ from app.crud.limits import MAX_BRANCHES, check_room
 from app.exceptions.customError import CustomError
 from app.models import Account, Area, Branch, DaySettings, Employee, Lock, Role, Shift
 from app.schemas.branch import BranchCreate, BranchUpdate
+from app.schemas.shift import ShiftOut
 
 MAX_SHIFT_DAYS = 62
 
@@ -53,13 +54,16 @@ def get_branch_areas(db: Session, account: Account, branch_id: int, skip: int, l
 def get_branch_roles(db: Session, account: Account, branch_id: int, skip: int, limit: int):
     return _inside(db, account, Role, branch_id).order_by(Role.id).offset(skip).limit(limit).all()
 
+SHIFT_COLUMNS = [getattr(Shift, name) for name in ShiftOut.model_fields]
+
 def get_branch_shifts(db: Session, account: Account, branch_id: int, first: date, last: date):
     query = _inside(db, account, Shift, branch_id)
     if last < first:
         raise CustomError(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail="The end of the range must not be before its start")
     if (last - first).days >= MAX_SHIFT_DAYS:
         raise CustomError(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=f"The range cannot be longer than {MAX_SHIFT_DAYS} days")
-    return query.filter(Shift.date >= first, Shift.date <= last).order_by(Shift.start_date_time, Shift.id).all()
+    # Only read, and there can be thousands: rows take half the time of objects.
+    return query.filter(Shift.date >= first, Shift.date <= last).order_by(Shift.start_date_time, Shift.id).with_entities(*SHIFT_COLUMNS).all()
 
 def create_branch(db: Session, account: Account, branch: BranchCreate):
     get_visible_company(db, account, branch.company_id)

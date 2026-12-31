@@ -8,19 +8,19 @@ body:has(#print > *) #app { display: none; }
 
 .print-root:not(:empty) { display: block; font-stretch: 88%; color: #000; }
 .print-head { display: flex; justify-content: space-between; align-items: baseline; gap: 6mm; margin-bottom: 3mm; }
-.print-head h1 { font-size: 17pt; font-weight: 700; }
+.print-head h1 { font-size: 17pt; font-weight: 670; }
 .print-head p { font-size: 10pt; text-align: right; }
 .print-table { width: 100%; table-layout: fixed; border-collapse: collapse; }
 .print-table thead { display: table-header-group; }
 .print-table tr { break-inside: avoid; }
 .print-table :is(th, td) { border: 0.25mm solid #777; padding: 0 1.4mm; text-align: left; vertical-align: middle; overflow: hidden; }
-.print-table thead th { height: 7mm; font-size: 10pt; font-weight: 700; border-bottom: 0.6mm solid #000; }
+.print-table thead th { height: 7mm; font-size: 10pt; font-weight: 670; border-bottom: 0.6mm solid #000; }
 .print-table thead span { font-weight: 400; }
 .print-table thead em { font-style: normal; font-weight: 400; }
 .print-table th:first-child { width: 40mm; }
 .print-table tbody tr { height: var(--row); }
 .print-table tbody tr:nth-child(even) { background: #f1f1f1; print-color-adjust: exact; }
-.print-table tbody th { font-size: 10.500pt; font-weight: 650; line-height: 1.1; }
+.print-table tbody th { font-size: 10.500pt; font-weight: 670; line-height: 1.1; }
 .print-shift { display: grid; line-height: 1.2; }
 .print-shift strong { font-size: 11pt; white-space: nowrap; }
 .print-shift span { font-size: 8.500pt; overflow-wrap: anywhere; }

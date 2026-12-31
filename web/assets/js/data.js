@@ -6,7 +6,7 @@ import { byName, fold, num } from "./format.js";
 import { analyseWeek, merge, openIntervals, paidHours, rulesFor, weeklyHours } from "./hours.js";
 import { inside, t } from "./i18n.js";
 import { costsOf, hourBase } from "./pay.js";
-import { share } from "./recent.js";
+import { knownAfter, knownUntil, share } from "./recent.js";
 import { lockText } from "./views/week-parts.js";
 
 /** The API gives up to 62 days of shifts at a time. */
@@ -21,13 +21,18 @@ export async function fetchBranch(branchId, signal, { since = today() } = {}) {
   return { ...base, employees: employees.filter((person) => person.is_active), former: employees.filter((person) => !person.is_active) };
 }
 
+/** Of the days that another screen or the bell has just read, nothing is asked again. */
 export async function fetchShifts(branchId, from, to, signal) {
+  const key = `/branch/${branchId}/shifts`;
   const parts = [];
-  for (let start = from; start <= to; start = addDays(start, MAX_DAYS)) {
-    const end = addDays(start, MAX_DAYS - 1);
-    const last = end < to ? end : to;
-    parts.push(share({ key: `/branch/${branchId}/shifts`, from: start, to: last, read: () => listAll(`/branch/${branchId}/shifts?from=${start}&to=${last}`), signal })
-      .then((shifts) => shifts.filter((shift) => shift.date >= start && shift.date <= last)));
+  for (let first = from, last; first <= to; first = addDays(last, 1)) {
+    const start = first;
+    const next = knownAfter(key, start);
+    const end = knownUntil(key, start) ?? [addDays(start, MAX_DAYS - 1), next ? addDays(next, -1) : to].sort()[0];
+    last = end < to ? end : to;
+    const until = last;
+    parts.push(share({ key, from: start, to: until, read: () => listAll(`${key}?from=${start}&to=${until}`), signal })
+      .then((shifts) => shifts.filter((shift) => shift.date >= start && shift.date <= until)));
   }
   return (await Promise.all(parts)).flat();
 }
@@ -58,7 +63,8 @@ const hoursOf = (item) => (item.end - item.start) / 60;
 /** Everything about one week. `filter`: {areaId, roleId, query} narrows the people and the areas, not the data. */
 export function buildModel(monday, data, { areaId = null, roleId = null, query = "" } = {}) {
   const sunday = addDays(monday, 6);
-  const shifts = data.shifts.filter((shift) => shift.date >= addDays(monday, -1) && shift.date <= addDays(monday, 7));
+  const [before, after] = [addDays(monday, -1), addDays(monday, 7)];
+  const shifts = data.shifts.filter((shift) => shift.date >= before && shift.date <= after);
   const analysis = analyseWeek(monday, { ...data, shifts });
   const styles = styleAreas(data.areas);
   const roles = new Map(data.roles.map((role) => [role.id, role]));

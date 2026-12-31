@@ -20,6 +20,17 @@ export function share({ key, from = "", to = "", read, signal }) {
   return untilAbort(item.answer, signal);
 }
 
+/** The last day that is already known, or on its way, going on from `day` without gaps in one answer. Null if there is none. */
+export function knownUntil(key, day) {
+  const ends = kept.filter((item) => item.key === key && item.from <= day && item.to >= day && (!item.at || Date.now() - item.at < FRESH)).map((item) => item.to);
+  return ends.length > 0 ? ends.sort().at(-1) : null;
+}
+/** The first day after `day` from which something is known. */
+export function knownAfter(key, day) {
+  const starts = kept.filter((item) => item.key === key && item.from > day && (!item.at || Date.now() - item.at < FRESH)).map((item) => item.from);
+  return starts.length > 0 ? starts.sort()[0] : null;
+}
+
 function untilAbort(answer, signal) {
   if (!signal) return answer;
   return new Promise((resolve, reject) => {

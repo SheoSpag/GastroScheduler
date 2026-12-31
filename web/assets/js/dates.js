@@ -20,10 +20,23 @@ const DAY_MS = 86400000;
 
 const pad = (n) => String(n).padStart(2, "0");
 
-function toUtc(iso) {
+/** The same few dates are asked for thousands of times when the weeks are worked out: each one is only read once. */
+function remember(work) {
+  let known = new Map();
+  return (text) => {
+    let value = known.get(text);
+    if (value === undefined) {
+      if (known.size > 5000) known = new Map();
+      known.set(text, value = work(text));
+    }
+    return value;
+  };
+}
+
+const toUtc = remember((iso) => {
   const [year, month, day] = iso.split("-").map(Number);
   return Date.UTC(year, month - 1, day);
-}
+});
 
 export function isIsoDate(text) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(text ?? "")) return false;
@@ -36,14 +49,17 @@ function fromUtc(ms) {
 }
 
 let zone;
+let clockFormat = null;
 /** The time zone of the company: what day it is there, wherever this device is. Without it, the one of the device. */
 export function setTimeZone(name) {
   try { new Intl.DateTimeFormat("en", { timeZone: name }); zone = name; } catch { zone = undefined; } // An old browser may not know it.
+  clockFormat = null;
 }
 
 /** {date, minutes} of this moment on the clock of the company. */
 export function now(moment = new Date()) {
-  const parts = Object.fromEntries(new Intl.DateTimeFormat("en-CA", { timeZone: zone, hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" }).formatToParts(moment).map((part) => [part.type, part.value]));
+  clockFormat ??= new Intl.DateTimeFormat("en-CA", { timeZone: zone, hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" });
+  const parts = Object.fromEntries(clockFormat.formatToParts(moment).map((part) => [part.type, part.value]));
   return { date: `${parts.year}-${parts.month}-${parts.day}`, minutes: Number(parts.hour) * 60 + Number(parts.minute) };
 }
 export const today = () => now().date;
@@ -117,10 +133,10 @@ export function dateTimeAt(day, minutes) {
   return `${addDays(day, days)}T${clock(minutes)}:00`;
 }
 
-export function timeToMinutes(time) {
+export const timeToMinutes = remember((time) => {
   const [hours, minutes] = time.split(":").map(Number);
   return hours * 60 + minutes;
-}
+});
 
 /** "18:00" from minutes; anything past midnight wraps to the clock. */
 export function clock(minutes) {

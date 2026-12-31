@@ -6,7 +6,7 @@ import { LANGUAGES, hasChosen, language, t, useLanguage } from "../i18n.js";
 import { enter, goToIntended, leaveSession } from "../main.js";
 import { parseHash, rewrite } from "../router.js";
 import { CURRENCIES, usualCurrency } from "../regions.js";
-import { brandMark } from "../shell.js";
+import { brandMark } from "../brand.js";
 import { clearSession, store } from "../store.js";
 import { button, linkButton, notice, skeleton } from "../ui.js";
 

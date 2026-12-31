@@ -32,11 +32,14 @@ export async function request(method, path, { body, signal, quiet401 = false, si
   if (body !== undefined) headers["Content-Type"] = "application/json";
 
   const changes = writes && !silent;
-  if (changes) forgetRecent();
+  if (changes) { forgetRecent(); window.gsFirst?.stop(); }
   let response;
   let data = null;
   try {
-    response = await fetch(path, { method, headers, signal, credentials: "same-origin", cache: "no-store", body: body === undefined ? undefined : JSON.stringify(body) });
+    const early = !writes && window.gsFirst?.take(path);
+    response = early ? await early.catch(() => null) : null;
+    if (signal?.aborted) throw new DOMException("Aborted", "AbortError");
+    response ??= await fetch(path, { method, headers, signal, credentials: "same-origin", cache: "no-store", body: body === undefined ? undefined : JSON.stringify(body) });
     const text = response.status === 204 ? "" : await response.text();
     if (text) {
       try { data = JSON.parse(text); } catch { data = null; }

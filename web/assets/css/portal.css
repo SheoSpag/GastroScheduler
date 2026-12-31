@@ -5,14 +5,14 @@
 .portal main > div:empty { display: none; }
 .portal .page-head { margin-bottom: 0; }
 .portal-top { display: flex; align-items: center; justify-content: space-between; gap: 1rem; height: var(--top); padding: 0 max(1.25rem, calc((100vw - 42rem) / 2 + 1.75rem)); background: var(--frame); color: #fff; }
-.portal-brand { display: flex; align-items: center; gap: 0.65rem; min-width: 0; color: inherit; text-decoration: none; font-weight: 640; }
+.portal-brand { display: flex; align-items: center; gap: 0.65rem; min-width: 0; color: inherit; text-decoration: none; font-weight: 620; }
 .portal-top :focus-visible { outline-color: #fff; }
 .portal-who { flex: 0 1 auto; color: var(--frame-ink); font-size: 0.8125rem; }
 .portal-nav { position: sticky; top: 0; z-index: 11; background: var(--surface); border-bottom: 1px solid var(--line); }
 .portal-nav ul { display: flex; gap: 0.25rem; max-width: 42rem; margin: 0 auto; padding: 0 1rem; }
-.portal-nav a { display: flex; align-items: center; gap: 0.5rem; min-height: 3rem; padding: 0 0.75rem; border-bottom: 2px solid transparent; color: var(--ink-2); font-weight: 560; text-decoration: none; }
+.portal-nav a { display: flex; align-items: center; gap: 0.5rem; min-height: 3rem; padding: 0 0.75rem; border-bottom: 2px solid transparent; color: var(--ink-2); font-weight: 550; text-decoration: none; }
 .portal-nav a:hover { color: var(--ink); }
-.portal-nav a[aria-current] { color: var(--link); border-color: var(--action); font-weight: 640; }
+.portal-nav a[aria-current] { color: var(--link); border-color: var(--action); font-weight: 620; }
 .portal-nav a:focus-visible { outline-offset: -3px; }
 .portal-icon { position: relative; display: grid; }
 .portal-icon .badge-count { top: -5px; right: -9px; display: grid; place-items: center; font-size: 0.6875rem; line-height: 1; }
@@ -20,14 +20,14 @@
 
 /* The answer to "when do I work next", large enough to read at arm's length */
 .next-shift { display: grid; gap: 0.2rem; padding: 1.25rem 1.35rem 1.35rem; border-radius: var(--r-l); background: var(--frame); color: #fff; }
-.next-shift h2 { font-size: 0.9375rem; font-weight: 560; color: var(--frame-ink); }
-.next-day-name { font-size: 1.1875rem; font-weight: 640; }
-.next-time { font-size: clamp(2.25rem, 11vw, 3.25rem); line-height: 1.1; font-weight: 700; letter-spacing: -0.035em; font-stretch: 92%; }
+.next-shift h2 { font-size: 0.9375rem; font-weight: 550; color: var(--frame-ink); }
+.next-day-name { font-size: 1.1875rem; font-weight: 620; }
+.next-time { font-size: clamp(2.25rem, 11vw, 3.25rem); line-height: 1.1; font-weight: 670; letter-spacing: -0.035em; font-stretch: 92%; }
 .next-where { margin-top: 0.4rem; color: var(--frame-ink); }
 .next-where strong { color: #fff; }
 .next-break { display: flex; align-items: center; gap: 0.4rem; margin-top: 0.3rem; color: var(--frame-ink); }
 .next-shift.is-none { background: var(--surface); color: var(--ink); border: 1px solid var(--line); }
-.next-shift.is-none h2 { font-size: 1.0625rem; font-weight: 640; color: inherit; }
+.next-shift.is-none h2 { font-size: 1.0625rem; font-weight: 620; color: inherit; }
 .next-shift.is-none p { color: var(--ink-2); }
 
 /* Marking the hours: one large button for each thing that can be done now */
@@ -35,7 +35,7 @@
 .clock-card h2 { font-size: 1.0625rem; }
 .clock-card.is-running { border: 2px solid var(--good-mark); }
 .clock-card.is-resting { border: 2px solid var(--warn-mark); }
-.clock-time { font-size: clamp(2rem, 9vw, 2.75rem); line-height: 1.2; font-weight: 700; letter-spacing: -0.03em; font-stretch: 92%; }
+.clock-time { font-size: clamp(2rem, 9vw, 2.75rem); line-height: 1.2; font-weight: 670; letter-spacing: -0.03em; font-stretch: 92%; }
 .clock-actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr)); gap: 0.6rem; }
 .clock-note { color: var(--ink-2); font-size: 0.8125rem; }
 .clock-pending { display: flex; align-items: center; gap: 0.4rem; margin-top: 0.4rem; color: var(--warn); }
@@ -47,12 +47,12 @@
 .cover-card.is-confirmed { border-color: var(--good-mark); background: var(--good-soft); }
 .cover-card h2 { display: flex; align-items: center; gap: 0.5rem; font-size: 1.0625rem; }
 .cover-when { display: grid; }
-.cover-when span { font-size: 1.5rem; line-height: 1.25; font-weight: 700; letter-spacing: -0.02em; }
+.cover-when span { font-size: 1.5rem; line-height: 1.25; font-weight: 670; letter-spacing: -0.02em; }
 
 .hours-sum { display: flex; flex-wrap: wrap; gap: 0.75rem 2rem; }
 .hours-sum div { display: grid; }
 .hours-sum dt { color: var(--ink-2); font-size: 0.8125rem; }
-.hours-sum dd { margin: 0; font-size: 1.5rem; font-weight: 680; letter-spacing: -0.02em; }
+.hours-sum dd { margin: 0; font-size: 1.5rem; font-weight: 670; letter-spacing: -0.02em; }
 
 .portal-tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.6rem; }
 .portal-tools .week-pick-label { min-width: 10.5rem; }
@@ -68,22 +68,22 @@
 .my-total { padding: 0 0.25rem; }
 
 .my-month { width: 100%; table-layout: fixed; border-collapse: separate; border-spacing: 3px; }
-.my-month th { padding: 0.25rem 0; font-size: 0.8125rem; font-weight: 560; color: var(--ink-2); }
+.my-month th { padding: 0.25rem 0; font-size: 0.8125rem; font-weight: 550; color: var(--ink-2); }
 .my-month td { padding: 0; vertical-align: top; border-radius: 7px; background: var(--surface); box-shadow: inset 0 0 0 1px var(--line); }
 .my-month td.has-shift { background: var(--action-soft); box-shadow: inset 0 0 0 1px var(--action); }
 .my-month td.is-out { opacity: 0.55; }
 .my-month td.is-today .my-num { background: var(--today); color: var(--action-ink); }
 .my-month a { display: grid; align-content: start; justify-items: center; gap: 0.15rem; min-height: 4rem; padding: 0.25rem 0; color: var(--ink); text-decoration: none; border-radius: 7px; }
 .my-month .icon { color: var(--ink-2); }
-.my-num { position: relative; display: grid; place-items: center; min-width: 1.4rem; height: 1.4rem; border-radius: 1rem; font-size: 0.8125rem; font-weight: 600; }
+.my-num { position: relative; display: grid; place-items: center; min-width: 1.4rem; height: 1.4rem; border-radius: 1rem; font-size: 0.8125rem; font-weight: 620; }
 .my-dot { position: absolute; top: 0; right: -4px; width: 7px; height: 7px; border-radius: 50%; background: var(--warn-mark); }
 .my-short { display: grid; justify-items: center; font-size: 0.75rem; line-height: 1.2; font-stretch: var(--narrow); }
-.my-short b { font-weight: 640; }
-.my-short b + b { font-weight: 500; color: var(--ink-2); }
+.my-short b { font-weight: 620; }
+.my-short b + b { font-weight: 550; color: var(--ink-2); }
 
 .my-cards { display: grid; gap: 0.75rem; }
 .my-text { white-space: pre-wrap; overflow-wrap: anywhere; }
-.fold-panel > summary { font-weight: 660; font-size: 1.0625rem; cursor: pointer; }
+.fold-panel > summary { font-weight: 670; font-size: 1.0625rem; cursor: pointer; }
 .fold-panel:not([open]) { gap: 0; }
 
 @media (max-width: 759px) {
@@ -101,7 +101,7 @@
 .auth-langs { display: flex; flex-wrap: wrap; gap: 0 0.25rem; margin: 0.5rem 0 0 -0.6rem; }
 .auth-langs button { min-height: 2.75rem; padding: 0 0.6rem; border: 0; border-radius: 7px; background: none; color: var(--ink-2); }
 .auth-langs button:hover { background: var(--sunk); color: var(--ink); }
-.auth-langs button[aria-pressed="true"] { color: var(--ink); font-weight: 660; text-decoration: underline; text-underline-offset: 0.3em; }
+.auth-langs button[aria-pressed="true"] { color: var(--ink); font-weight: 670; text-decoration: underline; text-underline-offset: 0.3em; }
 .auth-legal { display: flex; flex-wrap: wrap; gap: 0.25rem 1.25rem; font-size: 0.8125rem; }
 .auth-main .auth-legal { margin-top: 2rem; }
 .auth-legal a { color: var(--ink-2); padding: 0.35rem 0; }

@@ -133,7 +133,7 @@ def build_areas(db: Session, branch: Branch, week_start: date, ignored_shift_ids
     """What each area needs in the week. Without `to_plan`, only to look at it, one that never opens is not an error."""
     settings = {day.week_day: day for day in branch.days_settings}
     by_id, names = {}, {area.id: area.name for area in branch.areas}
-    management = {area.id for area in branch.areas if any(role.is_management for role in area.roles)}
+    management = {area_id for area_id, in db.query(Role.area_id).join(Role.area).filter(Area.branch_id == branch.id, Role.is_management)}
     for area in branch.areas:
         intervals = open_intervals(area, settings, range(7))
         if intervals:

@@ -1,6 +1,6 @@
 // The frame around every screen: side bar, top bar with search, alerts, help and account, and the phone's bar.
-import { post } from "./api.js";
-import { confirmDialog, openDialog } from "./dialogs.js";
+import { askLogout, brandMark } from "./brand.js";
+import { openDialog } from "./dialogs.js";
 import { h, replace } from "./dom.js";
 import { t } from "./i18n.js";
 import { icon } from "./icons.js";
@@ -15,7 +15,6 @@ import { refreshScreen } from "./main.js";
 import { openCoverDialog } from "./views/cover.js";
 import { showTour, startTour } from "./views/tour.js";
 
-export const brandMark = () => h("span", { class: "brand-mark", "aria-hidden": "true" }, h("i"), h("i"), h("i"));
 const roleName = () => (isOwner() ? t("Dueño") : t("Encargado"));
 
 const SIDE_KEY = "gs-side";
@@ -146,13 +145,6 @@ const accountItems = (onLeave) => [
   "-",
   { label: t("Salir"), hint: t("Cierra la sesión en todos los dispositivos"), icon: "logout", run: () => askLogout(onLeave) },
 ];
-
-export function askLogout(onLeave) {
-  confirmDialog({
-    title: t("¿Salir de todos los dispositivos?"), message: t("Salir cierra todas las sesiones de esta cuenta, también en otros teléfonos y computadoras."),
-    confirmLabel: t("Salir"), busyLabel: t("Saliendo…"), action: () => post("/auth/logout").catch((error) => { if (error.status !== 401) throw error; }),
-  }).then((done) => { if (done) onLeave(); });
-}
 
 const helpItems = () => [
   { label: t("Cómo se arma una semana"), icon: "wand", run: () => helpDialog(t("Cómo se arma una semana"), [

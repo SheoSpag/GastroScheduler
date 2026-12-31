@@ -1,11 +1,16 @@
 import { language, listOf, locale, number, t } from "./i18n.js";
 
+const collator = new Intl.Collator(language(), { sensitivity: "base", numeric: true });
+
+let currencyNow = null;
 let moneyFormat;
 let moneyRound;
 let moneyCompact;
 /** The one of the company. Amounts are never converted: this only says which money they are in. */
 export let currencySign = "€";
 export function setCurrency(currency) {
+  if (currency === currencyNow) return;
+  currencyNow = currency;
   const format = (options) => new Intl.NumberFormat(locale(), { style: "currency", currency, currencyDisplay: "narrowSymbol", ...options });
   moneyFormat = format();
   moneyRound = format({ maximumFractionDigits: 0 });
@@ -50,7 +55,7 @@ export function parseDecimal(text) {
 
 export const list = listOf;
 
-export const compareText = (a, b) => String(a ?? "").localeCompare(String(b ?? ""), language(), { sensitivity: "base", numeric: true });
+export const compareText = (a, b) => collator.compare(String(a ?? ""), String(b ?? ""));
 export const byName = (a, b) => compareText(a.name, b.name);
 
 /** For searching: no accents, no case. */

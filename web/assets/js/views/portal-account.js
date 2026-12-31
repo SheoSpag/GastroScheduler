@@ -5,7 +5,7 @@ import { h, replace } from "../dom.js";
 import { checkField, choiceField, selectField } from "../forms.js";
 import { LANGUAGES, language, t, useLanguage } from "../i18n.js";
 import { leaveSession } from "../main.js";
-import { askLogout } from "../shell.js";
+import { askLogout } from "../brand.js";
 import { startSession, store } from "../store.js";
 import { button, pageHead, toast } from "../ui.js";
 import { emailForm, legalLinks, passwordForm } from "./auth.js";

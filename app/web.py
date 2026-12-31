@@ -3,7 +3,10 @@ import hashlib
 import logging
 import mimetypes
 import re
+from base64 import b64encode
 from html import escape
+from pathlib import Path, PurePosixPath
+from posixpath import normpath
 from time import perf_counter
 from uuid import uuid4
 
@@ -77,8 +80,9 @@ class SecurityMiddleware:
             if message["type"] == "http.response.start":
                 started, status = True, message["status"]
                 headers = MutableHeaders(scope=message)
-                kept = headers.get("Cache-Control")  # only _Files says how long something can be kept
-                headers.update({**_headers_for(scope["path"]), "X-Request-ID": name, **({"Cache-Control": kept} if kept else {})})
+                # Only _Files says how long something can be kept, and only the page which scripts are written inside it.
+                own = {key: headers[key] for key in ("Cache-Control", "Content-Security-Policy") if key in headers}
+                headers.update({**_headers_for(scope["path"]), "X-Request-ID": name, **own})
             await send(message)
 
         try:
@@ -111,17 +115,20 @@ class _Files(StaticFiles):
 
     def __init__(self, directory):
         super().__init__(directory=directory, check_dir=False)
+        self.mark = self.page = self.csp = None
         self.look()
 
     async def check_config(self):
         """The API also works without the interface: a missing folder is a 404."""
 
     def look(self):
-        """The mark changes when any file does. It takes some milliseconds, and only the page does it."""
+        """The mark changes when any file does, and then the page is written again. It takes some milliseconds."""
         web = self.directory.parent
         files = sorted((path.relative_to(web).as_posix(), path.stat().st_size, path.stat().st_mtime_ns) for path in web.rglob("*") if path.is_file())
-        self.modules = [name for name, *_ in files if name.startswith("assets/js/") and not name.startswith("assets/js/lang/") and name != "assets/js/theme.js"]
-        self.mark = hashlib.sha256(repr(files).encode()).hexdigest()[:12]
+        mark = hashlib.sha256(repr(files).encode()).hexdigest()[:12]
+        if mark != self.mark:
+            self.page, self.csp = _write_page(web, mark) if (web / "index.html").is_file() else (None, CSP)
+            self.mark = mark
 
     async def get_response(self, path: str, scope):
         mark, rest = MARKED.fullmatch(path).groups()
@@ -131,6 +138,45 @@ class _Files(StaticFiles):
         return response
 
 
+IMPORTS = re.compile(r'^(?:import|export)\b[^;"]*"(\.[^"]+)"', re.M)
+
+def _modules(folder: Path, *names: str) -> set[str]:
+    """Those files and all that they import when they load, from the folder of the scripts."""
+    found, pending = set(), list(names)
+    while pending:
+        name = pending.pop()
+        file = folder / name
+        if name in found or not file.is_file():
+            continue
+        found.add(name)
+        pending += [normpath(f"{PurePosixPath(name).parent}/{other}") for other in IMPORTS.findall(file.read_text(encoding="utf-8"))]
+    return found
+
+
+def _write_page(web: Path, mark: str) -> tuple[str, str]:
+    """
+    index.html with the addresses of this version, and its CSP. The modules are announced, so the browser asks for all of
+    them at once; those of only one kind of account, by first.js, which knows whose browser it is. The classic scripts
+    are needed before anything is drawn or asked for: they go inside the page, and the browser accepts them by their hash.
+    """
+    js = web / "assets" / "js"
+    page, hashes = (web / "index.html").read_text(encoding="utf-8"), []
+    core = _modules(js, "start.js", "main.js")
+    links = "".join(f'  <link rel="modulepreload" href="/assets/js/{name}">\n' for name in sorted(core))
+    sides = "".join(f' data-{side}="{" ".join(sorted(_modules(js, f"views/for-{side}.js") - core))}"' for side in ("managers", "employees"))
+
+    def inside(tag):
+        code = (js / tag[1]).read_text(encoding="utf-8")
+        hashes.append(b64encode(hashlib.sha256(code.encode()).digest()).decode())
+        return f"<script{tag[2]}>{code}</script>"
+
+    page = page.replace("</head>", f"{links}</head>").replace(' data-folder="', f'{sides} data-folder="').replace('"/assets/', f'"/assets/v-{mark}/')
+    page = CLASSIC.sub(inside, page)
+    allowed = "".join(f" 'sha256-{value}'" for value in hashes)
+    return page, CSP.replace("script-src 'self'", f"script-src 'self'{allowed}")
+
+
+CLASSIC = re.compile(r'<script src="[^"]*/js/(\w+\.js)"([^>]*)></script>')
 MARKED = re.compile(r"(?:v-([0-9a-f]{12})[\\/])?(.*)", re.S)
 
 
@@ -140,18 +186,14 @@ def add_interface(app: FastAPI):
 
     @app.get("/", include_in_schema=False)
     def get_interface(request: Request):
-        """The page, with the addresses of this version and every module announced: the browser asks for all of them at once."""
-        try:
-            page = (folder / "index.html").read_text(encoding="utf-8")
-        except FileNotFoundError:
-            raise HTTPException(404) from None
-        files.look()
-        headers = {"ETag": f'"{files.mark}"'}
+        if not settings.production:  # there, a new version is a new server
+            files.look()
+        if files.page is None:
+            raise HTTPException(404)
+        headers = {"ETag": f'"{files.mark}"', "Content-Security-Policy": files.csp}
         if files.mark in request.headers.get("if-none-match", ""):
             return Response(status_code=304, headers=headers)
-        links = "".join(f'  <link rel="modulepreload" href="/{name}">\n' for name in files.modules)
-        page = page.replace("</head>", f"{links}</head>").replace('"/assets/', f'"/assets/v-{files.mark}/')
-        return Response(page, media_type="text/html", headers=headers)
+        return Response(files.page, media_type="text/html", headers=headers)
 
     @app.get("/sw.js", include_in_schema=False)
     def get_notices_script():

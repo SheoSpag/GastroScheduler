@@ -42,6 +42,7 @@ export function setBranches(branches) {
 
 export function clearSession() {
   forgetRecent();
+  window.gsFirst?.forget();
   store.draftsOwner = store.me?.id ?? store.draftsOwner;
   store.me = null;
   store.branches = [];

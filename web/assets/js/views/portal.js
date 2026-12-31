@@ -3,7 +3,7 @@ import { get, post } from "../api.js";
 import { h, replace } from "../dom.js";
 import { t } from "../i18n.js";
 import { icon } from "../icons.js";
-import { brandMark } from "../shell.js";
+import { brandMark } from "../brand.js";
 import { store } from "../store.js";
 
 /** The hours only where people mark them. */

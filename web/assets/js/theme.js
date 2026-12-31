@@ -1,4 +1,4 @@
-// Classic script loaded in <head>: sets the theme before the first paint.
+// Classic script that the server writes inside the page: sets the theme before the first paint.
 (function () {
   const KEY = "gs-theme";
   const system = window.matchMedia("(prefers-color-scheme: dark)");

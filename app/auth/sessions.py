@@ -4,7 +4,7 @@ from urllib.parse import urlsplit
 
 from fastapi import Depends, Request, Response, status
 from fastapi.security import OAuth2PasswordBearer
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, joinedload
 
 from app.auth.jwt_auth import ACCESS, create_access_token, read_token, session_minutes
 from app.auth.scope import forbidden
@@ -67,7 +67,7 @@ def get_session_account(request: Request, db: DB, _: Annotated[str | None, Depen
     if token is None:
         token = request.cookies.get(cookie_name(), "")
     claims = read_token(token, ACCESS)
-    account = db.get(Account, int(claims["sub"])) if claims else None
+    account = db.get(Account, int(claims["sub"]), options=[joinedload(Account.company)]) if claims else None
     if not account or not account.is_active or account.token_version != claims.get("version"):
         raise not_authenticated()
     if account.company.is_suspended:

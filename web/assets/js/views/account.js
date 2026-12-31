@@ -2,7 +2,7 @@
 import { h, replace } from "../dom.js";
 import { choiceField, selectField } from "../forms.js";
 import { leaveSession } from "../main.js";
-import { askLogout } from "../shell.js";
+import { askLogout } from "../brand.js";
 import { currentBranch, isOwner, startSession, store } from "../store.js";
 import { button, toast } from "../ui.js";
 import { patch } from "../api.js";

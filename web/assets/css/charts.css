@@ -3,7 +3,7 @@
 .chart-plot svg { display: block; width: 100%; }
 .chart-plot:focus-visible { outline-offset: 4px; }
 .chart text { fill: var(--ink-2); font-size: 0.75rem; font-stretch: var(--narrow); }
-.chart .chart-value { fill: var(--ink); font-weight: 640; }
+.chart .chart-value { fill: var(--ink); font-weight: 620; }
 .chart .grid-line { stroke: var(--grid); stroke-width: 1; }
 .chart .base-line { stroke: var(--line-2); stroke-width: 1; }
 .chart .mark { fill: var(--c, var(--action)); }

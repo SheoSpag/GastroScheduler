@@ -4,7 +4,7 @@
 .filter-group { display: flex; flex-wrap: wrap; gap: 0.3rem; }
 .filter { display: inline-flex; align-items: center; gap: 0.4rem; min-height: 2.25rem; padding: 0 0.7rem; border: 1px solid transparent; border-radius: 7px; background: none; }
 .filter:hover { background: var(--sunk); }
-.filter[aria-pressed="true"] { background: var(--surface); border-color: var(--line-2); font-weight: 640; box-shadow: var(--shade); }
+.filter[aria-pressed="true"] { background: var(--surface); border-color: var(--line-2); font-weight: 620; box-shadow: var(--shade); }
 .week-body { display: grid; gap: 0.9rem; }
 .week-body > * { min-width: 0; }
 
@@ -32,16 +32,16 @@
 .day-open:hover { background: var(--action-soft); }
 .day-open:focus-visible { outline-offset: -3px; }
 .corner { vertical-align: middle !important; padding: 0 0.9rem !important; color: var(--ink-2); font-size: 0.8125rem; font-stretch: 100%; }
-.day-name { display: flex; align-items: baseline; gap: 0.3rem; padding: 0.35rem 0.6rem 0; font-weight: 500; color: var(--ink-2); font-stretch: 100%; white-space: nowrap; }
-.day-name strong { font-size: 1.125rem; line-height: 1; font-weight: 680; color: var(--ink); }
+.day-name { display: flex; align-items: baseline; gap: 0.3rem; padding: 0.35rem 0.6rem 0; font-weight: 550; color: var(--ink-2); font-stretch: 100%; white-space: nowrap; }
+.day-name strong { font-size: 1.125rem; line-height: 1; font-weight: 670; color: var(--ink); }
 .day-month { font-size: 0.8125rem; }
 .is-today .day-name, .is-today .day-name strong { color: var(--link); }
-.today-tag { margin-left: auto; padding: 0.05rem 0.4rem; border-radius: 3px; background: var(--today); color: var(--action-ink); font-size: 0.75rem; font-weight: 640; }
+.today-tag { margin-left: auto; padding: 0.05rem 0.4rem; border-radius: 3px; background: var(--today); color: var(--action-ink); font-size: 0.75rem; font-weight: 620; }
 .closed-tag { display: block; height: 1.4rem; padding: 0.1rem 0.6rem; text-align: left; font-size: 0.8125rem; color: var(--ink-2); }
 .ticks { position: relative; display: block; height: 1.4rem; }
-.tick { position: absolute; left: var(--at); bottom: 0.15rem; transform: translateX(-50%); font-size: 0.6875rem; font-weight: 500; color: var(--ink-2); }
+.tick { position: absolute; left: var(--at); bottom: 0.15rem; transform: translateX(-50%); font-size: 0.6875rem; font-weight: 550; color: var(--ink-2); }
 .tick-first { transform: none; margin-left: 0.15rem; }
-.tick-midnight { font-weight: 700; color: var(--ink); }
+.tick-midnight { font-weight: 670; color: var(--ink); }
 
 .lane { position: relative; padding: 0; background: linear-gradient(to right, transparent var(--midnight), var(--night) var(--midnight)); border-bottom: 1px solid var(--line); border-left: 1px solid var(--line); }
 thead .lane { background: var(--surface) !important; }
@@ -54,7 +54,7 @@ tfoot th { font-size: 0.8125rem; color: var(--ink-2); vertical-align: top; }
 .cover > tr > * { background-color: color-mix(in srgb, var(--bg) 55%, var(--surface)); }
 .cover tr:last-child > * { border-bottom-color: var(--line-2) !important; }
 
-.row-name { display: flex; align-items: center; gap: 0.4rem; font-weight: 600; font-stretch: 94%; min-width: 0; }
+.row-name { display: flex; align-items: center; gap: 0.4rem; font-weight: 620; font-stretch: 94%; min-width: 0; }
 .row-name a { color: inherit; text-decoration: none; }
 .row-name a:hover { text-decoration: underline; }
 .row-person { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 0 0.6rem; }
@@ -72,10 +72,10 @@ tfoot th { font-size: 0.8125rem; color: var(--ink-2); vertical-align: top; }
 .strip-staff { height: var(--height); background: var(--tint); border-top: 2px solid var(--c); }
 .strip-missing { height: var(--height); background: repeating-linear-gradient(135deg, var(--bad-mark) 0 3px, transparent 3px 6px); border: 1px solid var(--bad-mark); }
 .is-blank .strip-missing { background: none; border: 1px dashed var(--control); }
-.short-tag { color: var(--bad); font-size: 0.8125rem; font-weight: 660; white-space: nowrap; }
-.over-tag { color: var(--warn); font-size: 0.8125rem; font-weight: 560; white-space: nowrap; }
+.short-tag { color: var(--bad); font-size: 0.8125rem; font-weight: 670; white-space: nowrap; }
+.over-tag { color: var(--warn); font-size: 0.8125rem; font-weight: 550; white-space: nowrap; }
 .cover-cell .short-tag, .cover-cell .over-tag { position: absolute; left: 0.5rem; top: 0.05rem; }
-.is-blank .short-tag { color: var(--ink-2); font-weight: 500; }
+.is-blank .short-tag { color: var(--ink-2); font-weight: 550; }
 
 /* Shifts: hours and role on a card */
 .slot { position: relative; padding: 3px; }
@@ -89,7 +89,7 @@ tfoot th { font-size: 0.8125rem; color: var(--ink-2); vertical-align: top; }
 .bar { position: absolute; bottom: 0; height: 6px; left: var(--start); width: var(--width); overflow: hidden; border-radius: 2px 2px 0 0; background: var(--c); }
 .bar-night { position: absolute; inset: 0 0 0 auto; width: var(--width); background: repeating-linear-gradient(135deg, var(--t) 0 2px, transparent 2px 4px); }
 .shift-text { display: grid; align-content: center; height: 100%; padding: 0 0.4rem 0 0.45rem; }
-.shift-time { display: flex; align-items: center; gap: 0.25rem; font-weight: 660; font-size: 0.8125rem; line-height: 1.25; white-space: nowrap; }
+.shift-time { display: flex; align-items: center; gap: 0.25rem; font-weight: 670; font-size: 0.8125rem; line-height: 1.25; white-space: nowrap; }
 .shift-time .icon { color: var(--bad); }
 .shift-role { display: flex; align-items: center; gap: 0.3rem; max-width: 100%; font-size: 0.75rem; line-height: 1.25; min-width: 0; color: color-mix(in srgb, var(--ink) 82%, var(--tint)); }
 .shift.is-faded { background: none; border-color: var(--line); color: var(--ink-2); }
@@ -127,7 +127,7 @@ td.is-saving > * { opacity: 0.45; }
 
 /* A month at a glance */
 .month { width: 100%; table-layout: fixed; border-collapse: separate; border-spacing: 0; }
-.month th { padding: 0.55rem 0.6rem; border-bottom: 1px solid var(--line-2); text-align: left; font-size: 0.8125rem; font-weight: 580; color: var(--ink-2); }
+.month th { padding: 0.55rem 0.6rem; border-bottom: 1px solid var(--line-2); text-align: left; font-size: 0.8125rem; font-weight: 620; color: var(--ink-2); }
 .month td { padding: 0; border-bottom: 1px solid var(--line); vertical-align: top; }
 .month td + td { border-left: 1px solid var(--line); }
 .month tr:last-child td { border-bottom: 0; }
@@ -135,8 +135,8 @@ td.is-saving > * { opacity: 0.45; }
 .month-day:hover { background: var(--action-soft); }
 .month-day:focus-visible { outline-offset: -2px; }
 .month-day.is-out { color: var(--ink-2); background: color-mix(in srgb, var(--bg) 60%, var(--surface)); }
-.month-num { display: flex; align-items: center; justify-content: space-between; font-weight: 660; }
-.month-num b { display: inline-grid; place-items: center; min-width: 1.6rem; height: 1.6rem; margin: -0.2rem 0 0 -0.3rem; border-radius: 1rem; font-weight: 660; }
+.month-num { display: flex; align-items: center; justify-content: space-between; font-weight: 670; }
+.month-num b { display: inline-grid; place-items: center; min-width: 1.6rem; height: 1.6rem; margin: -0.2rem 0 0 -0.3rem; border-radius: 1rem; font-weight: 670; }
 .is-today .month-num b { background: var(--today); color: var(--action-ink); }
 .month-areas { display: flex; flex-wrap: wrap; gap: 0.2rem 0.5rem; }
 .month-areas span.pair { display: inline-flex; align-items: center; gap: 0.25rem; font-size: 0.8125rem; }
@@ -163,7 +163,7 @@ td.is-saving > * { opacity: 0.45; }
 .day-flag:not(:empty) { position: absolute; top: -5px; right: -3px; display: grid; place-items: center; width: 1.05rem; height: 1.05rem; border-radius: 50%; background: var(--bad); color: var(--bad-ink); font-size: 0.75rem; font-weight: 800; }
 .day-title { font-size: 1.125rem; }
 .day-closed { color: var(--ink-2); }
-.short-note { display: flex; align-items: center; gap: 0.6rem; min-height: 2.75rem; padding: 0.4rem 0.9rem; border-radius: var(--r-l); background: var(--bad-soft); color: var(--bad); font-weight: 600; text-decoration: none; }
+.short-note { display: flex; align-items: center; gap: 0.6rem; min-height: 2.75rem; padding: 0.4rem 0.9rem; border-radius: var(--r-l); background: var(--bad-soft); color: var(--bad); font-weight: 620; text-decoration: none; }
 .short-note .text-link { text-decoration: underline; }
 .day-axis .ticks { height: 1.35rem; }
 
@@ -182,7 +182,7 @@ button.hour-row:not(:disabled):hover { background: var(--sunk); }
 .hour-area { padding-top: 0.35rem; border-top: 1px solid var(--line); }
 .hour-name { display: flex; align-items: center; gap: 0.5rem; min-width: 0; }
 .hour-name > :last-child:not(:first-child) { margin-left: auto; }
-.hour-head { font-weight: 640; min-height: 3.25rem; }
+.hour-head { font-weight: 620; min-height: 3.25rem; }
 .hour-head .track { height: 2.5rem; }
 .hour-head .strip { inset: 0.2rem 0 0; }
 .hour-row:not(.hour-head) .hour-name { padding-left: 0.25rem; font-size: 0.875rem; }
@@ -238,7 +238,7 @@ button.hour-row:not(:disabled):hover { background: var(--sunk); }
 .gen { display: flex; align-items: flex-start; gap: 1.25rem; padding: 1rem 1.25rem; border: 1px solid var(--line); border-radius: var(--r-l); background: var(--surface); }
 .gen-text { display: grid; gap: 0.5rem; flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .gen-text > p { max-width: 78ch; }
-.gen-seconds { color: var(--ink-2); font-weight: 500; }
+.gen-seconds { color: var(--ink-2); font-weight: 550; }
 .gen-running { align-items: center; }
 .gen-running .gen-text p { min-height: 1.45em; color: var(--ink-2); }
 .gen-rails { flex: none; display: grid; gap: 5px; width: 5rem; }
@@ -301,9 +301,9 @@ button.hour-row:not(:disabled):hover { background: var(--sunk); }
 .swap-list li { display: grid; gap: 0.2rem; padding: 0.75rem 0.9rem; border: 1px solid var(--line); border-radius: var(--r); }
 .swap-list .person { margin-bottom: 0.2rem; }
 .swap-list del { color: var(--ink-2); }
-.swap-list ins { text-decoration: none; font-weight: 560; }
+.swap-list ins { text-decoration: none; font-weight: 550; }
 .change-line del { color: var(--ink-2); }
-.change-line ins { text-decoration: none; color: var(--ink); font-weight: 560; }
+.change-line ins { text-decoration: none; color: var(--ink); font-weight: 550; }
 
 /* Rush hours of an area */
 .peak-rows { display: grid; gap: 0.75rem; }
@@ -312,7 +312,7 @@ button.hour-row:not(:disabled):hover { background: var(--sunk); }
 .day-chips label { position: relative; }
 .day-chips input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
 .day-chips span { display: grid; place-items: center; min-width: 2.9rem; min-height: 2.5rem; padding: 0 0.5rem; border: 1px solid var(--control); border-radius: 7px; }
-.day-chips input:checked + span { background: var(--action); border-color: var(--action); color: var(--action-ink); font-weight: 640; }
+.day-chips input:checked + span { background: var(--action); border-color: var(--action); color: var(--action-ink); font-weight: 620; }
 .day-chips input:focus-visible + span { outline: 3px solid var(--focus, currentColor); outline-offset: 2px; }
 .peak-times { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
 .peak-times input[type="time"] { width: 7.5rem; }
@@ -328,11 +328,11 @@ button.hour-row:not(:disabled):hover { background: var(--sunk); }
 .emoji-field > summary::-webkit-details-marker { display: none; }
 .emoji-field[open] > summary { border-radius: 7px 7px 0 0; }
 .emoji-now { display: grid; place-items: center; width: 2.25rem; height: 2.25rem; font-family: var(--emoji); font-size: 1.5rem; line-height: 1; }
-.emoji-change { margin-left: auto; color: var(--link); font-weight: 600; }
+.emoji-change { margin-left: auto; color: var(--link); font-weight: 620; }
 .emoji-options { display: flex; flex-wrap: wrap; gap: 0.25rem; padding: 0.6rem; border: 1px solid var(--line-2); border-top: 0; border-radius: 0 0 7px 7px; }
 .emoji-options label { position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 0.4rem; min-width: 2.75rem; height: 2.75rem; border: 1px solid transparent; border-radius: 7px; font-family: var(--emoji); font-size: 1.375rem; line-height: 1; cursor: pointer; }
 .emoji-options label.is-auto { padding: 0 0.7rem; border-color: var(--line-2); }
-.emoji-options label.is-auto span:last-child { font: 560 0.8125rem var(--font); }
+.emoji-options label.is-auto span:last-child { font: 550 0.8125rem var(--font); }
 .emoji-options label:hover { background: var(--sunk); }
 .emoji-options label:has(:checked) { border-color: var(--action); background: var(--action-soft); }
 .emoji-options label:has(:focus-visible) { outline: 2px solid var(--focus); outline-offset: 2px; }

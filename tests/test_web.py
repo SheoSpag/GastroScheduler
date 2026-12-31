@@ -1,5 +1,7 @@
 """Headers, protection against CSRF, errors, and the files of the interface."""
+import hashlib
 import re
+from base64 import b64encode
 
 import pytest
 from fastapi.testclient import TestClient
@@ -186,6 +188,39 @@ def test_files_are_kept_until_the_version_changes(folder):
     assert changed[0] != addresses[0]
     assert browser.get(base + "js/main.js").headers["cache-control"] == "no-cache"
     assert browser.get(changed[1]).headers["cache-control"].endswith("immutable")
+
+
+def test_the_first_scripts_go_inside_the_page(browser):
+    """And nothing else that is written in the page can run: the browser only accepts those hashes."""
+    page = browser.get("/")
+    inside = re.findall(r"<script(?: data-[^>]*)?>(.+?)</script>", page.text, re.S)
+    hashes = [f"'sha256-{b64encode(hashlib.sha256(code.encode()).digest()).decode()}'" for code in inside]
+    assert len(inside) == 2 and page.text.count("<script") == 3  # the other one is the module
+    assert page.headers["content-security-policy"] == CSP.replace("script-src 'self'", " ".join(["script-src 'self'", *hashes]))
+    assert browser.get("/", headers={"If-None-Match": page.headers["etag"]}).headers["content-security-policy"] == page.headers["content-security-policy"]
+
+
+def test_the_page_announces_what_each_kind_of_account_needs(browser):
+    page = browser.get("/").text
+    core = {address.split("/js/")[1] for address in re.findall(r'rel="modulepreload" href="([^"]+)"', page)}
+    sides = {name: set(re.search(rf' data-{name}="([^"]+)"', page)[1].split()) for name in ("managers", "employees")}
+    assert {"start.js", "main.js", "views/auth.js"} <= core
+    assert "views/week.js" in sides["managers"] and "views/portal.js" in sides["employees"]
+    assert not core & (sides["managers"] | sides["employees"])
+    assert "views/week.js" not in sides["employees"] and "views/portal.js" not in sides["managers"]
+    base = re.search(r' data-folder="([^"]+)"', page)[1]
+    for name in core | sides["managers"] | sides["employees"]:
+        assert browser.get(base + name).headers["cache-control"].endswith("immutable"), name
+
+
+def test_in_production_the_page_is_written_once(folder, monkeypatch):
+    (folder / "web" / "assets" / "js").mkdir(parents=True)
+    (folder / "web" / "index.html").write_text("<head></head>one")
+    monkeypatch.setattr(settings, "production", True)
+    monkeypatch.setattr(settings, "public_base_url", SITE)
+    browser = TestClient(create_app(), base_url=SITE)
+    (folder / "web" / "index.html").write_text("<head></head>another")
+    assert browser.get("/").text.endswith("one")
 
 
 def test_the_api_works_without_the_interface(folder):
