@@ -4,7 +4,7 @@ from secrets import randbelow
 from unicodedata import normalize
 
 from fastapi import status
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, object_session
 
 from app.auth.jwt_auth import CHANGE_EMAIL, INVITATION, RESET_PASSWORD, VERIFY_EMAIL, password_mark, read_token
 from app.auth.scope import get_visible, lock_row
@@ -17,6 +17,7 @@ from app.exceptions.customError import CustomError
 from app.mail.outbox import queue_mail
 from app.models import Account, Branch, Company, Employee
 from app.models.account import EMPLOYEE, MANAGER, OWNER
+from app.push import unsubscribe
 from app.schemas.account import ManagerCreate, ManagerUpdate, Signup
 from app.utils.clock import today, utcnow
 
@@ -41,6 +42,8 @@ def set_password(account: Account, password: str, must_change: bool = False):
 
 def end_sessions(account: Account):
     account.token_version = Account.token_version + 1  # added by the database, so that none is lost
+    if db := object_session(account):
+        unsubscribe(db, account)  # nor do they get notices any more where they had logged in
 
 
 def authenticate(db: Session, email: str, password: str):
@@ -61,7 +64,7 @@ def create_company_with_owner(db: Session, data: Signup):
     company = Company(name=data.company_name, time_zone=data.time_zone, currency=data.currency)
     if settings.trial_days:
         company.subscription, company.paid_until = "trial", today(company) + timedelta(days=settings.trial_days)
-    owner = Account(email=data.email, hashed_password=hash_password(data.password), role=OWNER, company=company)
+    owner = Account(email=data.email, hashed_password=hash_password(data.password), role=OWNER, company=company, language=data.language)
     db.add(owner)
     if settings.mail_enabled:
         queue_mail(db, owner, "verify_email")
@@ -248,7 +251,7 @@ def create_manager(db: Session, owner: Account, data: ManagerCreate):
     password = temporary_password()
     manager = Account(
         email=data.email, hashed_password=hash_password(password), role=MANAGER,
-        company_id=owner.company_id, branch_id=data.branch_id, must_change_password=True, tour_pending=True,
+        company_id=owner.company_id, branch_id=data.branch_id, must_change_password=True, tour_pending=True, language=owner.language,
     )
     db.add(manager)
     queue_mail(db, manager, "verify_email")

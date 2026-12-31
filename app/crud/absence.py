@@ -58,14 +58,15 @@ def set_absences(db: Session, account: Account, branch_id: int, update: Absences
     before, made = {}, {}
     for day in update.days:
         if lock := locks.get((day.employee_id, day.date)):
-            before[day.employee_id, day.date] = {"lock_reason": lock.lock_reason, "note": lock.note, "request_id": lock.request_id}
+            before[day.employee_id, day.date] = {"lock_reason": lock.lock_reason, "note": lock.note, "request_id": lock.request_id, "missed_minutes": lock.missed_minutes}
             db.delete(lock)
     db.flush()  # a new absence never has the number of the one that was seen
     for day in update.days:
         if day.absence:
-            new = day.absence
+            new, old = day.absence, before.get((day.employee_id, day.date))
             made[day.employee_id, day.date] = Lock(
                 employee_id=day.employee_id, locked_date=day.date, note=new.note, request_id=new.request_id,
+                missed_minutes=new.missed_minutes if new.missed_minutes is not None else old and old["missed_minutes"],  # changing why does not change how much
                 lock_reason=new.lock_reason or null(),  # some old ones have none, and a plain None would be given the default
             )
     db.add_all(made.values())

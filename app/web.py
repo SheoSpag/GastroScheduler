@@ -21,7 +21,7 @@ logger = logging.getLogger(__name__)
 
 CSP = (
     "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; "
-    "manifest-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+    "manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
 )
 # Swagger UI and ReDoc, which only exist in development, come from a CDN and have inline code.
 DOCS_CSP = (
@@ -36,7 +36,7 @@ HEADERS = {
     "Referrer-Policy": "same-origin",
     "Cross-Origin-Opener-Policy": "same-origin",
     "Cross-Origin-Resource-Policy": "same-origin",
-    "Permissions-Policy": "camera=(), geolocation=(), microphone=(), payment=()",
+    "Permissions-Policy": "camera=(), geolocation=(self), microphone=(), payment=()",
 }
 
 # On Windows any program can change these in the registry, and browsers reject scripts with another type.
@@ -49,7 +49,7 @@ for extension, mime_type in {
 
 def _headers_for(path: str):
     in_docs = not settings.production and path in ("/docs", "/redoc")
-    is_file = path == "/" or path.startswith("/assets/")
+    is_file = path in ("/", "/sw.js") or path.startswith("/assets/")
     headers = {
         **HEADERS,
         "Content-Security-Policy": DOCS_CSP if in_docs else CSP,
@@ -152,5 +152,13 @@ def add_interface(app: FastAPI):
         links = "".join(f'  <link rel="modulepreload" href="/{name}">\n' for name in files.modules)
         page = page.replace("</head>", f"{links}</head>").replace('"/assets/', f'"/assets/v-{files.mark}/')
         return Response(page, media_type="text/html", headers=headers)
+
+    @app.get("/sw.js", include_in_schema=False)
+    def get_notices_script():
+        """What shows the notices while the application is closed. A browser only accepts it from here, for the whole site."""
+        try:
+            return Response((folder / "sw.js").read_bytes(), media_type="text/javascript")
+        except FileNotFoundError:
+            raise HTTPException(404) from None
 
     app.mount("/assets", files, name="assets")

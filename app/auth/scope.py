@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 
 from app.db.errors import LOCKED, error_code
 from app.exceptions.customError import CustomError
-from app.models import Account, Announcement, Area, Branch, Company, DaySettings, Employee, Lock, Role, ScheduleVersion, SetupGuide, Shift, TimeOffRequest
+from app.models import Account, Announcement, Area, Branch, Company, CoverRequest, DaySettings, Employee, Lock, Role, ScheduleVersion, SetupGuide, Shift, TimeEntry, TimeOffRequest
 from app.models.account import MANAGER, OWNER
 
 # How to get from each table to its branch. A shift belongs to the branch where it is worked.
@@ -24,8 +24,10 @@ PATH_TO_BRANCH = {
     ScheduleVersion: (ScheduleVersion.branch,),
     Announcement: (Announcement.branch,),
     SetupGuide: (SetupGuide.branch,),
+    TimeEntry: (TimeEntry.branch,),
+    CoverRequest: (CoverRequest.branch,),
 }
-NAMES = {DaySettings: "Day settings", TimeOffRequest: "Request", ScheduleVersion: "Version"}
+NAMES = {DaySettings: "Day settings", TimeOffRequest: "Request", ScheduleVersion: "Version", TimeEntry: "Time entry", CoverRequest: "Request"}
 
 
 def not_found(model):

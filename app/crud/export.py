@@ -2,10 +2,11 @@
 from sqlalchemy.orm import Session
 
 from app.models import (
-    Account, Announcement, Area, AuditEntry, Branch, Company, DaySettings, Employee, Lock, Notification, PublishedShift, Role, ScheduleVersion, SetupGuide, Shift, TimeOffRequest,
+    Account, Announcement, Area, AuditEntry, Branch, Company, CoverAnswer, CoverRequest, DaySettings, Employee, Lock, Notification, PublishedShift, PushSubscription, Role, ScheduleVersion,
+    SetupGuide, Shift, TimeEntry, TimeOffRequest,
 )
 
-SECRET = {"hashed_password", "token_version"}
+SECRET = {"hashed_password", "token_version", "endpoint", "public_key", "secret"}  # with those of a telephone, somebody could write to it
 # What the portal does not show to the person: what they earn, and what somebody else wrote that they prefer.
 INTERNAL = ("pay_type", "hourly_wage", "monthly_salary", "preferred_role_id", "preferred_days", "preferred_band", "management_mode")
 
@@ -15,6 +16,9 @@ def _row(row, *without):
 
 def _rows(query, *without):
     return [_row(row, *without) for row in query]
+
+def _time(query):
+    return [{**_row(entry), "breaks": _rows(entry.breaks, "id", "entry_id")} for entry in query.order_by(TimeEntry.id)]
 
 def export_employee(db: Session, employee: Employee, by_themselves: bool = False):
     """
@@ -32,6 +36,12 @@ def export_employee(db: Session, employee: Employee, by_themselves: bool = False
         "requests": _rows(db.query(TimeOffRequest).filter(TimeOffRequest.employee_id == employee.id).order_by(TimeOffRequest.id)),
         "notifications": _rows(db.query(Notification).filter(Notification.account_id == account.id).order_by(Notification.id)) if account else [],
     }
+    data["worked_time"] = _time(db.query(TimeEntry).filter(TimeEntry.employee_id == employee.id))
+    data["cover_answers"] = [
+        {**_row(answer), "date": request.date, "start": request.start_date_time, "end": request.end_date_time, "area": request.area_name}
+        for answer, request in db.query(CoverAnswer, CoverRequest).join(CoverAnswer.request).filter(CoverAnswer.employee_id == employee.id).order_by(CoverAnswer.id)
+    ]
+    data["devices_with_notices"] = _rows(db.query(PushSubscription).filter(PushSubscription.account_id == account.id)) if account else []
     if by_themselves:
         data["not_included"] = "Pay, preferences, drafts and internal notes. The company can give you the complete copy."
     else:
@@ -59,6 +69,11 @@ def export_company(db: Session, account: Account):
         "shifts": _rows(db.query(Shift).filter(Shift.employee_id.in_(employees)).order_by(Shift.id)),
         "schedule_versions": _rows(db.query(ScheduleVersion).filter(ScheduleVersion.id.in_(versions)).order_by(ScheduleVersion.id)),
         "published_shifts": _rows(db.query(PublishedShift).filter(PublishedShift.version_id.in_(versions)).order_by(PublishedShift.id)),
+        "worked_time": _time(db.query(TimeEntry).filter(TimeEntry.branch_id.in_(branches))),
+        "cover_requests": [
+            {**_row(request), "answers": _rows(request.answers, "id", "request_id")}
+            for request in db.query(CoverRequest).filter(CoverRequest.branch_id.in_(branches)).order_by(CoverRequest.id)
+        ],
         "announcements": _rows(db.query(Announcement).filter(Announcement.branch_id.in_(branches)).order_by(Announcement.id)),
         "setup_guides": _rows(db.query(SetupGuide).filter(SetupGuide.branch_id.in_(branches)).order_by(SetupGuide.branch_id)),
         "activity": _rows(db.query(AuditEntry).filter(AuditEntry.company_id == company_id).order_by(AuditEntry.id)),

@@ -10,6 +10,7 @@ class Signup(BaseModel):
     password: NewPassword
     time_zone: TimeZone = "Europe/Berlin"
     currency: Currency = "EUR"
+    language: Language = "es"
 
 class Login(BaseModel):
     email: LoginName
@@ -62,6 +63,7 @@ class AuthConfig(BaseModel):
     signup_enabled: bool
     email_verification: bool
     support_email: Optional[str] = None
+    push_key: Optional[str] = None  # to accept notices in a browser, if they are in use
     links: dict[str, str] = {}  # what the law asks to publish: privacy, imprint and terms
 
 class Token(BaseModel):

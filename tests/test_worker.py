@@ -123,17 +123,19 @@ def test_if_the_change_is_undone_nothing_is_sent(db, account, emails):
     assert emails == [] and db.query(Mail).count() == 0
 
 
+LANGUAGES = ("es", "en", "de", "tr", "it")
+
 def test_every_text_in_every_language(db, account):
-    data = {"title": "T <b>", "week_start": "2027-01-04", "dates": ["2027-01-05"], "first": "2027-01-05", "last": "2027-01-06", "new_email": "b@example.com"}
+    data = {"title": "T <b>", "week_start": "2027-01-04", "dates": ["2027-01-05"], "first": "2027-01-05", "last": "2027-01-06", "new_email": "b@example.com", "start": "2027-01-04T17:00:00", "end": "2027-01-04T23:00:00", "area": "http://evil.example", "name": "www.evil.example"}
     account.company.name = "Bar <script> http://evil.example www.evil.example"
     for kind in TEXTS:
-        for language in ("es", "en", "de"):
+        for language in LANGUAGES:
             account.language = language
             subject, plain, html = render(kind, account, data)
             assert "{" not in subject + plain + html and "\n" not in subject
             assert "<script>" not in html and "http://evil" not in plain and "www.evil" not in plain
-            assert settings.public_base_url in plain or kind in ("email_changed", "access_removed")
-        assert set(TEXTS[kind]) == {"es", "en", "de"}
+            assert settings.public_base_url in plain or kind in ("email_changed", "access_removed", "cover_closed")
+        assert set(TEXTS[kind]) == set(LANGUAGES)
 
 
 def test_cleaning(db, account, emails):

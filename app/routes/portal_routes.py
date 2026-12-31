@@ -2,14 +2,17 @@
 from datetime import date
 from typing import Annotated, List
 
-from fastapi import APIRouter, Query, status
+from fastapi import APIRouter, Query, Request, status
 
+from app.auth.rate_limit import client_address
 from app.auth.sessions import DB, CurrentEmployee
-from app.crud import announcement as announcements, notification as notifications, portal, request as requests
+from app.crud import announcement as announcements, clock, cover, notification as notifications, portal, request as requests
 from app.crud.export import export_employee
 from app.schemas.account import Me
 from app.schemas.announcement import AnnouncementOut
+from app.schemas.clock import OwnClock, Position, TimeEntryOut
 from app.schemas.common import Limit, PathId, Skip
+from app.schemas.cover import CoverReply, OwnCover
 from app.schemas.portal import NotificationOut, OwnAbsence, OwnShift, PreferencesUpdate, PublishedWeek
 from app.schemas.request import RequestCreate, RequestOut
 
@@ -40,6 +43,40 @@ def create_request(data: RequestCreate, account: CurrentEmployee, db: DB):
 @router.post("/requests/{request_id}/cancel", response_model=RequestOut)
 def cancel_request(request_id: PathId, account: CurrentEmployee, db: DB):
     return requests.cancel_request(db, account, request_id)
+
+@router.get("/clock", response_model=OwnClock)
+def get_own_clock(account: CurrentEmployee, db: DB):
+    """Whether they are working now, and the shift that they could start."""
+    return clock.get_own_clock(db, account)
+
+@router.post("/clock/start", response_model=OwnClock)
+def start_work(position: Position, request: Request, account: CurrentEmployee, db: DB):
+    return clock.start_work(db, account, position, client_address(request))
+
+@router.post("/clock/break", response_model=OwnClock)
+def start_break(account: CurrentEmployee, db: DB):
+    return clock.start_break(db, account)
+
+@router.post("/clock/resume", response_model=OwnClock)
+def end_break(account: CurrentEmployee, db: DB):
+    return clock.end_break(db, account)
+
+@router.post("/clock/end", response_model=OwnClock)
+def end_work(position: Position, request: Request, account: CurrentEmployee, db: DB):
+    return clock.end_work(db, account, position, client_address(request))
+
+@router.get("/time", response_model=List[TimeEntryOut])
+def get_own_time(first: From, last: To, account: CurrentEmployee, db: DB):
+    return clock.get_own_time(db, account, first, last)
+
+@router.get("/covers", response_model=List[OwnCover])
+def get_own_covers(account: CurrentEmployee, db: DB):
+    """The shifts that somebody asked them to cover."""
+    return cover.get_own_covers(db, account)
+
+@router.post("/covers/{cover_id}/answer", response_model=OwnCover)
+def answer_cover(cover_id: PathId, data: CoverReply, account: CurrentEmployee, db: DB):
+    return cover.answer_cover(db, account, cover_id, data.answer)
 
 @router.get("/announcements", response_model=List[AnnouncementOut])
 def get_own_announcements(account: CurrentEmployee, db: DB):

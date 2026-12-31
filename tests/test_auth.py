@@ -79,7 +79,7 @@ def test_password_limits_are_inclusive(browser):
 
 
 def test_signup_can_be_disabled(browser, monkeypatch):
-    assert browser.get("/auth/config").json() == {"signup_enabled": True, "email_verification": False, "support_email": None, "links": {}}
+    assert browser.get("/auth/config").json() == {"signup_enabled": True, "email_verification": False, "support_email": None, "push_key": None, "links": {}}
     monkeypatch.setattr(settings, "allow_signup", False)
     assert browser.get("/auth/config").json()["signup_enabled"] is False
     response = browser.post("/auth/signup", json=SIGNUP)

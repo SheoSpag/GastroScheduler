@@ -92,7 +92,7 @@ Email = Annotated[EmailStr, AfterValidator(str.lower)]
 Text = Annotated[str, AfterValidator(_encodable)]
 # What someone logs in with: an email, or the user name of an employee who has none.
 LoginName = Annotated[str, StringConstraints(strip_whitespace=True, to_lower=True, max_length=320), AfterValidator(_encodable)]
-Language = Literal["es", "en", "de"]
+Language = Literal["es", "en", "de", "tr", "it"]
 TimeZone = Annotated[str, AfterValidator(_time_zone)]
 Currency = Literal["EUR", "ARS", "CHF", "CLP", "COP", "GBP", "MXN", "PEN", "USD", "UYU"]
 NewPassword = Annotated[str, Field(min_length=12), AfterValidator(_encodable), AfterValidator(_fits_in_bcrypt), AfterValidator(_not_obvious)]

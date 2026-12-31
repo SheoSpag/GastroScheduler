@@ -1,6 +1,6 @@
 """
-What is done without anyone waiting for it, in a thread of the server: sending emails and, every hour,
-deleting what must not be kept.
+What is done without anyone waiting for it, in a thread of the server: sending emails and notices to the
+telephones and, every hour, closing what was forgotten and deleting what must not be kept.
 
 Emails are taken with a short transaction and sent outside it, so a crash can only repeat one, never lose
 it. Several processes could run this at once: rows are locked while they are taken and cleaning needs a
@@ -16,18 +16,22 @@ from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
 from app.auth.jwt_auth import INVITATION_DAYS
+from app import push
 from app.config import settings
 from app.db.db import SessionLocal
-from app.mail.messages import ABOUT_THE_ACCOUNT, render
+from app.mail.messages import ABOUT_THE_ACCOUNT, render, render_notice
 from app.mail.providers import MailError, send
-from app.models import Account, AssistantUsage, AuditEntry, Branch, Company, Employee, Lock, Mail, Notification, ScheduleVersion, SetupGuide, Shift, TimeOffRequest
+from app.models import Account, AssistantUsage, AuditEntry, Branch, Company, CoverRequest, Employee, Lock, Mail, Notification, Push, PushSubscription, ScheduleVersion, SetupGuide, Shift, TimeEntry, TimeOffRequest
 from app.models.account import EMPLOYEE, OWNER
 from app.utils.clock import today, utcnow
 
 logger = logging.getLogger(__name__)
 
 RETRIES = [timedelta(minutes=minutes) for minutes in (1, 5, 30, 120, 360)]
+PUSH_RETRIES = [timedelta(seconds=30), timedelta(minutes=3), timedelta(minutes=15)]
+PUSH_STALE = timedelta(hours=6)
 CHAT_DAYS = 7
+MIN_TIME_MONTHS = 24  # how long the law asks to keep the hours that somebody worked (in Germany, MiLoG 17 and ArbZG 16)
 STALE = timedelta(hours=24)  # after restoring a backup, what was waiting then is not sent
 BATCH = 20
 EVERY = 30  # seconds
@@ -43,7 +47,8 @@ def wake():
     _work.set()
 
 def deliver_pending():
-    """Sends everything that is due. It is also what the tests call."""
+    """Sends everything that is due. It is also what the tests call. First the telephones: those cannot wait."""
+    deliver_pushes()
     while ids := _take():
         for mail_id in ids:
             try:
@@ -103,6 +108,55 @@ def _note_that_it_failed(mail_id: int):
             _finish(db, mail_id, "failed")
         db.commit()
 
+def deliver_pushes():
+    while ids := _take_pushes():
+        for push_id in ids:
+            try:
+                _deliver_push(push_id)
+            except OperationalError:
+                raise
+            except Exception:
+                logger.exception("The notice %s could not be made", push_id)
+
+def _take_pushes() -> list:
+    with SessionLocal() as db:
+        due = db.query(Push).filter(Push.next_attempt_at <= utcnow()).order_by(Push.id).limit(BATCH).with_for_update(skip_locked=True).all()
+        for item in due:
+            item.attempts += 1
+            item.next_attempt_at = utcnow() + PUSH_RETRIES[min(item.attempts, len(PUSH_RETRIES)) - 1]
+        ids = [item.id for item in due if item.attempts <= len(PUSH_RETRIES)]
+        for item in due:
+            if item.attempts > len(PUSH_RETRIES):
+                db.delete(item)
+        db.commit()
+        return ids
+
+def _deliver_push(push_id: int):
+    """It is only deleted once it is sent, or when there is nobody who wants it."""
+    with SessionLocal() as db:
+        item = db.get(Push, push_id)
+        if not item:
+            return
+        subscription, account, notice = item.subscription, item.subscription.account, None
+        where, subscription_id = (subscription.endpoint, subscription.public_key, subscription.secret), subscription.id
+        if item.created_at > utcnow() - PUSH_STALE and account.is_active and not account.must_change_password and not account.company.is_suspended and settings.vapid_private_key:
+            notice = render_notice(item.kind, account, item.data)
+    gone = False
+    if notice:
+        try:
+            push.send(*where, notice)
+        except push.Gone:
+            gone = True
+        except push.PushError as e:
+            logger.error("The notice %s was not sent: %s", push_id, e)
+            return  # it waits for its next attempt
+    with SessionLocal() as db:
+        if gone:
+            db.query(PushSubscription).filter(PushSubscription.id == subscription_id).delete(synchronize_session=False)
+        db.query(Push).filter(Push.id == push_id).delete(synchronize_session=False)
+        db.commit()
+
+
 def _is_wanted(mail: Mail) -> bool:
     account = mail.account
     if mail.created_at < utcnow() - STALE or not account.is_active or account.company.is_suspended:
@@ -112,7 +166,15 @@ def _is_wanted(mail: Mail) -> bool:
     return account.is_verified and account.email_notifications
 
 
+def _close_what_was_forgotten():
+    from app.crud import clock, cover  # they ask for emails, and those need this module
+    with SessionLocal() as db:
+        clock.close_forgotten(db)
+        cover.close_stale(db)
+        db.commit()
+
 def clean():
+    _close_what_was_forgotten()
     with SessionLocal() as db:
         if db.get_bind().dialect.name == "postgresql" and not db.execute(text("SELECT pg_try_advisory_xact_lock(:key)"), {"key": CLEAN_KEY}).scalar():
             return
@@ -150,7 +212,11 @@ def _apply_retention(db: Session, company: Company):
     limit = today(company) - timedelta(days=round(company.retention_months * 30.44))
     branches = db.query(Branch.id).filter(Branch.company_id == company.id)
     employees = db.query(Employee.id).filter(Employee.branch_id.in_(branches))
+    # Never less than what the law asks, however little the company wants to keep.
+    worked_limit = min(limit, today(company) - timedelta(days=round(MIN_TIME_MONTHS * 30.44)))
     for query in (
+        db.query(TimeEntry).filter(TimeEntry.branch_id.in_(branches), TimeEntry.date < worked_limit),
+        db.query(CoverRequest).filter(CoverRequest.branch_id.in_(branches), CoverRequest.date < limit),
         db.query(Shift).filter(Shift.employee_id.in_(employees), Shift.date < limit),
         db.query(Lock).filter(Lock.employee_id.in_(employees), Lock.locked_date < limit),
         db.query(TimeOffRequest).filter(TimeOffRequest.employee_id.in_(employees), TimeOffRequest.last_date < limit),

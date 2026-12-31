@@ -20,7 +20,7 @@ from app.models import Account, Area, AssistantUsage, Branch, Company, Lock, Mai
 from app.schemas.guide import GuideDraft
 from services import assistant
 from services.scheduler import solve_week
-from tests.conftest import only_postgres
+from tests.conftest import add_account, client_of, only_postgres
 from tests.test_assistant import provider  # noqa: F401
 from tests.test_schedule import MONDAY, URL, branch, shift  # noqa: F401
 
@@ -352,3 +352,24 @@ def test_going_back_and_forward_one_version(branch, db):  # noqa: F811
         command.upgrade(config, "head")
         assert compare_metadata(MigrationContext.configure(connection), Base.metadata) == []
         connection.rollback()
+
+
+def test_two_taps_start_working_once(branch, db):  # noqa: F811
+    branch.put("/branch/1/clock", json={"enabled": True, "networks": [branch.get("/branch/1/clock").json()["your_network"]]})
+    portal = client_of(add_account(db, "ana@example.com", 1, role="employee", employee_id=1))
+    start = lambda: portal.post("/me/clock/start", json={})
+    assert at_once(start, start, start) == [200, 409, 409]
+    end = lambda: portal.post("/me/clock/end", json={})
+    assert at_once(end, end) == [200, 409]
+    assert len(portal.get("/me/time", params={"from": "2020-01-01", "to": "2020-01-02"}).json()) == 0
+
+def test_only_one_person_gets_a_shift(branch, db):  # noqa: F811
+    """Two managers confirm somebody else at the same time."""
+    branch.post("/shift/", json=shift())
+    week = f"/branch/1/schedule/{MONDAY}"
+    branch.post(f"{week}/publish", json={"revision": branch.get(week).json()["revision"]})
+    ask = lambda: branch.post("/shift/1/cover", json={"version": 1, "is_sick": True, "employee_ids": [2, 3]})
+    assert at_once(ask, ask) == [201, 409]
+    assert at_once(*(lambda number=number: branch.post("/cover/1/confirm", json={"employee_id": number}) for number in (2, 3))) == [200, 409]
+    assert db.query(ScheduleVersion).filter(ScheduleVersion.is_current).count() == 1
+    assert db.get(Shift, 1).employee_id in (2, 3)

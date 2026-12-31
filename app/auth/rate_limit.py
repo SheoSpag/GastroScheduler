@@ -166,6 +166,11 @@ def limit_announcement(company_id: int):
     limiter.hit((("announcement", company_id), 20, HOUR))
 
 
+def limit_covers(company_id: int):
+    """Each one tells many people at once, on their telephones."""
+    limiter.hit((("covers", company_id), 60, HOUR))
+
+
 def limit_generation(company_id: int):
     """Planning a week takes the whole processor for up to a minute."""
     limiter.hit((("generate", company_id), 40, HOUR))

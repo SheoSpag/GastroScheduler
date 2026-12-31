@@ -15,6 +15,8 @@ from app.routes.schedule_routes import router as schedule_router, version_router
 from app.routes.request_routes import branch_router as branch_request_router, router as request_router
 from app.routes.announcement_routes import branch_router as branch_announcement_router, router as announcement_router
 from app.routes.audit_routes import router as audit_router
+from app.routes.cover_routes import router as cover_router
+from app.routes.time_routes import router as time_router
 from app.routes.portal_routes import router as portal_router
 from app.routes.manager_routes import router as manager_router
 
@@ -45,4 +47,6 @@ private.include_router(lock_router, prefix="/lock", tags=["locks"])
 private.include_router(area_router, prefix="/area", tags=["areas"])
 private.include_router(role_router, prefix="/role", tags=["roles"])
 private.include_router(shift_router, prefix="/shift", tags=["shifts"])
+private.include_router(cover_router, prefix="/cover", tags=["covers"])
+private.include_router(time_router, prefix="/time", tags=["time clock"])
 router.include_router(private)

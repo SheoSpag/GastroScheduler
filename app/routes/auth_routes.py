@@ -7,16 +7,18 @@ from typing import Annotated
 from app.auth.jwt_auth import create_access_token
 from app.auth.rate_limit import LoginAttempt, client_address, limit_link, limit_password_change, limit_resend, limit_signup
 from app.auth.sessions import DB, SessionAccount, bearer_token, clear_session_cookie, set_session_cookie
+from app import push
 from app.config import settings
 from app.db.db import SessionLocal
 from app.mail.outbox import queue_mail
-from app.crud import account as accounts
+from app.crud import account as accounts, portal
 from app.exceptions.customError import CustomError
 from app.schemas.account import (
     AcceptInvitation, AuthConfig, ChangeEmail, ChangePassword, ForgotPassword, Invitation, LinkToken, Login, Me, NewPasswordWithToken,
     ResendVerification, Signup, SignupOut, Token, VerificationToken, VerifiedEmail,
 )
 from app.schemas.common import LoginName
+from app.schemas.portal import Device, DeviceKeys, PreferencesUpdate
 
 # The only routes, with /health and the interface, that do not need an account.
 public_router = APIRouter()
@@ -38,7 +40,7 @@ def _signup_enabled():
 def get_config():
     return AuthConfig(
         signup_enabled=settings.allow_signup, email_verification=settings.mail_enabled,
-        support_email=settings.support_email or None, links=dict(settings.legal_links),
+        support_email=settings.support_email or None, push_key=push.public_key(), links=dict(settings.legal_links),
     )
 
 @public_router.post("/signup", response_model=SignupOut, status_code=status.HTTP_201_CREATED, dependencies=[Depends(_signup_enabled)])
@@ -121,6 +123,24 @@ def finish_tour(account: SessionAccount, db: DB):
     """The short tour of the app does not appear again by itself."""
     accounts.finish_tour(db, account)
     return account
+
+@router.patch("/preferences", response_model=Me)
+def update_preferences(data: PreferencesUpdate, account: SessionAccount, db: DB):
+    """The language and the emails, of anybody."""
+    return portal.update_preferences(db, account, data)
+
+@router.post("/push", status_code=status.HTTP_204_NO_CONTENT)
+def add_device(data: DeviceKeys, account: SessionAccount, db: DB):
+    """This browser wants to get the notices also when the application is closed."""
+    if not settings.vapid_private_key:
+        raise CustomError(status.HTTP_409_CONFLICT, "Notices for telephones are not in use")
+    push.subscribe(db, account, data.endpoint, data.public_key, data.secret)
+    db.commit()
+
+@router.post("/push/remove", status_code=status.HTTP_204_NO_CONTENT)
+def remove_device(data: Device, account: SessionAccount, db: DB):
+    push.unsubscribe(db, account, data.endpoint)
+    db.commit()
 
 @router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)
 def logout(account: SessionAccount, response: Response, db: DB):

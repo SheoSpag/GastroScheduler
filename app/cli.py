@@ -11,6 +11,7 @@ Administration from the server's console, for whoever has access to it:
     python -m app.cli subscription --company-id 1 --status active --paid-until 2027-01-31
     python -m app.cli suspend --company-id 1          nobody of the company can log in (reactivate undoes it)
     python -m app.cli export --company-id 1 > file    everything the company has, as JSON
+    python -m app.cli push-key                        a key for VAPID_PRIVATE_KEY, to send notices to the telephones
     python -m app.cli delete-company --company-id 1   for ever: it asks for the name
 
 The email and the password are asked for, so that they are not left in the history of the console.
@@ -34,9 +35,10 @@ from app.crud.export import export_company
 from app.db.db import SessionLocal
 from app.db.errors import commit_unique
 from app.exceptions.customError import CustomError
-from app.models import Account, AssistantUsage, AuditEntry, Branch, Company, Employee, Mail
+from app.models import Account, AssistantUsage, AuditEntry, Branch, Company, Employee, Mail, Push, PushSubscription
 from app.models.account import OWNER
 from app.models.company import SUBSCRIPTIONS
+from app.push import new_private_key
 from app.schemas.common import Email, Name, NewPassword
 from app.utils.clock import utcnow
 
@@ -113,6 +115,7 @@ def diagnostics(db, options):
     lines = [f"emails {status}: {count}" for status, count in db.query(Mail.status, func.count(Mail.id)).group_by(Mail.status).order_by(Mail.status)]
     for kind, count in db.query(Mail.kind, func.count(Mail.id)).filter(Mail.status == "failed").group_by(Mail.kind):
         lines.append(f"  failed {kind}: {count}")
+    lines.append(f"notices for telephones that wait: {db.query(func.count(Push.id)).scalar()}, telephones: {db.query(func.count(PushSubscription.id)).scalar()}")
     if settings.anthropic_api_key:
         answers, cost = db.query(func.count(AssistantUsage.id), func.coalesce(func.sum(AssistantUsage.cost), 0)).filter(AssistantUsage.created_at > utcnow() - timedelta(days=30)).one()
         lines.append(f"assistant, last 30 days: {answers} answers, US$ {cost / 1_000_000:.2f} of {settings.assistant_total_limit / 1_000_000:.2f}")
@@ -161,9 +164,14 @@ def delete_company(db, options):
     return "Deleted. It is still in the backups until they expire (docs/DISASTER_RECOVERY.md)"
 
 
+def push_key(db, options):
+    """With another one, everybody has to accept the notices again."""
+    return new_private_key()
+
+
 COMMANDS = {
     "create-owner": create_owner, "reset-password": reset_password, "companies": companies, "diagnostics": diagnostics, "activity": activity,
-    "subscription": subscription, "suspend": suspend, "reactivate": lambda db, options: suspend(db, options, False), "export": export, "delete-company": delete_company,
+    "subscription": subscription, "suspend": suspend, "reactivate": lambda db, options: suspend(db, options, False), "export": export, "push-key": push_key, "delete-company": delete_company,
 }
 
 def main(args=None) -> int:

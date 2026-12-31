@@ -10,20 +10,23 @@ from app.crud.publication import _revision
 from app.auth.scope import visible
 from app.db.db import Base
 from app.exceptions.customError import CustomError
-from app.models import Account, Announcement, Area, AuditEntry, Branch, Company, DaySettings, Employee, EmployeeBonus, Lock, PublishedShift, Role, ScheduleVersion, Shift, TimeOffRequest
+from app.models import Account, Announcement, Area, AuditEntry, Branch, Company, CoverAnswer, CoverRequest, DaySettings, Employee, EmployeeBonus, Lock, PublishedShift, Role, ScheduleVersion, Shift, TimeEntry, TimeOffRequest
 from app.models.account import EMPLOYEE
 from main import app
 from tests.conftest import add_account, client_of
 
 PUBLIC = {
-    ("GET", "/"), ("GET", "/health"),
+    ("GET", "/"), ("GET", "/sw.js"), ("GET", "/health"),
     ("GET", "/auth/config"), ("POST", "/auth/signup"), ("POST", "/auth/login"), ("POST", "/auth/token"),
     ("POST", "/auth/verify"), ("POST", "/auth/resend-verification"),
     ("POST", "/auth/forgot-password"), ("POST", "/auth/reset-password"), ("POST", "/auth/confirm-email"),
     ("POST", "/auth/invitation"), ("POST", "/auth/accept-invitation"),
 }
 DEVELOPMENT_ONLY = {"/docs", "/docs/oauth2-redirect", "/redoc", "/openapi.json"}
-BEFORE_CHANGING_PASSWORD = {("GET", "/auth/me"), ("POST", "/auth/logout"), ("POST", "/auth/change-password"), ("POST", "/auth/change-email"), ("POST", "/auth/resend-my-verification"), ("POST", "/auth/tour-seen")}
+BEFORE_CHANGING_PASSWORD = {
+    ("GET", "/auth/me"), ("POST", "/auth/logout"), ("POST", "/auth/change-password"), ("POST", "/auth/change-email"), ("POST", "/auth/resend-my-verification"), ("POST", "/auth/tour-seen"),
+    ("PATCH", "/auth/preferences"), ("POST", "/auth/push"), ("POST", "/auth/push/remove"),
+}
 
 NEW_AREA = {"opening_time": "10:00", "closing_time": "18:00", "minimum_staff": 0, "maximum_staff": 2, "name": "New", "branch_id": 1}
 WEEK = "2025-07-07"
@@ -74,6 +77,17 @@ REQUESTS = {
     ("DELETE", "/branch/{branch_id}"): (None, 200, 403),
     ("GET", "/branch/{branch_id}/base"): (None, 200, 200),
     ("GET", "/branch/{branch_id}/employees"): (None, 200, 200),
+    ("GET", "/branch/{branch_id}/clock"): (None, 200, 200),
+    ("PUT", "/branch/{branch_id}/clock"): ({"enabled": True, "latitude": 52.5, "longitude": 13.4}, 200, 200),
+    ("GET", "/branch/{branch_id}/time"): (None, 200, 200),
+    ("POST", "/branch/{branch_id}/time"): ({"employee_id": 1, "started_at": "2025-07-08T10:00:00", "ended_at": "2025-07-08T14:00:00"}, 201, 201),
+    ("PATCH", "/time/{entry_id}"): ({"version": 1, "review": "fine"}, 200, 200),
+    ("GET", "/branch/{branch_id}/covers"): (None, 200, 200),
+    # The only shift ended long ago: see test_cover.py
+    ("GET", "/shift/{shift_id}/cover"): (None, 200, 200),
+    ("POST", "/shift/{shift_id}/cover"): ({"version": 1, "is_sick": True, "employee_ids": [1]}, 409, 409),
+    ("POST", "/cover/{cover_id}/confirm"): ({"employee_id": 1}, 409, 409),
+    ("POST", "/cover/{cover_id}/cancel"): ({}, 409, 409),
     ("GET", "/branch/{branch_id}/locks"): (None, 200, 200),
     ("GET", "/branch/{branch_id}/areas"): (None, 200, 200),
     ("GET", "/branch/{branch_id}/roles"): (None, 200, 200),
@@ -131,6 +145,14 @@ PORTAL = {
     ("GET", "/me/requests"): (None, 200),
     ("POST", "/me/requests"): ({"kind": "vacation", "first_date": "2090-01-01", "last_date": "2090-01-07"}, 201),
     ("POST", "/me/requests/{request_id}/cancel"): (None, 200),
+    ("GET", "/me/clock"): (None, 200),
+    ("POST", "/me/clock/start"): ({"ask": True}, 200),
+    ("POST", "/me/clock/break"): (None, 409),
+    ("POST", "/me/clock/resume"): (None, 409),
+    ("POST", "/me/clock/end"): ({"ask": True}, 409),
+    ("GET", "/me/time"): (None, 200),
+    ("GET", "/me/covers"): (None, 200),
+    ("POST", "/me/covers/{cover_id}/answer"): ({"answer": "yes"}, 409),
     ("GET", "/me/announcements"): (None, 200),
     ("GET", "/me/notifications"): (None, 200),
     ("POST", "/me/notifications/read"): (None, 204),
@@ -180,7 +202,7 @@ def world(db):
         employee = Employee(name=f"Employee {number}", hourly_wage=10, monthly_hours=100, roles=[role], bonuses=[EmployeeBonus(kind="per_shift", amount=77, week_days=[5])])
         db.add(Branch(
             address=f"Street {number}", company_id=company_id, areas=[area], employees=[employee],
-            days_settings=[DaySettings(week_day=day, opening=time(), closing=time()) for day in range(7)],
+            days_settings=[DaySettings(week_day=day, opening=time(), closing=time()) for day in range(7)], clock_enabled=True, clock_networks=["203.0.113.7"],
         ))
         db.flush()
         db.add(Lock(locked_date=date(2025, 12, 15), employee=employee))
@@ -191,6 +213,14 @@ def world(db):
             start_date_time=datetime(2025, 7, 9, 9), end_date_time=datetime(2025, 7, 9, 15), date=date(2025, 7, 9), break_minutes=0,
             area_name=f"Area {number}", role_name=f"Role {number}", role_id=number, employee_id=number,
         )]))
+        db.add(TimeEntry(
+            employee=employee, branch_id=number, date=date(2025, 7, 9), started_at=datetime(2025, 7, 9, 8), ended_at=datetime(2025, 7, 9, 13), is_running=False,
+            start_proof="nothing", end_proof="network", review="pending",
+        ))
+        db.add(CoverRequest(
+            branch_id=number, shift_id=number, absent_id=number, date=date(2025, 7, 9), start_date_time=datetime(2025, 7, 9, 10), end_date_time=datetime(2025, 7, 9, 15),
+            area_name=f"Area {number}", role_name=f"Role {number}", answers=[CoverAnswer(employee_id=number)],
+        ))
         db.commit()
     accounts = {
         "manager": add_account(db, "manager1@example.com", 1, branch_id=1),  # the account 1, for /manager/1
@@ -210,7 +240,7 @@ def send(client, route, body, number=1):
     method, path = route
     path = path.replace("{month_number}", "7").replace("{year_number}", "2025").replace("{week_start}", WEEK)
     path = "/".join(str(number) if part.startswith("{") else part for part in path.split("/"))
-    params = {"from": "2025-07-01", "to": "2025-07-31"} if path.endswith(("/shifts", "/weeks", "/absences")) else {"since": "2025-07-01"} if path.endswith("/base") else None
+    params = {"from": "2025-07-01", "to": "2025-07-31"} if path.endswith(("/shifts", "/weeks", "/absences", "/time")) else {"since": "2025-07-01"} if path.endswith("/base") else None
     headers = {"X-Requested-With": "GastroScheduler"}
     return client.request(method, path, json=body, params=params, headers=headers)
 
@@ -287,6 +317,8 @@ def test_what_employees_use(world, db, route):
         assert (response.status_code, response.json()) == (403, {"error": "You do not have permission to do this"}), name
     if "{request_id}" in route[1]:
         assert send(world["other employee"], route, body).json() == send(world["employee"], route, body, number=999).json() == {"error": "Request not found"}
+    if "{cover_id}" in route[1]:
+        assert send(world["other employee"], route, body).json() == send(world["employee"], route, body, number=999).json() == {"error": "Request not found"}
     assert everything(db) == before
     assert send(world["employee"], route, body).status_code == expected
 
@@ -301,6 +333,7 @@ def test_employees_only_see_what_is_theirs(world):
         assert (shift["area"], shift["branch"], shift["start_date_time"]) == (f"Area {number}", f"Street {number}", "2025-07-09T09:00:00")
         assert [row["title"] for row in get(name, "/me/announcements")] == [f"Title {number}"]
         assert [row["note"] for row in get(name, "/me/requests")] == [f"Note {number}"]
+        assert [row["employee_id"] for row in get(name, "/me/time")] == [number]
         export = get(name, "/me/export")
         assert (export["employee"]["id"], export["account"]["email"]) == (number, f"employee{number}@example.com")
         assert "password" not in repr(export) or "must_change_password" in export["account"]

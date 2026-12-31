@@ -21,6 +21,7 @@ class LockOut(BaseModel):
     note: Optional[str]
     locked_date: date
     lock_reason: Optional[LockReason]
+    missed_minutes: Optional[int]
     employee_id: int
     
     model_config = {"from_attributes": True} 

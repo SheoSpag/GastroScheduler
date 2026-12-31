@@ -1,10 +1,12 @@
 from fastapi import APIRouter, Path, Response, status
 from typing import Annotated, List
 
+from app.auth.rate_limit import limit_covers
 from app.auth.sessions import DB, CurrentAccount
-from app.crud import shift as shifts
+from app.crud import cover as covers, shift as shifts
 from app.crud.swap import swap_shifts
 from app.schemas.common import Limit, PathId, Skip
+from app.schemas.cover import CoverAsk, CoverOptions, CoverOut
 from app.schemas.shift import ShiftCreate, ShiftOut, ShiftUpdate, SwapIn, SwapOut
 
 router = APIRouter()
@@ -35,6 +37,17 @@ def update_shift(shift_id: PathId, shift: ShiftUpdate, account: CurrentAccount, 
 def swap(shift_id: PathId, swap: SwapIn, account: CurrentAccount, db: DB):
     """Each one takes the shift of the other. With `add_roles`, they also get the role that they lack for it."""
     return swap_shifts(db, account, shift_id, swap)
+
+@router.get("/{shift_id}/cover", response_model=CoverOptions)
+def get_cover(shift_id: PathId, account: CurrentAccount, db: DB):
+    """Who could work it if its person does not come."""
+    return covers.get_cover(db, account, shift_id)
+
+@router.post("/{shift_id}/cover", response_model=CoverOut, status_code=status.HTTP_201_CREATED)
+def ask_for_cover(shift_id: PathId, data: CoverAsk, account: CurrentAccount, db: DB):
+    """Its person does not come: asks all of those at once whether they can."""
+    limit_covers(account.company_id)
+    return covers.ask_for_cover(db, account, shift_id, data.version, data.is_sick, data.employee_ids)
 
 @router.delete("/{shift_id}", response_model=ShiftOut)
 def delete_shift(shift_id: PathId, account: CurrentAccount, db: DB):

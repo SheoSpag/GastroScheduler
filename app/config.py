@@ -1,5 +1,6 @@
 """All the configuration, read once from the environment and checked before anything starts."""
 import os
+import re
 from dataclasses import dataclass
 from ipaddress import ip_network
 from pathlib import Path
@@ -11,6 +12,7 @@ from sqlalchemy.exc import ArgumentError
 
 ROOT = Path(__file__).resolve().parent.parent
 ASSISTANT_MODELS = ("claude-sonnet-5-6", "claude-haiku-5-5")  # the first one by default. Their prices are in services/assistant.py
+PUSH_KEY = re.compile(r"[A-Za-z0-9_-]{43}")  # 32 bytes
 PLACEHOLDERS = ("changeme", "change-me", "change_me", "replace", "placeholder", "example", "secret", "password", "your-", "your_")
 
 
@@ -47,6 +49,7 @@ class Settings:
     assistant_model: str = "claude-sonnet-5-6"
     assistant_company_limit: int = 500_000  # millionths of a dollar in 30 days
     assistant_total_limit: int = 20_000_000
+    vapid_private_key: str = ""  # without it there are no notices on the telephone
 
     @property
     def mail_enabled(self) -> bool:
@@ -165,6 +168,10 @@ def load_settings(env) -> Settings:
         elif address:
             links.append((name, address))
 
+    push_key = value("VAPID_PRIVATE_KEY")
+    if push_key and not PUSH_KEY.fullmatch(push_key):
+        problems.append("VAPID_PRIVATE_KEY must be the one that `python -m app.cli push-key` writes")
+
     settings = Settings(
         production=production,
         public_base_url=origin_of(base_url),
@@ -193,6 +200,7 @@ def load_settings(env) -> Settings:
         assistant_model=model,
         assistant_company_limit=dollars("ASSISTANT_COMPANY_LIMIT_USD", "0.50"),
         assistant_total_limit=dollars("ASSISTANT_TOTAL_LIMIT_USD", "20"),
+        vapid_private_key=push_key,
     )
     if problems:
         raise ConfigError("Invalid configuration: " + "; ".join(problems))

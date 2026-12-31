@@ -52,3 +52,32 @@ class Mail(Base):
     account = relationship("Account")
 
     __table_args__ = (Index("ix_mail_status_next_attempt_at", "status", "next_attempt_at"),)
+
+
+class PushSubscription(Base):
+    """A browser where somebody wants to be told even with the application closed. Its keys only serve to write to it."""
+    __tablename__ = "push_subscription"
+
+    id = Column(Integer, primary_key=True)
+    endpoint = Column(String, nullable=False, unique=True)
+    public_key = Column(String, nullable=False)
+    secret = Column(String, nullable=False)
+    created_at = Column(DateTime, nullable=False, default=utcnow)  # UTC
+
+    account_id = Column(Integer, ForeignKey("account.id", ondelete="CASCADE"), nullable=False, index=True)
+    account = relationship("Account")
+
+
+class Push(Base):
+    """A notice waiting to go out to one of those browsers. Like Mail, it is saved with the change that causes it, and deleted once sent."""
+    __tablename__ = "push"
+
+    id = Column(Integer, primary_key=True)
+    kind = Column(String, nullable=False)
+    data = Column(JSON, nullable=False)
+    attempts = Column(Integer, nullable=False, default=0, server_default="0")
+    next_attempt_at = Column(DateTime, nullable=False, default=utcnow, index=True)  # UTC
+    created_at = Column(DateTime, nullable=False, default=utcnow)  # UTC
+
+    subscription_id = Column(Integer, ForeignKey("push_subscription.id", ondelete="CASCADE"), nullable=False, index=True)
+    subscription = relationship("PushSubscription")

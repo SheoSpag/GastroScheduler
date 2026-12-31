@@ -20,6 +20,7 @@ class BranchOut(BaseModel):
     id: int
     address: str
     company_id: int
+    clock_enabled: bool
 
     model_config = {"from_attributes": True}
 
