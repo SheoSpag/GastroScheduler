@@ -6,6 +6,7 @@
 .auth-rails { display: grid; gap: 7px; margin: 1.5rem -2.5rem auto 0; padding-block: 0.75rem; }
 .auth-rail { margin-left: var(--start); width: var(--width); padding: 0.45rem 0.75rem; border-radius: 5px; background: var(--c); color: #fff; font-size: 0.8125rem; font-weight: 620; }
 .auth-rail.tone-2, .auth-rail.tone-4 { color: #101a2b; }
+.auth-rail.tone-3 { background: #7446d8; }
 .auth-main { display: grid; align-content: center; padding: 2.5rem clamp(1.25rem, 6vw, 6rem); }
 .auth-box { display: grid; gap: 1.25rem; width: 100%; max-width: 25rem; }
 .auth-box h1 { font-size: 1.75rem; }

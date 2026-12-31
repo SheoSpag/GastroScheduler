@@ -59,6 +59,9 @@ PAY = [
 ]
 
 
+RULES_SAVED = "Cambios guardados."
+
+
 class Restaurant:
     def __init__(self, browser, options):
         self.browser, self.url, self.log = browser, options.url.rstrip("/"), pathlib.Path(options.log)
@@ -335,7 +338,7 @@ class Restaurant:
             box.get_by_text("Preferencias (opcional)").click()
             expect(box.get_by_label(re.compile("Preferentemente management"))).to_be_checked()
             box.get_by_label("viernes", exact=True).check(force=True)
-            box.get_by_label("Noche", exact=True).check()
+            box.get_by_label("A la noche", exact=True).check()
 
         def cooks():
             box.get_by_label(re.compile("Sin preferencia")).check()
@@ -527,7 +530,7 @@ class Restaurant:
         expect(first.get_by_text("No tenés turnos publicados de acá en adelante")).to_be_visible()
         second = self.page("Jonas", **{**phone, "locale": "de-DE"})
         second.goto(invitation)
-        expect(second.get_by_role("heading", name="Hallo, Jonas")).to_be_visible()
+        expect(second.get_by_role("heading", name="Hallo Jonas")).to_be_visible()
         for box in second.locator("input[type=password]").all():
             box.fill(PASSWORD)
         second.locator("button[type=submit]").click()
@@ -623,7 +626,7 @@ class Restaurant:
         own = [shift for shift in self.api(manager, "GET", path) if shift["employee_id"] == people["Lucía Fernández"]]
         assert len(shown) == len(own), (shown, own)
         self.go(second, f"/mis-turnos?semana={self.monday}")
-        expect(second.get_by_text("Veröffentlicht am")).to_be_visible()
+        expect(second.get_by_text("Veröffentlicht: ")).to_be_visible()
         expect(second.get_by_role("heading", name="Nächste Schicht")).to_be_visible()
         self.done("Employees see their week on a phone", second)
 
@@ -682,12 +685,19 @@ class Restaurant:
         self.done("Absences of several days and people at once", manager)
 
         self.go(owner, "/ajustes?seccion=reglas")
-        owner.get_by_label("Turno más largo, en horas").fill("9")
+        owner.get_by_label("¿Cuánto puede durar un turno, con la pausa incluida?").select_option(label="Hasta 9 horas")
+        expect(owner.get_by_text("Quien entra a las 10:00 sale, como tarde, a las 19:00.").first).to_be_visible()
         owner.get_by_role("button", name="Guardar reglas").click()
-        expect(owner.get_by_text("Turnos de 4 a 9 horas")).to_be_visible()
+        expect(owner.get_by_text(RULES_SAVED)).to_be_visible()
+        assert self.api(owner, "GET", "/auth/me")["settings"]["max_shift_minutes"] == 540
         self.go(owner, "/ajustes?seccion=actividad")
         expect(owner.get_by_text("Publicó una semana").first).to_be_visible()
         self.done("The owner changes the rules and sees who did what", owner)
+
+        self.clock(owner, manager, first, people)
+        self.done("Marking the hours: only at the branch, and what cannot be checked is approved", manager)
+        self.cover(manager, first, branch, people, roles, mine)
+        self.done("Somebody does not come: the team is asked, and the shift passes to who covers it", first)
 
         self.neighbour(manager, first, branch, people, mine)
         self.guide()
@@ -898,6 +908,80 @@ class Restaurant:
         expect(page.get_by_role("heading", name="¿Qué días abrís y a qué hora?", level=2)).to_be_visible()
         expect(side("Días y horarios")).to_contain_text("Lunes: cerrado")
         self.done("At its limit, the chat hands over to the questions with what it already knows", page)
+
+    def clock(self, owner, manager, employee, people):
+        """At the branch it is enough to press a button. From far away, only a manager can accept it."""
+        place, far = {"latitude": 49.4875, "longitude": 8.466}, {"latitude": 49.4975, "longitude": 8.466}
+        self.go(owner, "/ajustes?seccion=fichaje")
+        owner.get_by_label("El equipo marca sus horas").check(force=True)
+        owner.get_by_label("Ubicación de la sucursal").fill("49,4875; 8,466")
+        expect(owner.get_by_label("Hasta qué distancia vale")).to_have_value("50")
+        owner.get_by_role("button", name="Guardar", exact=True).click()
+        expect(owner.get_by_text("Listo: el equipo ya puede marcar sus horas.")).to_be_visible()
+
+        employee.context.grant_permissions(["geolocation"], origin=self.url)
+        employee.context.set_geolocation({**far, "accuracy": 10})
+        self.go(employee, "/mis-turnos")
+        employee.reload()
+        employee.get_by_role("button", name="Marcar entrada").click()
+        expect(employee.get_by_text(re.compile(r"Estás a unos 1\.?1\d\d metros de la sucursal"))).to_be_visible()
+        assert self.api(employee, "GET", "/me/clock")["entry"] is None
+        employee.context.set_geolocation({**place, "accuracy": 10})
+        employee.get_by_role("button", name="Probar de nuevo").click()
+        expect(employee.get_by_role("heading", name="Estás trabajando")).to_be_visible()
+        employee.get_by_role("button", name="Empezar una pausa").click()
+        expect(employee.get_by_role("heading", name="Estás en pausa")).to_be_visible()
+        employee.get_by_role("button", name="Terminar la pausa").click()
+        expect(employee.get_by_role("heading", name="Estás trabajando")).to_be_visible()
+
+        # The place is asked for again when leaving. Far away, it stays noted and waits
+        employee.context.set_geolocation({**far, "accuracy": 10})
+        employee.get_by_role("button", name="Marcar salida").click()
+        employee.locator("dialog").get_by_role("button", name="Marcar salida").click()
+        employee.get_by_role("button", name="Pedir aprobación").click()
+        expect(employee.get_by_role("heading", name="¿Ya llegaste?")).to_be_visible()
+        self.go(manager, "/horas")
+        expect(manager.get_by_role("heading", name="1 fichada espera tu aprobación")).to_be_visible()
+        manager.get_by_role("button", name="Aprobar la fichada de Lucía Fernández", exact=True).click()
+        expect(manager.get_by_role("heading", name="1 fichada espera tu aprobación")).to_have_count(0)
+        entries = self.api(employee, "GET", f"/me/time?from={date.today() - timedelta(days=1)}&to={date.today()}")
+        assert "latitude" not in str(entries) and "49.4" not in str(entries), entries
+
+    def cover(self, manager, employee, branch, people, roles, model):
+        """The week after the story: who is ill is never named to the rest, and keeps those hours apart."""
+        monday = self.monday + timedelta(days=14)
+        day = monday + timedelta(days=2)
+        shift = self.api(manager, "POST", "/shift/", {"start_date_time": f"{day}T11:00:00", "end_date_time": f"{day}T17:00:00", "date": str(day), "role_id": roles["Cocinero"], "employee_id": people["Marco Rossi"]})
+        week = f"/branch/{branch}/schedule/{monday}"
+        self.api(manager, "POST", f"{week}/publish", {"revision": self.api(manager, "GET", week)["revision"], "accept_issues": True})
+        self.go(manager, f"/semana?semana={monday}&turno={shift['id']}")
+        manager.get_by_role("button", name="No viene: buscar quién cubra").click()
+        box = manager.locator("dialog").last
+        expect(box.get_by_role("heading", name="Marco Rossi no viene")).to_be_visible()
+        expect(box.get_by_label(re.compile("^Lucía Fernández"))).to_be_checked()
+        box.get_by_role("button", name=re.compile("^Preguntarle a 1 persona")).click()
+        expect(box.get_by_text("Todavía nadie dijo que puede.")).to_be_visible()
+
+        self.go(employee, "/mis-turnos")
+        employee.reload()
+        card = employee.locator(".cover-card")
+        expect(card.get_by_role("heading", name=re.compile("cubrir"))).to_be_visible()
+        assert "Marco" not in employee.locator("body").inner_text() and "nferm" not in str(self.api(employee, "GET", "/me/covers"))
+        card.get_by_role("button", name="Sí, puedo").click()
+        expect(card.get_by_role("heading", name="Dijiste que podés cubrir")).to_be_visible()
+
+        manager.reload()
+        manager.get_by_role("button", name="Elegir quién cubre").click()
+        manager.locator("dialog").get_by_role("button", name="Confirmar a Lucía Fernández").click()
+        manager.locator("dialog").last.get_by_role("button", name="Confirmar", exact=True).click()
+        expect(manager.get_by_text("Listo: Lucía Fernández cubre el turno.")).to_be_visible()
+        saved = self.api(manager, "GET", f"/branch/{branch}/shifts?from={day}&to={day}")
+        assert [item["employee_id"] for item in saved] == [people["Lucía Fernández"]], saved
+        locks = [(lock["locked_date"], lock["lock_reason"], lock["missed_minutes"]) for lock in self.api(manager, "GET", f"/employee/{people['Marco Rossi']}/lock")]
+        assert (str(day), "sick", 360) in locks or (str(day), "sick", 330) in locks, locks
+        employee.reload()
+        expect(card.get_by_role("heading", name="Vas a cubrir este turno")).to_be_visible()
+        assert self.api(employee, "GET", f"/me/shifts?from={day}&to={day}"), "It is already published"
 
     def neighbour(self, manager, employee, branch, people, shift):
         """Another company at the same time: nothing of the first one can be reached from it."""

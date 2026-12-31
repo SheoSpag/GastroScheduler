@@ -4,8 +4,10 @@ Weekly shift planning for restaurants. The owner or the manager of a branch desc
 
 - **Planner:** OR-Tools CP-SAT, no AI model involved. The same data always meets the same rules.
 - **API:** FastAPI, SQLAlchemy 2, PostgreSQL, Alembic.
-- **Interface:** plain ES modules and CSS, without dependencies or a build step. It works on phones, has light and dark themes, and prints the week. In Spanish; the pages of the employees, also in German and English.
+- **Interface:** plain ES modules and CSS, without dependencies or a build step. It works on phones, has light and dark themes, and prints the week. In Spanish, German, English, Turkish and Italian.
 - **Accounts:** owners see their whole company, managers only their branch, employees only their own published shifts.
+- **Time clock:** employees mark when they start, rest and leave, only at the branch: by its network or by where their phone is, which is compared and never saved.
+- **Cover:** when somebody does not come, one button asks whoever is free and may work it. The manager chooses, and the shift passes to that person.
 - **Publication:** drafts, versions, notices only to whoever is affected, and a record of who did what.
 
 State: ready for an assisted pilot once the pending conditions are met. What is verified and what is not: [docs/PRODUCTION_READINESS_CHECKLIST.md](docs/PRODUCTION_READINESS_CHECKLIST.md).
@@ -43,7 +45,9 @@ They ask for the email and the password, so neither is left in the history of th
 
 Owners create the accounts of their managers with a temporary password that is shown once and must be changed. Employees are invited from their page, by email or with a link that the manager hands over, and choose their own password.
 
-Without a mail provider everything works except what needs email: verifying addresses, recovering a password alone and notices outside the portal. In development, `MAIL_PROVIDER=log` writes the emails in the log.
+Without a mail provider everything works except what needs email: verifying addresses, recovering a password alone and notices by email. In development, `MAIL_PROVIDER=log` writes the emails in the log.
+
+Notices on a phone with the application closed are free and need one key: `python -m app.cli push-key` makes it, and it goes in `VAPID_PRIVATE_KEY`. Without it nobody is offered them. They, and the location of the time clock, only work on `https://` or on `localhost`; on an iPhone, only after adding the application to the home screen.
 
 ## Put it in production
 
@@ -89,7 +93,7 @@ They are defined in `app/utils/shift_rules.py`, and the order in `services/sched
 
 How many people are needed is written in *Planificador → Cuánta gente hace falta*, by area, day and hour. Saying whether a day is quiet, normal or busy only proposes numbers (`POST /branch/{id}/demand/proposal`): what is saved (`PUT /branch/{id}/demand`) is what is on screen, and it is what the planner uses.
 
-A small restaurant takes a few seconds, most of them spent in improving a schedule that is already good; a branch with dozens of employees or open around the clock can take up to a minute. `status` is `optimal` when it is proven that nobody can cover the same with fewer hours, and `feasible` when there was no time to prove it. If the contracted hours barely reach the hours to cover, especially with a large team, the solver may be unable to decide in time; it then answers 503 and saves nothing, instead of guessing.
+A usual week takes from less than one second to a few; one where the people barely suffice can take up to a minute. `status` is `optimal` when it is proven that nobody can cover the same with fewer hours, and `feasible` when there was no time to prove it. If the contracted hours barely reach the hours to cover, especially with a large team, the solver may be unable to decide in time; it then answers 503 and saves nothing, instead of guessing.
 
 The minimum staff is per area, not per role: a job that must always be covered, such as a cook, needs its own area.
 
@@ -97,7 +101,7 @@ An area works during its own hours, limited by the branch's hours for that day (
 
 Manual shifts follow the same rules, except the staffing, minimum length, weekly days and contracted hours limits. Before publishing there is a warning if there are too few people, too many days or more hours than the contract; not if a shift is very short or if there are more people than the maximum.
 
-**It does not guarantee that a week is legal.** What is not checked is listed in the interface and in [docs/GDPR_AND_LEGAL_READINESS.md](docs/GDPR_AND_LEGAL_READINESS.md#working-time). It is a plan, not a record of the hours worked.
+**It does not guarantee that a week is legal.** What is not checked is listed in the interface and in [docs/GDPR_AND_LEGAL_READINESS.md](docs/GDPR_AND_LEGAL_READINESS.md#working-time). The hours really worked are apart, in *Horas*: what each person marked, next to what was planned.
 
 ## Security
 
@@ -117,7 +121,7 @@ Manual shifts follow the same rules, except the staffing, minimum length, weekly
 | `app/crud/`, `app/routes/`, `app/schemas/` | rules, endpoints and validation of each resource |
 | `migrations/` | versions of the database |
 | `web/` | the interface; its [README](web/README.md) lists screens, modules and what is missing |
-| `app/worker.py`, `app/mail/` | emails, retries and cleaning |
+| `app/worker.py`, `app/mail/`, `app/push.py` | emails, notices on the phone, retries and cleaning |
 | `deploy/` | update, restore and backups of the server |
 | `e2e/restaurant.py` | a restaurant from its sign-up to a change in a published week, in a real browser. `e2e/claude.py` takes the place of Claude |
 | `scripts/smoke.py`, `.github/workflows/ci.yml` | checks of a complete deployment |
@@ -135,5 +139,7 @@ They use a temporary SQLite database. With `TEST_DATABASE_URL` they use PostgreS
 
 - One process: the limits of attempts and of simultaneous generations are kept in its memory.
 - One shift a day for each person. Split shifts cannot be entered.
+- Two people cannot share one shift, nor can half of a shift be covered by somebody else.
+- The translations were not read by native speakers.
 - An email address belongs to one account in the whole platform.
 - Existing shifts are not removed when a day is blocked or closed later: the review before publishing shows them.

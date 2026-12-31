@@ -6,7 +6,7 @@ One Python process and one PostgreSQL. There are no queues nor caches, and the o
 browser ── HTTPS ── Caddy ── app (FastAPI, one process) ── PostgreSQL 17
                               ├─ requests, in threads          ▲
                               ├─ planner (OR-Tools), 2 at once │
-                              ├─ background thread: emails ────┘ ── SMTP
+                              ├─ background thread: notices ───┘ ── SMTP, and Google, Apple, Mozilla or Microsoft for those of the phone
                               └─ chat of the guide, with a key ─── API of Anthropic
                     backup (every night) ── PostgreSQL, off-site bucket, external monitor
 ```
@@ -25,7 +25,7 @@ browser ── HTTPS ── Caddy ── app (FastAPI, one process) ── Postg
 | `app/utils/shift_rules.py` | the working-time rules, shared by the planner and by manual shifts |
 | `app/utils/demand.py` | the first guess of how many people each hour of a day needs |
 | `app/utils/setup.py` | the usual areas, roles and hours that the guide suggests |
-| `app/worker.py`, `app/mail/` | emails and hourly cleaning |
+| `app/worker.py`, `app/mail/`, `app/push.py` | emails, notices on the phone and hourly cleaning |
 | `app/cli.py` | administration of the platform, only from the server |
 | `web/` | the interface: [its own README](../web/README.md) |
 
@@ -38,6 +38,9 @@ SQLAlchemy is used **synchronously**: the requests run in threads. (The initial 
 - `shift` is the **working copy** that managers edit. `schedule_version` and `published_shift` are what employees see: copies that are never changed. See [D1](ARCHITECTURAL_DECISIONS.md#d1-draft-and-published-weeks).
 - `account.role` is `owner` (whole company), `manager` (one branch) or `employee` (their own shifts). Constraints in the database keep each one with the data it needs.
 - `lock` is an absence (wish, holiday or sick), `time_off_request` what an employee asks for, `area_peak` the hours that need another number of people than the minimum of the area. `day_settings` keeps how busy each day is, which only serves to propose those numbers.
+- `time_entry` and `time_break` are what each person really worked. What was planned is copied there, because it can change later. `lock.missed_minutes` are the hours that somebody was going to work and did not.
+- `cover_request` and `cover_answer`: a shift that somebody cannot work, who was asked and what they said.
+- `push_subscription` is a browser that wants notices, and `push` their queue.
 - `mail` is the queue of emails, `notification` the ones of the portal, `audit_entry` who did what.
 - Shifts are kept in the local time of the restaurant, without offset, and the company has a time zone. The rest is in UTC.
 
@@ -61,6 +64,18 @@ A test goes through **every** route as nobody, employee, manager and owner of an
 - Absences of several days and people (`app/crud/absence.py`, `PUT /branch/{id}/absences`) are one operation too. The request says which absence and which shifts it knew of on those days: if there is another one, it answers 409 and saves nothing, so nothing is ever covered without having been seen. The answer carries the request that undoes it, with the reason, the note and the request of the employee that each absence came from.
 - The guide of a branch (`app/crud/guide.py`) keeps its answers in a draft with a version, so two tabs do not overwrite each other. The draft configures nothing. Confirming it holds the branch alone and creates hours, areas, roles, peaks and rules in one transaction, with the same functions as the forms; what the branch already has is left as it is.
 
+## The time clock
+
+To start or leave, somebody has to be at the branch. The server knows it by the public address of the network, if it is one of those of the branch, or by where the telephone says it is. **The place is compared and forgotten**: only *location*, *network*, *nothing* or *manager* is kept. It is not a proof: whoever wants to can make their telephone lie. If neither works, they ask for it, the hour is noted and a manager approves it.
+
+- 50 metres by default, from 25 to 1000. Up to 30 more count in favour, according to the accuracy that the telephone itself declares; if it does not know where it is within 200 metres, it is not accepted.
+- An owner or a manager can only add the network that they are using at that moment. In many connections that address changes, so the location is the way that lasts.
+- Somebody has one running entry at most (a unique index). After 16 hours it is closed without an end, and a manager completes it. The times are kept in UTC: the minutes are the real ones also on the nights when the clocks change.
+
+## When somebody does not come
+
+`POST /shift/{id}/cover` blocks that day for who is missing and asks the others. The candidates pass the same rules as a manual shift (`find_problems`), and those who would go over their contract or the weekly limit are shown with a warning. The notice says area, day and times, **never who is missing nor why**. Whoever answers yes does not get the shift yet: the manager chooses, and then in one transaction the shift changes hands in the working copy and in a new published version, the hours of who is missing are noted apart, and the others are told that it is solved. If anything that was seen changed meanwhile, 409.
+
 ## The assistant of the guide
 
 It is a second way of filling in the same draft, on top of the questions, never instead of them.
@@ -73,7 +88,7 @@ It is a second way of filling in the same draft, on top of the questions, never 
 
 ## Emails
 
-The change and its email are written in the same transaction, so there is not one without the other. The queue has the kind and the account, **never the link**, which is signed when sending. The thread takes them with `SKIP LOCKED`, sends them outside the transaction, and tries again for some eight hours. A crash can repeat one, never lose it.
+The change and its email are written in the same transaction, so there is not one without the other. The queue has the kind and the account, **never the link**, which is signed when sending. The thread takes them with `SKIP LOCKED`, sends them outside the transaction, and tries again for some eight hours. A crash can repeat one, never lose it. The notices on the phone go the same way, in their own queue; they are encrypted for each browser, the server only writes to the four known services, and a browser that no longer wants them is forgotten.
 
 ## Limits of this design
 

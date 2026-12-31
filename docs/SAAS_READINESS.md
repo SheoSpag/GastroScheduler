@@ -4,13 +4,13 @@
 
 ## Who it is for first
 
-An owner who speaks Spanish, in Germany, with one site and 10 to 30 people, who today plans on paper or in a spreadsheet. What is worth paying for is the **automatic plan**: planning by hand is free elsewhere. It is a hypothesis: speak with five owners before building more.
+An owner in Germany, first the ones who speak Spanish because you can help them, with one site and 10 to 30 people, who today plans on paper or in a spreadsheet. What is worth paying for is the **automatic plan**: planning by hand is free elsewhere. It is a hypothesis: speak with five owners before building more.
 
 Ask in each conversation:
 
 1. Does somebody work two separate shifts on the same day? **It cannot be entered today**, and it can be the reason not to buy.
-2. Does the manager read Spanish? Their screens are only in Spanish. Those of employees are in Spanish, German and English.
-3. Do they expect to record the hours worked? This does not do it.
+2. Which language do the manager and the team read? There are five: Spanish, German, English, Turkish and Italian. The translations were not read by a native speaker.
+3. How do they record the hours worked today? The time clock does it from each telephone. **Ask whether everybody has one and wants to use it.**
 4. Are there people under 16, or a works council?
 
 ## The first customer, step by step
@@ -32,9 +32,12 @@ Ask in each conversation:
 | Several branches, with a manager in each one | done |
 | Rules, time zone, currency, retention, export | done |
 | Load the team from a file | no. By hand, with your help |
-| Swap shifts between employees, hours of availability, push notices, calendar | no. Ask the pilot before |
-| Record of hours, wages | no, on purpose |
-| Interface of managers in German | no. After three customers who pay |
+| Time clock by location or network, hours worked next to the planned ones, export | done. Not tried on real telephones nor looked at by a lawyer |
+| Ask who can cover an absence, choose, and pass the shift | done |
+| Notices on the phone | done. Not tried on real telephones |
+| Five languages, for everybody | done. A native speaker has to read them |
+| Swap shifts between employees, hours of availability, calendar | no. Ask the pilot before |
+| Wages | no, on purpose |
 
 ## Subscription
 
@@ -73,7 +76,7 @@ Apart, and larger: the lawyer (once), the insurance, and above all your hours.
 
 ## What others charge
 
-Seen on 29 December 2026: Shiftbase, free up to 15 people and then 30 € for 6 and 4 € each; Planday, 2.99 € a person; gastromatic, from 69.50 €; Papershift, 64 € for 16 people; Ordio, 89 € a site. Most of them also record hours.
+Seen on 29 December 2026: Shiftbase, free up to 15 people and then 30 € for 6 and 4 € each; Planday, 2.99 € a person; gastromatic, from 69.50 €; Papershift, 64 € for 16 people; Ordio, 89 € a site. Most of them also record hours; now this one too.
 
 ## Decisions that only you can take
 
@@ -96,7 +99,7 @@ What is already published stays MIT for ever. Making the repository private late
 | | For | Against |
 |---|---|---|
 | **Spanish speakers in Germany** (recommended) | you can start tomorrow, and speak with them | a small market |
-| Germans | large | translate everything, support in German, strong competitors |
+| Germans | large | the interface is translated, but support and contracts in German are missing, and there are strong competitors |
 | Spain | the language | other laws, that have not been looked at |
 
 ### 3. Price

@@ -104,6 +104,7 @@ Before writing one: make the model and the migration together (a test compares t
 | `BACKUP_REMOTE`, `BACKUP_PING_URL` | mandatory. `none` is accepted, and means backups that are lost with the server and failures that nobody sees |
 | `OPS_EMAIL` | who gets the alerts |
 | `ANTHROPIC_API_KEY` | the chat of the guide. Leave it empty until you have read [what it means](GDPR_AND_LEGAL_READINESS.md#the-assistant-of-the-guide). The server needs to reach `api.anthropic.com` |
+| `VAPID_PRIVATE_KEY` | the notices on the phone. `python -m app.cli push-key` makes it. Empty, nobody is offered them. Keep a copy with the other keys |
 | `ASSISTANT_COMPANY_LIMIT_USD`, `ASSISTANT_TOTAL_LIMIT_USD` | the most that the chat can cost in 30 days. Put a limit of spending in Claude Console too |
 | `PRIVACY_URL`, `IMPRINT_URL` | the application starts without them, but they are needed before a customer in Germany |
 
@@ -122,5 +123,6 @@ On a staging server. Tick each one in [PRODUCTION_READINESS_CHECKLIST.md](PRODUC
 4. A restore from the copy that is **off-site**, with the private key: [DISASTER_RECOVERY.md](DISASTER_RECOVERY.md#rehearsal).
 5. Turn the server off and on. Everything starts by itself.
 6. Stop the application for five minutes. The monitor tells you.
-7. A real email arrives in Gmail, Outlook and GMX.
-8. The planner with the largest team you expect, and at the same time another person using the site.
+7. A real email arrives in Gmail, Outlook and GMX. A notice arrives on a real Android, and on an iPhone with the application on its home screen.
+8. Somebody marks their hours at the branch, by location and by the network, and is refused from another street. **Behind Caddy, *Ajustes → Fichaje* must show the public address of your connection and not one that starts with 172, 10 or 192.168.**
+9. The planner with the largest team you expect, and at the same time another person using the site.

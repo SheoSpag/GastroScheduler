@@ -12,6 +12,7 @@ Two independent audits: one of the code as it was, and one of the new version, w
 | An employee | wages, absences and notes of others, or to change shifts | the role only reaches `/me`, that accepts no ids of people |
 | A manager | another branch, or to become owner | the branch comes from the account and not from the request |
 | Somebody from outside | to guess passwords, take somebody's account | limits, same answer for everything, links that work once |
+| Somebody who is not at work | to mark hours from home | the place or the network, compared on the server. **A telephone can be made to lie**: it makes it harder, it does not make it impossible. What was not checked waits for a manager, and every correction is recorded |
 | Another web page | to act in the name of somebody with an open session | header, origin and `SameSite` |
 | Whoever writes to the assistant of the guide | other instructions, data of others, or to spend your money | it has no tools and is sent nothing but that guide; its answer is checked like a form; limits of messages, length and dollars |
 | Whoever steals a backup | everybody's data | encrypted with a key that is not on the server |
@@ -40,14 +41,14 @@ Two independent audits: one of the code as it was, and one of the new version, w
 |---|---|
 | A01 Access control | one gateway, and a test over every route |
 | A02 Cryptography | bcrypt; HTTPS with HSTS; encrypted backups. **The disk of the server is not encrypted by us**: ask the provider for it |
-| A03 Injection | SQLAlchemy with parameters; the interface writes text as text; strict CSP without inline code |
+| A03 Injection | SQLAlchemy with parameters; the interface writes text as text; strict CSP: of the code inside the page, only the two scripts that the server writes in it, by their hash |
 | A04 Design | limits of attempts and size, drafts apart, links that work once |
 | A05 Configuration | it does not start in production with a weak key or without HTTPS; `/docs` disabled; the application, Caddy and the backups run without privileges and read-only; the database, without new privileges |
 | A06 Components | versions and hashes fixed, Dependabot, `pip-audit` |
 | A07 Authentication | 12 characters at least, common ones refused, limits. **No second factor** |
 | A08 Integrity | images by digest and actions by commit. Versions of the application are not signed |
 | A09 Logging | record of activity, JSON log without personal data, alerts |
-| A10 Requests from the server | it only calls the mail provider and Anthropic, whose addresses do not come from the user |
+| A10 Requests from the server | it calls the mail provider and Anthropic, whose addresses do not come from the user, and the service of notices that the browser says: only on `https`, only the known names of Google, Mozilla, Apple and Microsoft, without following redirections |
 
 Sessions: `HttpOnly`, `Secure`, `SameSite=Lax`, `__Host-`; 12 hours for whoever plans and 30 days for employees. There is no CORS: only its own page can use the API from a browser. No files are uploaded.
 
@@ -77,4 +78,6 @@ Caddy, Docker and the firewall running; the production mode behind HTTPS; a real
 2. Never read data of customers without starting in `visible()`.
 3. Never write emails, names, links, passwords or messages of the assistant in the log or in the record of activity.
 4. Every change calls `record()`.
-5. Never put a value of `.env.production` in the repository, an issue or a message.
+5. The place of an employee is compared and forgotten: never save it, nor write it in the log.
+6. A notice to colleagues never says who is missing nor why.
+7. Never put a value of `.env.production` in the repository, an issue or a message.

@@ -21,6 +21,11 @@
 | Preferences: role, days, morning or evening, and how much of their time is management (optional) | the planner follows them when it can | owner, manager of the branch. The manager writes them, so an employee does not see them in the portal | the same |
 | Shifts and published versions | the plan | the same, and each person theirs | `retention_months` of each company, if it chooses one |
 | Absences: wish, holiday, **sick** | not to plan them | the same, and each person theirs | the same |
+| Hours worked: start, breaks, end, and whether it was by location, by network or without a check | time clock, only if the branch turns it on | owner, manager of the branch, and each person theirs | `retention_months`, but 24 months at least |
+| Hours that somebody was going to work and did not, with the reason of the absence | hours of sickness apart | owner, manager | like the absences |
+| Who was asked to cover a shift, and their answer | to cover absences | owner, manager; each person theirs. **Colleagues never see who is missing nor why** | `retention_months` |
+| Address and keys of a browser that wants notices | notices on the phone | nobody | until they are turned off, access is removed or the browser refuses them |
+| Place and network address of each **branch** | time clock | owner, manager | until they are changed |
 | "16 or 17 years old" | rules for minors | owner, manager | until they are erased |
 | Email, language | access and notices | owner, manager, themselves | until access is removed |
 | Chat with the assistant of the guide (optional) | to set up a branch | owner | until the guide is confirmed or skipped, or 7 days after the last answer |
@@ -32,7 +37,7 @@
 
 **"Sick" is health data (article 9).** It is the most delicate one. The application asks for no diagnosis, does not show it to colleagues and does not write it in the record. A lawyer has to say whether it should be kept at all: the alternative is to write only "absent", which is a small change.
 
-Not collected: date of birth, address, telephone, identity number, bank account, location, photograph. There are no cookies apart from the session, nor analytics, nor external fonts or scripts, so a cookie notice should not be necessary (to confirm).
+Not collected: date of birth, address, telephone, identity number, bank account, photograph. **Where somebody is**: the telephone sends it when they mark the start or the end, it is compared with the place of the branch, and it is not saved nor written in any log. There are no cookies apart from the session, nor analytics, nor external fonts or scripts, so a cookie notice should not be necessary (to confirm).
 
 ## Implemented
 
@@ -62,6 +67,17 @@ It is switched off without a key, and then nothing goes out of the server. With 
 
 **Before setting the key in production**: accept the processing contract of Anthropic, add it to the list of subprocessors and to the privacy notice, and have the lawyer look at the transfer and at whether the notice on the screen is enough (AI Act, article 50). Until then leave the key empty: the guide does the same with its questions.
 
+## The time clock, the notices on the phone and covering absences
+
+They are switched off until somebody turns them on: the time clock in each branch, and the notices with `VAPID_PRIVATE_KEY` and by each person in their browser. **Before the first real person marks an hour:**
+
+- **Tell the team** which data is kept, why and for how long (articles 13 and 14). The screen where it is turned on says so, but the text is the restaurant's.
+- **Works council.** A system that records hours needs its agreement (BetrVG §87.1.6). Without it, it may not be used.
+- **Do not lean on consent.** Between a restaurant and its employees it is hardly free. A lawyer has to say which basis applies (the duty to record the hours seems to be one), and that there is **another way for who does not want to use their own telephone or share where they are**: the network of the work, or that a manager writes it.
+- Whether an impact assessment is necessary (article 35), because it is checking employees.
+- **Notices on the phone** pass through Google, Apple, Mozilla or Microsoft, according to the browser. The text is encrypted for that browser, so they cannot read it, but they know that this server wrote to it and when. Name them in the privacy notice, and have the lawyer look at the transfer.
+- **Covering**: the message only says area, day and times. In a small team, the colleagues will know who is missing anyway.
+
 ## A breach
 
 The procedure is in [OPERATIONS.md](OPERATIONS.md#security-incident). You tell the restaurant **without delay** (article 33.2), and it has 72 hours to tell its authority. Prepare now the telephone of each customer and a list of the subprocessors.
@@ -81,7 +97,7 @@ The application **checks some rules and does not guarantee that a plan is legal*
 
 **Not checked**, and the interface says it: the average of 8 h, free Sundays and holidays, night work, minors under 16, school days, pregnancy, disability, other jobs, collective agreements.
 
-**It is not a record of hours worked.** German hospitality has to write down the start, end and duration of each day (MiLoG §17). Say it to the customer in writing: if they think that this does it, they can be fined.
+**The record of hours.** German hospitality has to write down the start, end and duration of each day, within seven days, and keep it two years (MiLoG §17). With the time clock turned on, the application notes the start, the breaks, the end and who corrected them, keeps them 24 months at least, and exports them. **That it is enough for an inspection has not been checked by any lawyer.** Without the time clock there is only a plan, and that is not a record. Say it to the customer in writing.
 
 **Works council.** Where there is one, it decides together with the owner about schedules and about systems that can control people (BetrVG §87). The restaurant has to ask it **before** using the application.
 
@@ -92,13 +108,14 @@ The application **checks some rules and does not guarantee that a plan is legal*
 1. Processing contract (AVV, article 28), with its annex of technical measures. [SECURITY_AUDIT.md](SECURITY_AUDIT.md) and [DISASTER_RECOVERY.md](DISASTER_RECOVERY.md) have the content.
 2. Privacy notice of the platform, and a model that the restaurant can give to its employees.
 3. Imprint (*Impressum*, DDG §5).
-4. Terms: what is promised, up to 24 h of data that can be lost, that it is not a record of hours nor a guarantee of legality, liability.
+4. Terms: what is promised, up to 24 h of data that can be lost, that it does not guarantee that a week is legal nor that its record of hours is enough, liability.
 5. Whether "sick" is kept.
 6. Whether an impact assessment is necessary (article 35), and the record of activities (article 30).
 7. Whether the copy that an employee downloads may leave out their pay and their preferences and say where to ask for it (article 15), as it does now.
 8. What a restaurant has to know when it plans fewer hours than a contract says: they may have to be paid all the same (BGB §615, and TzBfG §12 for work on call). The planner looks for the fewest hours, and the review before publishing only says "Según el contrato, estas horas pueden tener que pagarse igual". Check that text, and whether the terms have to mention it.
 
-9. Whether the assistant of the guide can be used with customers, with a provider in the United States ([above](#the-assistant-of-the-guide)).
+9. The time clock, the notices on the phone and covering absences ([above](#the-time-clock-the-notices-on-the-phone-and-covering-absences)): basis, information for the team, impact assessment, and whether the record of hours is enough.
+10. Whether the assistant of the guide can be used with customers, with a provider in the United States ([above](#the-assistant-of-the-guide)).
 
 **You decide:** the legal form of the business; the providers, all of them in the EU with a signed contract, except Anthropic if you use the assistant; how long the backups are kept; which `retention_months` is recommended.
 

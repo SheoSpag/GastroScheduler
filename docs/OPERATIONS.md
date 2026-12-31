@@ -69,6 +69,22 @@ It also deletes the image of the previous version if it is older than 30 days, s
 4. They leave but do not arrive: SPF, DKIM and DMARC of the domain, and the list of blocked addresses at the provider.
 5. **Nobody is stuck meanwhile.** Managers see "No le llega el correo" next to the person and can hand over a link themselves. Published shifts are in the portal without any email. For an owner: `app.cli reset-password`.
 
+## Notices do not arrive on the phone
+
+1. They need `VAPID_PRIVATE_KEY` and `https://`. `diagnostics` shows how many wait.
+2. The person has to turn them on in that telephone, in *Cuenta* or in *Ajustes → Avisos*. On an iPhone, first *Compartir → Agregar a inicio*, and open it from there.
+3. The telephone can silence them: its settings of notices, or the saving of battery.
+4. The server needs to reach `fcm.googleapis.com`, `*.push.apple.com`, `*.push.services.mozilla.com` and `*.notify.windows.com`.
+5. Nobody is stuck: the same notice is in the application, and by email if the person has one.
+
+If `VAPID_PRIVATE_KEY` is lost or changed, everybody has to turn them on again.
+
+## Somebody cannot mark their hours
+
+1. "Estás a unos … metros": the point of the branch is wrong, or the telephone is inside a building where it does not know well. *Ajustes → Fichaje* shows the point on a map; raise the distance if it fails for everybody.
+2. With the wifi of the work it stopped working: the address of the connection changed. Add it again from there.
+3. Meanwhile, **Pedir aprobación**: the hour is noted and a manager approves it. Or the manager writes it in *Horas*.
+
 ## The assistant of the guide does not answer
 
 Nobody is stuck: the screen offers the questions, which end in the same summary.

@@ -98,6 +98,7 @@ What is not checked is written in the interface: averages, free Sundays, night w
 
 - It is a list of priorities (see *How a week is planned* in the README), written as weights so that each one outweighs all that the following ones can save. The minimum of management goes **before** the total hours: otherwise leaving it empty would always be cheaper.
 - Two steps: first which shifts are needed, without names, and then who does each one. Deciding both at once is only possible with small teams. If nobody can do exactly those shifts, it goes back to covering first and improving later, so no week that could be solved before stops being solved.
+- It stops when it cannot be better, and not when its time ends. Shifts are first looked for among the ones that can matter (they start or end where the need changes), and all the others only if those are not enough.
 - Fewer hours go before a perfectly fair share. In a tight week, somebody with a larger contract can end some points below somebody with a smaller one, if correcting it needs more hours.
 
 **What it costs.** An employee can get fewer hours than their contract says, and in Germany they may have to be paid anyway (BGB §615). The review before publishing shows who and how much, without stopping anything.
@@ -121,6 +122,22 @@ What is not checked is written in the interface: averages, free Sundays, night w
 ## D13. Time zone
 
 **Decision.** Each company has one, and it decides what "today" is. Shifts keep the local time. On the two nights when the clock changes, the review measures the real rest and the real length, and warns. The planner does not leave the extra hour: demanding it could make a whole week impossible for one night a year.
+
+## D14. Time clock
+
+**Decision of the owner.** Employees mark start, break and end. It works at 50 metres (each branch can change it) or on the network of the work; if both fail, a manager approves it. Where somebody was is not kept.
+
+**What it is not.** It does not prove who pressed the button, and a telephone can be made to say another place. It is a record that both sides can see and correct, with who corrected it. A device at the door would be the alternative, and it costs money.
+
+## D15. Covering an absence
+
+**Decision of the owner.** Notices by the application, by email and on the phone; several can say yes and the manager chooses; the shift passes to who covers it and the hours of who is ill are kept apart. **Changed by us:** the notice does not say who is missing nor why, because being ill is health data and the colleagues do not need it.
+
+Neither SMS nor WhatsApp: they cost money for each message and would need the telephone number of everybody.
+
+## D16. Five languages without a library
+
+**Decision.** The Spanish text is the key. The files of the other languages have the same keys, and a test compares them with every text that the screens ask for. Without a build step this is the least that can break: a text without translation is seen in Spanish and not as a code. The translations are ours, not of a professional: a native speaker has to read them before selling.
 
 ## Decided during the audits
 

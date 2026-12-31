@@ -71,7 +71,9 @@
 .my-month th { padding: 0.25rem 0; font-size: 0.8125rem; font-weight: 550; color: var(--ink-2); }
 .my-month td { padding: 0; vertical-align: top; border-radius: 7px; background: var(--surface); box-shadow: inset 0 0 0 1px var(--line); }
 .my-month td.has-shift { background: var(--action-soft); box-shadow: inset 0 0 0 1px var(--action); }
-.my-month td.is-out { opacity: 0.55; }
+.my-month td.is-out { background: transparent; }
+.my-month td.is-out a { color: var(--ink-2); }
+.my-month td.is-out .my-num { font-weight: 400; }
 .my-month td.is-today .my-num { background: var(--today); color: var(--action-ink); }
 .my-month a { display: grid; align-content: start; justify-items: center; gap: 0.15rem; min-height: 4rem; padding: 0.25rem 0; color: var(--ink); text-decoration: none; border-radius: 7px; }
 .my-month .icon { color: var(--ink-2); }
