@@ -1,8 +1,9 @@
 // The week as a grid: who works each day and at what time. A shift that ends at 02:00 stays in the day on which it starts.
 import { DAYS_SHORT, dayNumber, fullDate, monthShort } from "../dates.js";
 import { h } from "../dom.js";
-import { hours, list, num, plural } from "../format.js";
+import { hours, list, num } from "../format.js";
 import { weeklyHours } from "../hours.js";
+import { t, tn } from "../i18n.js";
 import { icon } from "../icons.js";
 import { link } from "../router.js";
 import { areaMark, avatar } from "../ui.js";
@@ -17,23 +18,23 @@ export function renderGrid(context) {
   const laneClass = (day) => ["lane", dateOf(model, day) === model.today && "is-today", model.isClosed(day) && "is-closed"];
 
   const head = h("thead", null, h("tr", null,
-    h("th", { scope: "col", class: "corner" }, model.people.length === 1 ? "1 persona" : `${model.people.length} personas`),
+    h("th", { scope: "col", class: "corner" }, model.people.length === 1 ? t("1 persona") : t("{n} personas", { n: model.people.length })),
     WEEK.map((day) => {
       const date = dateOf(model, day);
       const missing = missingOn(model, day);
-      return h("th", { scope: "col", class: laneClass(day), "aria-label": `${fullDate(date)}${date === model.today ? ", hoy" : ""}${model.isClosed(day) ? ", cerrado" : ""}` },
-        h("span", { class: "day-name" }, DAYS_SHORT[day], " ", h("strong", null, dayNumber(date)), h("span", { class: "day-month" }, ` ${monthShort(date)}`), date === model.today && h("span", { class: "today-tag" }, "hoy")),
-        model.isClosed(day) ? h("span", { class: "closed-tag" }, "Cerrado") : missing.hours > 0 && h("a", { class: "short-tag", href: context.coverageLink(day), title: list(missing.areas.map((area) => area.name)), data: { focusKey: `short-${day}` } }, `Faltan ${hours(missing.hours)}`));
+      return h("th", { scope: "col", class: laneClass(day), "aria-label": `${fullDate(date)}${date === model.today ? t(", hoy") : ""}${model.isClosed(day) ? t(", cerrado") : ""}` },
+        h("span", { class: "day-name" }, DAYS_SHORT[day], " ", h("strong", null, dayNumber(date)), h("span", { class: "day-month" }, ` ${monthShort(date)}`), date === model.today && h("span", { class: "today-tag" }, t("hoy"))),
+        model.isClosed(day) ? h("span", { class: "closed-tag" }, t("Cerrado")) : missing.hours > 0 && h("a", { class: "short-tag", href: context.coverageLink(day), title: list(missing.areas.map((area) => area.name)), data: { focusKey: `short-${day}` } }, t("Faltan {hours}", { hours: hours(missing.hours) })));
     })));
 
   const people = h("tbody", { class: "people" }, model.people.map((person) => personRow(context, person, laneClass)));
-  const foot = h("tfoot", null, h("tr", null, h("th", { scope: "row" }, "Por día"), WEEK.map((day) => {
+  const foot = h("tfoot", null, h("tr", null, h("th", { scope: "row" }, t("Por día")), WEEK.map((day) => {
     const items = model.placed.filter((item) => item.day === day && model.matches(item));
     const total = items.reduce((sum, item) => sum + (item.end - item.start) / 60, 0);
-    return h("td", { class: laneClass(day) }, items.length > 0 && [h("strong", null, hours(total)), ` ${plural(new Set(items.map((item) => item.shift.employee_id)).size, "persona", "personas")}`]);
+    return h("td", { class: laneClass(day) }, items.length > 0 && [h("strong", null, hours(total)), ` ${tn(new Set(items.map((item) => item.shift.employee_id)).size, "{n} persona", "{n} personas")}`]);
   })));
 
-  const table = h("table", { class: "week-grid", role: "grid", "aria-label": "Turnos de la semana" }, head, people, foot);
+  const table = h("table", { class: "week-grid", role: "grid", "aria-label": t("Turnos de la semana") }, head, people, foot);
   enableArrows(table);
   enableDrag(table, context);
   return h("div", { class: "grid-box" }, table);
@@ -55,20 +56,20 @@ function personRow(context, person, laneClass) {
       const key = { focusKey: `c-${person.id}-${day}` };
       let content;
       if (items.length > 0) content = items.map((item, i) => shiftButton(context, item, spoken, i === 0 ? key : { focusKey: `c-${person.id}-${day}-${i}` }));
-      else if (lock) content = h("button", { type: "button", class: `cell lock-cell off-${lock.lock_reason ?? "none"}`, data: key, title: lock.note ?? undefined, "aria-label": `${spoken}: bloqueado, ${lockText(lock.lock_reason)}. Ver`, on: { click: () => openLockDialog(context, lock, person) } }, icon(lock.lock_reason ?? "lock", 16), h("span", { class: "clip" }, lockText(lock.lock_reason)));
-      else if (model.isClosed(day) || !person.is_active) content = h("span", { class: "sr-only" }, model.isClosed(day) ? "Cerrado" : "Sin turno");
-      else content = h("button", { type: "button", class: "cell free-cell", data: key, "aria-label": `${spoken}: sin turno. Agregar`, on: { click: () => openShiftDialog(context, { employeeId: person.id, day }) } }, icon("plus", 18));
+      else if (lock) content = h("button", { type: "button", class: `cell lock-cell off-${lock.lock_reason ?? "none"}`, data: key, title: lock.note ?? undefined, "aria-label": t("{spoken}: bloqueado, {lock}. Ver", { spoken, lock: lockText(lock.lock_reason) }), on: { click: () => openLockDialog(context, lock, person) } }, icon(lock.lock_reason ?? "lock", 16), h("span", { class: "clip" }, lockText(lock.lock_reason)));
+      else if (model.isClosed(day) || !person.is_active) content = h("span", { class: "sr-only" }, model.isClosed(day) ? t("Cerrado") : t("Sin turno"));
+      else content = h("button", { type: "button", class: "cell free-cell", data: key, "aria-label": t("{spoken}: sin turno. Agregar", { spoken }), on: { click: () => openShiftDialog(context, { employeeId: person.id, day }) } }, icon("plus", 18));
       return h("td", { class: laneClass(day), data: { person: person.id, day } }, content);
     }));
 }
 
-const rolesOf = (model, person) => person.role_ids.map((id) => model.roles.get(id)?.name).filter(Boolean).join(", ") || (person.gone ? "" : person.is_active ? "Sin puesto" : "Inactiva");
+const rolesOf = (model, person) => person.role_ids.map((id) => model.roles.get(id)?.name).filter(Boolean).join(", ") || (person.gone ? "" : person.is_active ? t("Sin puesto") : t("Inactiva"));
 
 export function hoursLine(worked, contracted, person) {
   if (!person.is_active) return h("span", { class: "row-sub" }, hours(worked));
   const over = worked > contracted + 0.05;
   return h("span", { class: ["row-sub", "hours-line", over && "is-over"] },
-    h("span", null, h("strong", null, num(worked)), ` de ${hours(contracted)}`, over && h("span", { class: "over-note" }, ` (+${num(worked - contracted)})`)),
+    h("span", null, h("strong", null, num(worked)), ` ${t("de {hours}", { hours: hours(contracted) })}`, over && h("span", { class: "over-note" }, ` (+${num(worked - contracted)})`)),
     h("span", { class: "meter", "aria-hidden": "true", vars: { fill: `${contracted > 0 ? Math.min(100, (worked / contracted) * 100) : 0}%` } }));
 }
 
@@ -78,8 +79,8 @@ function shiftButton(context, item, spoken, data) {
   const problems = model.problems.get(item.shift.id);
   const person = model.employees.get(item.shift.employee_id);
   const card = h("button", {
-    type: "button", data: person.gone ? data : { ...data, drag: item.shift.id }, class: ["cell", "shift", style.tone, !model.matches(item) && "is-faded", problems && "has-problem"], title: [[model.roleName(item.shift.role_id), style.area?.name].filter(Boolean).join(", "), problems && `Atención: ${problems.join("; ")}`].filter(Boolean).join("\n"),
-    "aria-label": `${spoken}: ${spokenRange(item)}, ${model.roleName(item.shift.role_id)}${style.area ? `, ${style.area.name}` : ""}${item.shift.is_pinned ? ", fijo" : ""}${problems ? `. Atención: ${problems.join("; ")}` : ""}. Editar`,
+    type: "button", data: person.gone ? data : { ...data, drag: item.shift.id }, class: ["cell", "shift", style.tone, !model.matches(item) && "is-faded", problems && "has-problem"], title: [[model.roleName(item.shift.role_id), style.area?.name].filter(Boolean).join(", "), problems && t("Atención: {problems}", { problems: problems.join("; ") })].filter(Boolean).join("\n"),
+    "aria-label": t("{spoken}: {spoken_range}, {role}{area}{pinned}{warning}. Editar", { spoken, spoken_range: spokenRange(item), role: model.roleName(item.shift.role_id), area: style.area ? `, ${style.area.name}` : "", pinned: item.shift.is_pinned ? t(", fijo") : "", warning: problems ? `. ${t("Atención: {problems}", { problems: problems.join("; ") })}` : "" }),
     on: {
       click: () => openShiftDialog(context, { shift: item.shift }),
       contextmenu: (event) => { event.preventDefault(); shiftMenu(context, item, card, event.clientX || event.clientY ? { x: event.clientX, y: event.clientY } : undefined); },
@@ -87,7 +88,7 @@ function shiftButton(context, item, spoken, data) {
   }, h("span", { class: "shift-text" },
     h("span", { class: "shift-time" }, timeRange(item), problems ? icon("alert", 14) : item.shift.is_pinned && icon("pin", 13)),
     h("span", { class: "shift-role" }, areaMark(style), h("span", { class: "clip" }, model.roleName(item.shift.role_id)))));
-  const more = h("button", { type: "button", class: "more-btn", tabIndex: -1, "aria-label": `Acciones del turno de ${spoken}`, "aria-haspopup": "menu", "aria-expanded": "false", on: { click: () => shiftMenu(context, item, more) } }, icon("more", 16));
+  const more = h("button", { type: "button", class: "more-btn", tabIndex: -1, "aria-label": t("Acciones del turno de {spoken}", { spoken }), "aria-haspopup": "menu", "aria-expanded": "false", on: { click: () => shiftMenu(context, item, more) } }, icon("more", 16));
   return h("div", { class: "slot" }, card, !person.gone && more);
 }
 

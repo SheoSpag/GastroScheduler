@@ -1,6 +1,7 @@
 // Each area gets a colour and an emoji, so that colour is never the only cue. The emoji comes from its name,
 // in Spanish, German, English, Italian or Turkish, until somebody chooses another one.
 import { fold } from "./format.js";
+import { t } from "./i18n.js";
 
 /** Kitchen blue, service green, bar purple, reception orange; any other area takes the colours that are left. */
 const USUAL = [[1, /cocina|parrilla|plancha|kuche|kueche|kitchen|cucina|mutfak/], [2, /salon|servic|moz[oa]|camarer|gastraum|\bsala\b|\bfloor\b|\bservis|garson/], [3, /barra|\bbar\b|cocteler|theke/], [4, /recepcion|caja|host|entrada|empfang|kasse|reception|\btill\b|cassa|accoglien|\bkasa\b|resepsiyon/]];
@@ -8,43 +9,43 @@ const OTHERS = [5, 6, 7, 8, 4, 3, 2, 1];
 
 /** What the area makes goes before the place: a salad bar is salads and a "Spülküche" is dishes. The first match wins. */
 const PICTURES = [
-  ["🥗", "Ensaladas", /ensalad|salad|salat|insalat|verdur|gemue?s|vegetabl|garde.?manger|cocina fria|kalte ku|cold kitchen|cucina fredda|antipast|vorspeis|starters|\bentradas\b|\bsalata|soguk mutfak/],
-  ["🍕", "Pizza", /pizz/],
-  ["🍝", "Pasta", /\bpastas?\b|pasta(kue?ch|stat|koch)|fideo|nudel|noodle|spaghet|\bprimi\b|makarna/],
-  ["🍣", "Sushi", /sushi/],
-  ["🍔", "Hamburguesas", /hamburg|burger/],
-  ["🌮", "Tacos", /\btacos?\b|taquer|mexican|mexikan/],
-  ["🥪", "Sándwiches", /sandwich|sanguch|bocadill|\bpanin|brotchen|broetchen/],
-  ["🍟", "Frituras", /\bfrit|freidor|\bfry|fries|\bfrier/],
-  ["🥩", "Parrilla y carnes", /parrill|\basad|carne|fleisch|\bmeat|grill|brasa|griglia|steak|metzger|izgara|mangal|\bet\b/],
-  ["🍗", "Pollo", /pollo|chicken|hahnch|haehnch|tavuk/],
-  ["🐟", "Pescados", /pescad|marisc|fisch|\bfish|seafood|meeresfru|\bpesce|\bbalik/],
-  ["🍲", "Sopas y guisos", /\bsopa|suppe|\bsoup|zupp|guiso|eintopf|\bstew|corba/],
-  ["🥐", "Desayunos", /desayun|fru(e)?hstu|breakfast|colazion|brunch|merienda|kahvalti/],
-  ["🍰", "Postres", /postre|pasteler|reposter|dulces|dessert|nachtisch|kuchen(theke|bar|buf)|kondito|pastry|patisser|pasticc|\bdolc|\bcake|\btatli/],
-  ["🍨", "Heladería", /helad|gelat|\beis\b|eisdiel|eistheke|ice.?cream|dondurma/],
-  ["🥖", "Panadería", /panader|\bpan(es)?\b|backer|baecker|backstube|\bbaker|\bbread|\bbrot|panett|panific|ekmek|pastane/],
-  ["☕", "Cafetería", /\bcafe|\bcaff|coffee|kaffee|barist|\bte\b|\btee\b|\btea\b|kahve|\bkafe\b|\bcay\b/],
-  ["🍺", "Cervezas", /cervez|\bbier(?!garten)|\bbeer|birra|birre|zapf|\btaps?\b|\bbira\b/],
-  ["🍷", "Vinos", /\bvinos?\b|\bvini\b|\bwein|\bwine|sommel|enotec|vinote|\bsarap/],
-  ["🍸", "Barra", /\bbarras?\b|\bbar\b|\bbars\b|coctel|cocktail|tragos|barman|bartend|barra|theke|tresen|bebida|getrank|getraenk|drink|beverage|bevand|schank|icecek|barmen/],
-  ["🧽", "Lavado", /spue?l|lavad|lavap|lavast|lavagg|lavand|\bbacha|vajilla|platos|abwasch|dish|geschirr|\bwash|fregad|steward|bulasik/],
-  ["🧹", "Limpieza", /limpieza|reinig|\bputz|clean|puliz|\baseo|temizlik/],
-  ["📋", "Encargados", /gerenc|manage|encargad|administr|oficina|buero|\bburo|\boffice|leitung|leiter|direzion|direccion|supervis|jefes?\b(?! de cocina)|yonetim|mudur/],
-  ["🛎️", "Recepción", /recepc|rezept|empfang|\bhost|reception|receptn|accoglien|anfitri|\bentrada\b|resepsiyon|karsilama/],
-  ["🧾", "Caja", /\bcajas?\b|cajer|kasse|kassier|cashier|\bcassa|cassier|\bkasa\b|kasiyer/],
-  ["🛵", "Envíos", /deliver|repart|envios?\b|liefer|consegn|rider|teslimat|kurye/],
-  ["🥡", "Para llevar", /take.?a?.?way|to.?go\b|para llevar|abhol|mitnehm|asporto|mostrador|paket|gel.?al/],
-  ["📦", "Depósito", /deposito|almacen|\blager|storage|\bstock|magazzin|despensa|bodega|\bdepo\b/],
-  ["⛱️", "Terraza", /terraz|terrass|terrace|\bpatio|jardin|garten|garden|giardin|vereda|playa|\bteras|bahce/],
-  ["🎉", "Eventos", /event|catering|bankett|banquet|banchett|fiesta|etkinlik|dugun/],
-  ["🔥", "Horno", /\bhorno|\bofen|\boven|\bforno|\bfirin/],
-  ["🔪", "Preparación", /prepar|produc|\bprep\b|vorbereit|mise en|hazirlik/],
-  ["🪑", "Salón", /salon|\bsala\b|\bsaal|comedor|dining|gastraum|restaurante?\b/],
-  ["🤵", "Servicio de mesas", /servic|servizi|moz[oa]|camarer|kellner|waite?r|cameri|meser[oa]|runner|commis|\bservis|garson/],
-  ["🍳", "Cocina", /cocin|kue?che|kitchen|cucin|\bkoch|\bchef|\bcook|cuoc|plancha|mutfak|\basci/],
+  ["🥗", t("Ensaladas"), /ensalad|salad|salat|insalat|verdur|gemue?s|vegetabl|garde.?manger|cocina fria|kalte ku|cold kitchen|cucina fredda|antipast|vorspeis|starters|\bentradas\b|\bsalata|soguk mutfak/],
+  ["🍕", t("Pizza"), /pizz/],
+  ["🍝", t("Pasta"), /\bpastas?\b|pasta(kue?ch|stat|koch)|fideo|nudel|noodle|spaghet|\bprimi\b|makarna/],
+  ["🍣", t("Sushi"), /sushi/],
+  ["🍔", t("Hamburguesas"), /hamburg|burger/],
+  ["🌮", t("Tacos"), /\btacos?\b|taquer|mexican|mexikan/],
+  ["🥪", t("Sándwiches"), /sandwich|sanguch|bocadill|\bpanin|brotchen|broetchen/],
+  ["🍟", t("Frituras"), /\bfrit|freidor|\bfry|fries|\bfrier/],
+  ["🥩", t("Parrilla y carnes"), /parrill|\basad|carne|fleisch|\bmeat|grill|brasa|griglia|steak|metzger|izgara|mangal|\bet\b/],
+  ["🍗", t("Pollo"), /pollo|chicken|hahnch|haehnch|tavuk/],
+  ["🐟", t("Pescados"), /pescad|marisc|fisch|\bfish|seafood|meeresfru|\bpesce|\bbalik/],
+  ["🍲", t("Sopas y guisos"), /\bsopa|suppe|\bsoup|zupp|guiso|eintopf|\bstew|corba/],
+  ["🥐", t("Desayunos"), /desayun|fru(e)?hstu|breakfast|colazion|brunch|merienda|kahvalti/],
+  ["🍰", t("Postres"), /postre|pasteler|reposter|dulces|dessert|nachtisch|kuchen(theke|bar|buf)|kondito|pastry|patisser|pasticc|\bdolc|\bcake|\btatli/],
+  ["🍨", t("Heladería"), /helad|gelat|\beis\b|eisdiel|eistheke|ice.?cream|dondurma/],
+  ["🥖", t("Panadería"), /panader|\bpan(es)?\b|backer|baecker|backstube|\bbaker|\bbread|\bbrot|panett|panific|ekmek|pastane/],
+  ["☕", t("Cafetería"), /\bcafe|\bcaff|coffee|kaffee|barist|\bte\b|\btee\b|\btea\b|kahve|\bkafe\b|\bcay\b/],
+  ["🍺", t("Cervezas"), /cervez|\bbier(?!garten)|\bbeer|birra|birre|zapf|\btaps?\b|\bbira\b/],
+  ["🍷", t("Vinos"), /\bvinos?\b|\bvini\b|\bwein|\bwine|sommel|enotec|vinote|\bsarap/],
+  ["🍸", t("Barra"), /\bbarras?\b|\bbar\b|\bbars\b|coctel|cocktail|tragos|barman|bartend|barra|theke|tresen|bebida|getrank|getraenk|drink|beverage|bevand|schank|icecek|barmen/],
+  ["🧽", t("Lavado"), /spue?l|lavad|lavap|lavast|lavagg|lavand|\bbacha|vajilla|platos|abwasch|dish|geschirr|\bwash|fregad|steward|bulasik/],
+  ["🧹", t("Limpieza"), /limpieza|reinig|\bputz|clean|puliz|\baseo|temizlik/],
+  ["📋", t("Encargados"), /gerenc|manage|encargad|administr|oficina|buero|\bburo|\boffice|leitung|leiter|direzion|direccion|supervis|jefes?\b(?! de cocina)|yonetim|mudur/],
+  ["🛎️", t("Recepción"), /recepc|rezept|empfang|\bhost|reception|receptn|accoglien|anfitri|\bentrada\b|resepsiyon|karsilama/],
+  ["🧾", t("Caja"), /\bcajas?\b|cajer|kasse|kassier|cashier|\bcassa|cassier|\bkasa\b|kasiyer/],
+  ["🛵", t("Envíos"), /deliver|repart|envios?\b|liefer|consegn|rider|teslimat|kurye/],
+  ["🥡", t("Para llevar"), /take.?a?.?way|to.?go\b|para llevar|abhol|mitnehm|asporto|mostrador|paket|gel.?al/],
+  ["📦", t("Depósito"), /deposito|almacen|\blager|storage|\bstock|magazzin|despensa|bodega|\bdepo\b/],
+  ["⛱️", t("Terraza"), /terraz|terrass|terrace|\bpatio|jardin|garten|garden|giardin|vereda|playa|\bteras|bahce/],
+  ["🎉", t("Eventos"), /event|catering|bankett|banquet|banchett|fiesta|etkinlik|dugun/],
+  ["🔥", t("Horno"), /\bhorno|\bofen|\boven|\bforno|\bfirin/],
+  ["🔪", t("Preparación"), /prepar|produc|\bprep\b|vorbereit|mise en|hazirlik/],
+  ["🪑", t("Salón"), /salon|\bsala\b|\bsaal|comedor|dining|gastraum|restaurante?\b/],
+  ["🤵", t("Servicio de mesas"), /servic|servizi|moz[oa]|camarer|kellner|waite?r|cameri|meser[oa]|runner|commis|\bservis|garson/],
+  ["🍳", t("Cocina"), /cocin|kue?che|kitchen|cucin|\bkoch|\bchef|\bcook|cuoc|plancha|mutfak|\basci/],
 ];
-const OTHER = ["🍽️", "Otra área"];
+const OTHER = ["🍽️", t("Otra área")];
 
 /** The ones that can be chosen by hand: [emoji, name]. */
 export const EMOJIS = [...PICTURES.map(([emoji, name]) => [emoji, name]), OTHER];

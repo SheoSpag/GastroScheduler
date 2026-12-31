@@ -2,7 +2,7 @@
 // this list is for whoever leaves it, and for the manager, who does not have it.
 import { get } from "../api.js";
 import { h } from "../dom.js";
-import { plural } from "../format.js";
+import { t, tn } from "../i18n.js";
 import { icon } from "../icons.js";
 import { link } from "../router.js";
 import { currentBranch, isOwner, isReadOnly, store } from "../store.js";
@@ -16,11 +16,11 @@ export function setupSteps(data) {
   const withoutRole = employees.filter((person) => person.role_ids.length === 0).length;
   const areasWithoutRole = areas.filter((area) => !roles.some((role) => role.area_id === area.id));
   return [
-    { title: "Sucursal", done: Boolean(branch), text: branch ? branch.address : isOwner() ? "Cargá la dirección del local." : "La crea el dueño.", href: branch ? "#/ajustes?seccion=sucursales" : "#/guia", action: "Empezar" },
-    { title: "Horarios", done: hasHours(settings), text: hasHours(settings) ? "Horario semanal cargado." : "Decí a qué hora abre y cierra cada día. Sin eso, se planifica como si el local abriera las 24 horas.", href: "#/ajustes?seccion=horarios", action: "Cargar horarios" },
-    { title: "Áreas y puestos", done: areas.length > 0 && roles.length > 0 && areasWithoutRole.length === 0, text: areas.length === 0 ? "Por ejemplo Cocina, con un mínimo de 2 personas y los puestos Cocinero y Ayudante." : areasWithoutRole.length > 0 ? `Falta al menos un puesto en ${areasWithoutRole.map((area) => area.name).join(", ")}.` : `${areas.map((area) => area.name).join(", ")}.`, href: "#/areas", action: areas.length ? "Agregar puestos" : "Crear áreas" },
-    { title: "Equipo", done: employees.length > 0 && withoutRole < employees.length, text: employees.length === 0 ? "Sumá a cada persona con sus puestos y sus horas por mes." : withoutRole === 0 ? `${plural(employees.length, "persona", "personas")} con puesto.` : `Sin puesto asignado: ${withoutRole} de ${employees.length}.`, href: "#/equipo", action: "Sumar personas" },
-    { title: "Generar la semana", done: false, text: "Con lo anterior listo, los turnos se generan solos y después los podés ajustar a mano.", href: null },
+    { title: t("Sucursal"), done: Boolean(branch), text: branch ? branch.address : isOwner() ? t("Cargá la dirección del local.") : t("La crea el dueño."), href: branch ? "#/ajustes?seccion=sucursales" : "#/guia", action: t("Empezar") },
+    { title: t("Horarios"), done: hasHours(settings), text: hasHours(settings) ? t("Horario semanal cargado.") : t("Decí a qué hora abre y cierra cada día. Sin eso, se planifica como si el local abriera las 24 horas."), href: "#/ajustes?seccion=horarios", action: t("Cargar horarios") },
+    { title: t("Áreas y puestos"), done: areas.length > 0 && roles.length > 0 && areasWithoutRole.length === 0, text: areas.length === 0 ? t("Por ejemplo Cocina, con un mínimo de 2 personas y los puestos Cocinero y Ayudante.") : areasWithoutRole.length > 0 ? t("Falta al menos un puesto en {areas_without_role}.", { areas_without_role: areasWithoutRole.map((area) => area.name).join(", ") }) : `${areas.map((area) => area.name).join(", ")}.`, href: "#/areas", action: areas.length ? t("Agregar puestos") : t("Crear áreas") },
+    { title: t("Equipo"), done: employees.length > 0 && withoutRole < employees.length, text: employees.length === 0 ? t("Sumá a cada persona con sus puestos y sus horas por mes.") : withoutRole === 0 ? tn(employees.length, "{n} persona con puesto.", "{n} personas con puesto.") : t("Sin puesto asignado: {without_role} de {n}.", { without_role: withoutRole, n: employees.length }), href: "#/equipo", action: t("Sumar personas") },
+    { title: t("Generar la semana"), done: false, text: t("Con lo anterior listo, los turnos se generan solos y después los podés ajustar a mano."), href: null },
   ];
 }
 
@@ -42,10 +42,10 @@ export function onboarding(data) {
   const guided = isOwner() && currentBranch() && steps.slice(1, 3).some((step) => !step.done);
   const next = steps.findIndex((step) => !step.done);
   return h("section", { class: "setup", "aria-labelledby": "setup-title" },
-    h("h2", { id: "setup-title" }, store.branches.length === 0 ? `Preparemos ${store.me.company.name}` : "Antes de generar la semana"),
-    guided && h("div", { class: "setup-guide" }, h("p", null, "La guía te hace unas preguntas y carga los horarios, las áreas y los puestos por vos."), linkButton("Abrir la guía", "#/guia", "primary")),
+    h("h2", { id: "setup-title" }, store.branches.length === 0 ? t("Preparemos {name}", { name: store.me.company.name }) : t("Antes de generar la semana")),
+    guided && h("div", { class: "setup-guide" }, h("p", null, t("La guía te hace unas preguntas y carga los horarios, las áreas y los puestos por vos.")), linkButton(t("Abrir la guía"), "#/guia", "primary")),
     h("ol", { class: "setup-steps" }, steps.map((step, i) => h("li", { class: ["setup-step", step.done && "is-done", i === next && "is-next"], "aria-current": i === next ? "step" : undefined },
       h("span", { class: "setup-mark", "aria-hidden": "true" }, step.done ? icon("check", 18) : i + 1),
-      h("div", null, h("h3", null, step.title, step.done && h("span", { class: "sr-only" }, " (listo)")), h("p", null, step.text)),
-      step.href && (i === next ? linkButton(step.action, step.href, guided ? "plain" : "primary") : i < next || (currentBranch() && step.title !== "Sucursal") ? linkButton(step.done ? "Revisar" : step.action, step.href, "quiet") : null)))));
+      h("div", null, h("h3", null, step.title, step.done && h("span", { class: "sr-only" }, ` ${t("(listo)")}`)), h("p", null, step.text)),
+      step.href && (i === next ? linkButton(step.action, step.href, guided ? "plain" : "primary") : i < next || (currentBranch() && step.title !== "Sucursal") ? linkButton(step.done ? t("Revisar") : step.action, step.href, "quiet") : null)))));
 }

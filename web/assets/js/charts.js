@@ -1,6 +1,7 @@
 // Charts of the app, drawn as SVG at the real width of their place. All of them share the axis, the readout
 // under the pointer, the keyboard (arrows) and a table with the same numbers.
 import { h, replace } from "./dom.js";
+import { t } from "./i18n.js";
 
 const NS = "http://www.w3.org/2000/svg";
 function s(tag, attributes = {}, ...children) {
@@ -35,7 +36,7 @@ const BOTTOM = 24;
  */
 export function chart({ caption, points, series, kind = "stack", format, axis = format, reference, max, height = 220, labelLast = kind === "line" }) {
   const several = series.length > 1;
-  const plot = h("div", { class: "chart-plot", tabIndex: 0, role: "group", "aria-roledescription": "gráfico", "aria-label": `${caption}. Usá las flechas para recorrer los valores, o abrí la tabla.` });
+  const plot = h("div", { class: "chart-plot", tabIndex: 0, role: "group", "aria-roledescription": t("gráfico"), "aria-label": t("{caption}. Usá las flechas para recorrer los valores, o abrí la tabla.", { caption }) });
   const tip = h("div", { class: "chart-tip", hidden: true, "aria-hidden": "true" });
   const live = h("p", { class: "sr-only", role: "status" });
   const known = (value) => typeof value === "number";
@@ -112,12 +113,12 @@ export function chart({ caption, points, series, kind = "stack", format, axis = 
     if (i < 0) return;
     const point = points[i];
     bands[i].classList.add("is-on");
-    const line = (value, name, item) => h("div", { class: item?.tone }, item && h("i", { class: item.soft && "is-soft" }), h("strong", null, value === null || value === undefined ? "Sin datos" : format(value)), h("span", null, name));
+    const line = (value, name, item) => h("div", { class: item?.tone }, item && h("i", { class: item.soft && "is-soft" }), h("strong", null, value === null || value === undefined ? t("Sin datos") : format(value)), h("span", null, name));
     replace(tip, h("p", null, point.spoken ?? point.label), point.values.map((value, k) => line(value, several ? series[k].name : "", series[k])),
-      kind === "stack" && several && line(total(point), "en total"), point.note && h("p", null, point.note));
+      kind === "stack" && several && line(total(point), t("en total")), point.note && h("p", null, point.note));
     const half = tip.offsetWidth / 2;
     tip.style.transform = `translate(${Math.max(0, Math.min(width - half * 2, centers[i] - half))}px, -0.5rem)`;
-    if (speak) live.textContent = `${point.spoken ?? point.label}: ${point.values.map((value, k) => `${several ? `${series[k].name}, ` : ""}${known(value) ? format(value) : "sin datos"}`).join("; ")}`;
+    if (speak) live.textContent = `${point.spoken ?? point.label}: ${point.values.map((value, k) => `${several ? `${series[k].name}, ` : ""}${known(value) ? format(value) : t("sin datos")}`).join("; ")}`;
   }
 
   plot.addEventListener("pointermove", (event) => {
@@ -142,10 +143,10 @@ export function chart({ caption, points, series, kind = "stack", format, axis = 
   return h("div", { class: "chart" },
     several && h("div", { class: "legend" }, series.map((item) => h("span", { class: item.tone }, h("i", { class: item.soft && "is-soft" }), item.name))),
     plot, live,
-    h("details", { class: "chart-table" }, h("summary", null, "Ver los números en una tabla"),
+    h("details", { class: "chart-table" }, h("summary", null, t("Ver los números en una tabla")),
       h("div", { class: "chart-table-scroll" }, h("table", { class: "mini-table" }, h("caption", { class: "sr-only" }, caption),
-        h("thead", null, h("tr", null, h("th", { scope: "col" }, "Período"), several ? series.map((item) => h("th", { scope: "col", class: "num" }, item.name)) : h("th", { scope: "col", class: "num" }, series[0].name), kind === "stack" && several && h("th", { scope: "col", class: "num" }, "Total"))),
-        h("tbody", null, points.map((point) => h("tr", null, h("th", { scope: "row" }, point.spoken ?? point.label), point.values.map((value) => h("td", { class: "num" }, known(value) ? format(value) : "Sin datos")), kind === "stack" && several && h("td", { class: "num" }, format(total(point))))))))));
+        h("thead", null, h("tr", null, h("th", { scope: "col" }, t("Período")), several ? series.map((item) => h("th", { scope: "col", class: "num" }, item.name)) : h("th", { scope: "col", class: "num" }, series[0].name), kind === "stack" && several && h("th", { scope: "col", class: "num" }, t("Total")))),
+        h("tbody", null, points.map((point) => h("tr", null, h("th", { scope: "row" }, point.spoken ?? point.label), point.values.map((value) => h("td", { class: "num" }, known(value) ? format(value) : t("Sin datos"))), kind === "stack" && several && h("td", { class: "num" }, format(total(point))))))))));
 }
 
 /** One bar per person or thing, with an optional mark (the contract) on each. `rows`: [{label, value, mark, text, tone, over, href}] */

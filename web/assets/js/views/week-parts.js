@@ -1,12 +1,13 @@
 // Pieces shared by the grid and the day view: positions on the time axis, coverage strips and texts.
 import { DAY_MINUTES, DAYS, DAYS_SHORT, addDays, clock, dayNumber, longDate } from "../dates.js";
 import { h } from "../dom.js";
-import { hours, plural } from "../format.js";
+import { hours } from "../format.js";
 import { peaksOf } from "../hours.js";
+import { t, tn } from "../i18n.js";
 
-export const LOCK_TEXT = { wish: "Franco pedido", vacation: "Vacaciones", sick: "Enfermedad" };
+export const LOCK_TEXT = { wish: t("Franco pedido"), vacation: t("Vacaciones"), sick: t("Enfermedad") };
 /** The API allows a block without a reason. */
-export const lockText = (reason) => LOCK_TEXT[reason] ?? "Bloqueado";
+export const lockText = (reason) => LOCK_TEXT[reason] ?? t("Bloqueado");
 
 /** Percentage of the axis for some minutes after midnight of that column's day. */
 export function position(axis, minutes) {
@@ -30,7 +31,7 @@ export const timeRange = (item) => `${clock(item.start)}–${clock(item.end)}`;
 /** "18:00 a 02:00 del sábado" */
 export function spokenRange(item) {
   const next = Math.floor(item.end / DAY_MINUTES) > item.day && item.end % DAY_MINUTES !== 0;
-  return `${clock(item.start)} a ${clock(item.end)}${next ? ` del ${DAYS[(item.day + 1) % 7]}` : ""}`;
+  return (next ? t("{clock} a {clock2} del {day}", { clock: clock(item.start), clock2: clock(item.end), day: DAYS[(item.day + 1) % 7] }) : t("{clock} a {clock2}", { clock: clock(item.start), clock2: clock(item.end) }));
 }
 
 /** Hour marks that fit the axis. */
@@ -55,10 +56,10 @@ export function coverageStrip(axis, area, cell, day) {
 }
 
 export function coverageText(area, cell) {
-  if (!cell.open) return "no abre";
-  if (cell.missing > 0) return `faltan ${hours(cell.missing)} para llegar al mínimo${peaksOf(area).length > 0 ? "" : ` de ${plural(area.minimum_staff, "persona", "personas")}`}`;
-  if (cell.required === 0 && !cell.over) return "sin mínimo de personas";
-  return cell.over ? `mínimo cubierto, por momentos supera el máximo de ${area.maximum_staff}` : "mínimo cubierto";
+  if (!cell.open) return t("no abre");
+  if (cell.missing > 0) return (peaksOf(area).length > 0 ? t("faltan {hours} para llegar al mínimo", { hours: hours(cell.missing) }) : tn(area.minimum_staff, "faltan {hours} para llegar al mínimo de {n} persona", "faltan {hours} para llegar al mínimo de {n} personas", { hours: hours(cell.missing) }));
+  if (cell.required === 0 && !cell.over) return t("sin mínimo de personas");
+  return cell.over ? t("mínimo cubierto, por momentos supera el máximo de {maximum_staff}", { maximum_staff: area.maximum_staff }) : t("mínimo cubierto");
 }
 
 export const dateOf = (model, day) => addDays(model.monday, day);
@@ -70,10 +71,10 @@ export function missingOn(model, day) {
 }
 
 /** The seven days to choose one, where the week does not fit. */
-export const dayStrip = ({ model, day, selectDay }) => h("div", { class: "day-strip", role: "group", "aria-label": "Elegir día" }, DAYS.map((name, d) => {
+export const dayStrip = ({ model, day, selectDay }) => h("div", { class: "day-strip", role: "group", "aria-label": t("Elegir día") }, DAYS.map((name, d) => {
   const isShort = !model.isClosed(d) && missingOn(model, d).hours > 0;
   return h("button", {
     type: "button", class: ["day-pick", dateOf(model, d) === model.today && "is-today", model.isClosed(d) && "is-closed"], "aria-pressed": d === day, data: { focusKey: `day-${d}` },
-    "aria-label": `${name} ${longDate(dateOf(model, d))}${model.isClosed(d) ? ", cerrado" : isShort ? ", falta gente" : ""}`, on: { click: () => selectDay(d) },
+    "aria-label": `${name} ${longDate(dateOf(model, d))}${model.isClosed(d) ? t(", cerrado") : isShort ? t(", falta gente") : ""}`, on: { click: () => selectDay(d) },
   }, h("span", null, DAYS_SHORT[d]), h("strong", null, dayNumber(dateOf(model, d))), h("span", { class: "day-flag", "aria-hidden": "true" }, isShort && "!"));
 }));

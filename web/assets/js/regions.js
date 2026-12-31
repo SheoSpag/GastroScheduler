@@ -1,7 +1,8 @@
 // The currencies that the server accepts and the time zones that this browser knows.
+import { t } from "./i18n.js";
 export const CURRENCIES = [
-  ["EUR", "Euro (€)"], ["CHF", "Franco suizo (CHF)"], ["ARS", "Peso argentino ($)"], ["CLP", "Peso chileno ($)"], ["COP", "Peso colombiano ($)"], ["MXN", "Peso mexicano ($)"],
-  ["UYU", "Peso uruguayo ($)"], ["PEN", "Sol peruano (S/)"], ["GBP", "Libra esterlina (£)"], ["USD", "Dólar estadounidense (US$)"],
+  ["EUR", t("Euro (€)")], ["CHF", t("Franco suizo (CHF)")], ["ARS", t("Peso argentino ($)")], ["CLP", t("Peso chileno ($)")], ["COP", t("Peso colombiano ($)")], ["MXN", t("Peso mexicano ($)")],
+  ["UYU", t("Peso uruguayo ($)")], ["PEN", t("Sol peruano (S/)")], ["GBP", t("Libra esterlina (£)")], ["USD", t("Dólar estadounidense (US$)")],
 ].map(([value, label]) => ({ value, label }));
 
 const USUAL = [[/^America\/(Argentina|Buenos_Aires)/, "ARS"], [/^America\/Santiago/, "CLP"], [/^America\/Bogota/, "COP"], [/^America\/(Mexico|Monterrey|Tijuana|Cancun|Merida)/, "MXN"], [/^America\/Montevideo/, "UYU"], [/^America\/Lima/, "PEN"], [/^Europe\/Zurich/, "CHF"], [/^Europe\/London/, "GBP"], [/^America\/(New_York|Chicago|Denver|Los_Angeles|Phoenix)/, "USD"]];

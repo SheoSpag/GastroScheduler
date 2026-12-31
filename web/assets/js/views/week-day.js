@@ -3,6 +3,7 @@ import { fullDate } from "../dates.js";
 import { h } from "../dom.js";
 import { byName, hours, list, sentence } from "../format.js";
 import { weeklyHours } from "../hours.js";
+import { t } from "../i18n.js";
 import { icon } from "../icons.js";
 import { areaMark, button, iconButton } from "../ui.js";
 import { openLockDialog, openShiftDialog } from "./shift-dialog.js";
@@ -25,17 +26,17 @@ export function renderDay(context) {
   const closed = model.isClosed(day);
   return h("div", { class: "day-view" }, dayStrip(context),
     h("h2", { class: "day-title" }, sentence(fullDate(date))),
-    closed && h("p", { class: "day-closed" }, "La sucursal está cerrada este día."),
-    missing.hours > 0 && h("a", { class: "short-note", href: context.coverageLink(day) }, icon("alert", 18), h("span", { class: "grow" }, `Faltan ${hours(missing.hours)} en ${list(missing.areas.map((area) => area.name))}`), h("span", { class: "text-link" }, "Ver")),
+    closed && h("p", { class: "day-closed" }, t("La sucursal está cerrada este día.")),
+    missing.hours > 0 && h("a", { class: "short-note", href: context.coverageLink(day) }, icon("alert", 18), h("span", { class: "grow" }, t("Faltan {hours} en {areas}", { hours: hours(missing.hours), areas: list(missing.areas.map((area) => area.name)) })), h("span", { class: "text-link" }, t("Ver"))),
     h("section", { class: "day-shifts" },
-      h("div", { class: "section-head" }, h("h3", null, placed.length === 1 ? "1 turno" : `${placed.length} turnos`), !closed && button("Agregar turno", { iconName: "plus", "data-focus-key": "add", onClick: () => openShiftDialog(context, { day }) })),
+      h("div", { class: "section-head" }, h("h3", null, placed.length === 1 ? t("1 turno") : t("{n} turnos", { n: placed.length })), !closed && button(t("Agregar turno"), { iconName: "plus", "data-focus-key": "add", onClick: () => openShiftDialog(context, { day }) })),
       placed.length > 0 && h("ul", { class: "shift-list" }, placed.map((item) => shiftLine(context, item)))),
-    blocked.length > 0 && h("section", null, h("h3", null, "Con el día bloqueado"), h("ul", { class: "plain-list" }, blocked.map((person) => {
+    blocked.length > 0 && h("section", null, h("h3", null, t("Con el día bloqueado")), h("ul", { class: "plain-list" }, blocked.map((person) => {
       const lock = model.locks.get(`${person.id}/${date}`);
       return h("li", null, h("button", { type: "button", class: "line-btn", data: { focusKey: `c-${person.id}-${day}` }, on: { click: () => openLockDialog(context, lock, person) } }, icon(lock.lock_reason ?? "lock", 18), h("span", { class: "grow" }, person.name), h("span", { class: "muted" }, lockText(lock.lock_reason))));
     }))),
-    !closed && free.length > 0 && h("details", { class: "fold" }, h("summary", null, `Sin turno este día (${free.length})`), h("ul", { class: "plain-list" }, free.map((person) => h("li", null, h("button", { type: "button", class: "line-btn", "aria-label": `Agregar turno a ${person.name}`, data: { focusKey: `c-${person.id}-${day}` }, on: { click: () => openShiftDialog(context, { employeeId: person.id, day }) } }, icon("plus", 18), h("span", { class: "grow" }, person.name)))))),
-    h("details", { class: "fold" }, h("summary", null, "Horas de la semana por persona"), h("ul", { class: "plain-list hours-list" }, model.people.map((person) => h("li", null, h("span", { class: "clip" }, person.name), hoursLine(model.assigned.get(person.id) ?? 0, weeklyHours(person.monthly_hours), person))))));
+    !closed && free.length > 0 && h("details", { class: "fold" }, h("summary", null, t("Sin turno este día ({n})", { n: free.length })), h("ul", { class: "plain-list" }, free.map((person) => h("li", null, h("button", { type: "button", class: "line-btn", "aria-label": t("Agregar turno a {name}", { name: person.name }), data: { focusKey: `c-${person.id}-${day}` }, on: { click: () => openShiftDialog(context, { employeeId: person.id, day }) } }, icon("plus", 18), h("span", { class: "grow" }, person.name)))))),
+    h("details", { class: "fold" }, h("summary", null, t("Horas de la semana por persona")), h("ul", { class: "plain-list hours-list" }, model.people.map((person) => h("li", null, h("span", { class: "clip" }, person.name), hoursLine(model.assigned.get(person.id) ?? 0, weeklyHours(person.monthly_hours), person))))));
 }
 
 function shiftLine(context, item) {
@@ -43,10 +44,10 @@ function shiftLine(context, item) {
   const style = model.styleOf(item.areaId);
   const person = model.employees.get(item.shift.employee_id);
   const problems = model.problems.get(item.shift.id);
-  const more = iconButton(`Acciones del turno de ${person.name}`, "more", () => shiftMenu(context, item, more), { "aria-haspopup": "menu", "aria-expanded": "false" });
+  const more = iconButton(t("Acciones del turno de {name}", { name: person.name }), "more", () => shiftMenu(context, item, more), { "aria-haspopup": "menu", "aria-expanded": "false" });
   return h("li", null, h("button", {
     type: "button", class: ["shift-line", style.tone], data: { focusKey: `c-${person.id}-${day}` },
-    "aria-label": `${person.name}: ${spokenRange(item)}, ${model.roleName(item.shift.role_id)}${style.area ? `, ${style.area.name}` : ""}${item.shift.is_pinned ? ", fijo" : ""}${problems ? `. Atención: ${problems.join("; ")}` : ""}. Editar`,
+    "aria-label": t("{name}: {spoken_range}, {role}{area}{pinned}{warning}. Editar", { name: person.name, spoken_range: spokenRange(item), role: model.roleName(item.shift.role_id), area: style.area ? `, ${style.area.name}` : "", pinned: item.shift.is_pinned ? t(", fijo") : "", warning: problems ? `. ${t("Atención: {problems}", { problems: problems.join("; ") })}` : "" }),
     on: { click: () => openShiftDialog(context, { shift: item.shift }) },
   }, h("span", { class: "shift-line-head" }, h("strong", { class: "clip" }, person.name), h("span", { class: "shift-time" }, timeRange(item), problems ? icon("alert", 16) : item.shift.is_pinned && icon("pin", 14))),
   h("span", { class: "shift-role" }, areaMark(style), h("span", { class: "clip" }, model.roleName(item.shift.role_id)))), !person.gone && more);

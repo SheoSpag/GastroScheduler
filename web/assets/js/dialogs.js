@@ -115,7 +115,7 @@ export function confirmDialog({ title, message, points = [], confirmLabel, busyL
       if (busy) return;
       errors.replaceChildren();
       if (check && !check.checked) {
-        errors.append(notice("bad", "Marcá la casilla para confirmar."));
+        errors.append(notice("bad", t("Marcá la casilla para confirmar.")));
         check.focus();
         return;
       }

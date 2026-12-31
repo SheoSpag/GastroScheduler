@@ -6,7 +6,8 @@ import { DAYS } from "../dates.js";
 import { MAX_PEAKS, hoursOfDay, openingsByDay, peaksFrom, setAt, slotsOf, staffOf, valueAt } from "../demand.js";
 import { confirmDialog } from "../dialogs.js";
 import { h, replace } from "../dom.js";
-import { byName, hours, list, plural, sentence } from "../format.js";
+import { byName, hours, list, sentence } from "../format.js";
+import { inside, t, tn } from "../i18n.js";
 import { link, setLeaveGuard } from "../router.js";
 import { isReadOnly, rescueWith, store } from "../store.js";
 import { button, createLoader, emptyState, linkButton, notice, pageHead, toast } from "../ui.js";
@@ -14,7 +15,7 @@ import { isManagement } from "./area-dialogs.js";
 import { withoutBranch } from "./common.js";
 import { demandTable } from "./demand-table.js";
 
-const LEVELS = [[1, "Tranquilo"], [2, "Normal"], [3, "Intenso"]];
+const LEVELS = [[1, t("Tranquilo")], [2, t("Normal")], [3, t("Intenso")]];
 const NORMAL = 2;
 const WEEK = [0, 1, 2, 3, 4, 5, 6];
 const copy = (state) => ({ levels: [...state.levels], staff: Object.fromEntries(Object.entries(state.staff).map(([id, values]) => [id, [...values]])) });
@@ -25,12 +26,12 @@ export const isUnset = ({ areas, settings }) => areas.every((area) => area.peaks
 
 export function mount(main, { signal }) {
   const branchId = store.branchId;
-  const title = "Cuánta gente hace falta";
+  const title = t("Cuánta gente hace falta");
   if (!branchId) { replace(main, withoutBranch(title)); return null; }
   const draftKey = `demand-${branchId}`;
   const body = h("div");
   const load = createLoader(body, { signal, rows: 8 });
-  replace(main, pageHead(title, { back: { label: "Planificador", href: link("/planificador") }, lead: "Decí cómo es cada día y te proponemos cuánta gente hace falta a cada hora. Después corregí los números que quieras: el planificador usa los que ves acá." }), body);
+  replace(main, pageHead(title, { back: { label: t("Planificador"), href: link("/planificador") }, lead: t("Decí cómo es cada día y te proponemos cuánta gente hace falta a cada hora. Después corregí los números que quieras: el planificador usa los que ves acá.") }), body);
 
   let areas = [];
   let managementIds = new Set();
@@ -99,7 +100,7 @@ export function mount(main, { signal }) {
       apply(proposal, [d]);
       day = d;
       isProposal = false;
-      toast(`${sentence(DAYS[d])}: propuesta para un día ${inside(LEVELS.find(([value]) => value === level)[1])}. Falta guardar.`, "good", { label: "Deshacer", run: () => { if (!signal.aborted) restore(d, before); } });
+      toast(t("{day}: propuesta para un día {level}. Falta guardar.", { day: sentence(DAYS[d]), level: inside(LEVELS.find(([value]) => value === level)[1]) }), "good", { label: t("Deshacer"), run: () => { if (!signal.aborted) restore(d, before); } });
     } catch (error) {
       if (error.name !== "ApiError") throw error;
       if (!signal.aborted) toast(error.message, "bad");
@@ -116,23 +117,23 @@ export function mount(main, { signal }) {
 
   const report = h("div", { role: "alert" });
   const note = h("p", { class: "muted" });
-  const save = button("Guardar", { kind: "primary", "data-focus-key": "save", onClick: send });
-  const undo = button("Descartar cambios", { "data-focus-key": "undo", onClick: () => { if (busy) return; state = copy(saved); isProposal = false; recovered = false; wrong.clear(); replace(report); draw(); } });
+  const save = button(t("Guardar"), { kind: "primary", "data-focus-key": "save", onClick: send });
+  const undo = button(t("Descartar cambios"), { "data-focus-key": "undo", onClick: () => { if (busy) return; state = copy(saved); isProposal = false; recovered = false; wrong.clear(); replace(report); draw(); } });
   function watch() {
     const dirty = isDirty();
     save.disabled = undo.disabled = !dirty;
-    note.textContent = !dirty ? "" : isProposal ? "Es una propuesta: no se usa hasta que la guardes." : "Hay cambios sin guardar.";
-    setLeaveGuard(dirty && !isProposal ? () => confirmDialog({ title: "¿Salir sin guardar?", message: "Los cambios de esta pantalla se pierden.", confirmLabel: "Salir sin guardar", cancelLabel: "Seguir editando", danger: true }) : null);
+    note.textContent = !dirty ? "" : isProposal ? t("Es una propuesta: no se usa hasta que la guardes.") : t("Hay cambios sin guardar.");
+    setLeaveGuard(dirty && !isProposal ? () => confirmDialog({ title: t("¿Salir sin guardar?"), message: t("Los cambios de esta pantalla se pierden."), confirmLabel: t("Salir sin guardar"), cancelLabel: t("Seguir editando"), danger: true }) : null);
   }
 
   const total = (d) => areas.reduce((sum, area) => sum + hoursOfDay(state.staff[area.id], openings.get(area.id)[d]), 0);
 
   function draw() {
-    if (areas.length === 0) return replace(body, emptyState({ title: "Todavía no hay áreas", text: "Cada área dice a qué hora abre y cuánta gente necesita. Creá la primera y después volvé acá.", actions: [linkButton("Ir a Áreas", "#/areas", "primary")] }));
+    if (areas.length === 0) return replace(body, emptyState({ title: t("Todavía no hay áreas"), text: t("Cada área dice a qué hora abre y cuánta gente necesita. Creá la primera y después volvé acá."), actions: [linkButton(t("Ir a Áreas"), "#/areas", "primary")] }));
     const key = document.activeElement?.dataset?.focusKey;
     replace(body, h("div", { class: "stack-l" },
-      isProposal && notice("info", "Todavía no habías cargado cuánta gente hace falta a cada hora. Calculamos una primera idea con el mínimo y el máximo de cada área: cambiá los días tranquilos o intensos, corregí los números y guardala.", { title: "Esto es una propuesta" }),
-      recovered && notice("info", "Recuperamos los cambios que no habías guardado antes de que terminara la sesión."),
+      isProposal && notice("info", t("Todavía no habías cargado cuánta gente hace falta a cada hora. Calculamos una primera idea con el mínimo y el máximo de cada área: cambiá los días tranquilos o intensos, corregí los números y guardala."), { title: t("Esto es una propuesta") }),
+      recovered && notice("info", t("Recuperamos los cambios que no habías guardado antes de que terminara la sesión.")),
       h("ul", { class: "demand-days" }, WEEK.map(dayCard)),
       dayPanel()));
     watch();
@@ -140,28 +141,28 @@ export function mount(main, { signal }) {
   }
 
   function dayCard(d) {
-    const level = h("select", { "aria-label": `Cómo es el ${DAYS[d]}`, disabled: closed[d] || isReadOnly(), data: { focusKey: `level-${d}` }, on: { change: () => { const value = Number(level.value); level.value = state.levels[d] ?? ""; propose(d, value); } } },
-      state.levels[d] === null && h("option", { value: "" }, closed[d] ? "No abre" : "Sin definir"), LEVELS.map(([value, label]) => h("option", { value }, label)));
+    const level = h("select", { "aria-label": t("Cómo es el {day}", { day: DAYS[d] }), disabled: closed[d] || isReadOnly(), data: { focusKey: `level-${d}` }, on: { change: () => { const value = Number(level.value); level.value = state.levels[d] ?? ""; propose(d, value); } } },
+      state.levels[d] === null && h("option", { value: "" }, closed[d] ? t("No abre") : t("Sin definir")), LEVELS.map(([value, label]) => h("option", { value }, label)));
     level.value = state.levels[d] ?? "";
     return h("li", { class: ["demand-day", d === day && "is-current"] },
-      h("button", { type: "button", "aria-pressed": d === day, data: { focusKey: `day-${d}` }, on: { click: () => { day = d; draw(); } } }, h("strong", null, sentence(DAYS[d])), h("span", { data: { total: d } }, closed[d] ? "Cerrado" : hours(total(d)))), level);
+      h("button", { type: "button", "aria-pressed": d === day, data: { focusKey: `day-${d}` }, on: { click: () => { day = d; draw(); } } }, h("strong", null, sentence(DAYS[d])), h("span", { data: { total: d } }, closed[d] ? t("Cerrado") : hours(total(d)))), level);
   }
 
   function dayPanel() {
     const rows = areas.map((area) => ({ area, staff: state.staff[area.id], openings: openings.get(area.id)[day] }));
-    const head = h("div", { class: "card-head" }, h("h2", null, sentence(DAYS[day])), state.levels[day] !== null && !closed[day] && !isReadOnly() && button("Volver a la propuesta", { kind: "quiet", iconName: "wand", "data-focus-key": "again", onClick: () => propose(day, state.levels[day]) }));
+    const head = h("div", { class: "card-head" }, h("h2", null, sentence(DAYS[day])), state.levels[day] !== null && !closed[day] && !isReadOnly() && button(t("Volver a la propuesta"), { kind: "quiet", iconName: "wand", "data-focus-key": "again", onClick: () => propose(day, state.levels[day]) }));
     const foot = h("div", { class: "panel-foot" }, save, undo, note);
     const table = demandTable({
       day, rows, styles, wrong, readOnly: isReadOnly(), onWrite: () => { isProposal = false; watch(); },
       onTotal: (sum) => { const card = body.querySelector(`[data-total="${day}"]`); if (card) card.textContent = hours(sum); },
     });
-    if (!table) return h("section", { class: "panel" }, head, h("p", { class: "muted" }, closed[day] ? "La sucursal cierra este día." : "Ninguna área abre este día."), report, foot);
+    if (!table) return h("section", { class: "panel" }, head, h("p", { class: "muted" }, closed[day] ? t("La sucursal cierra este día.") : t("Ninguna área abre este día.")), report, foot);
 
     const flat = rows.filter(({ area }) => area.minimum_staff === area.maximum_staff && !managementIds.has(area.id)).map(({ area }) => area);
     return h("section", { class: "panel" }, head,
       table,
-      h("p", { class: "muted small" }, "Cada número es la gente que hace falta durante esa hora. Con las flechas arriba y abajo suma o resta una persona.", rows.some(({ area }) => managementIds.has(area.id)) && " Management puede quedar sin cubrir si falta gente; las demás áreas, no."),
-      flat.length > 0 && h("p", { class: "muted small" }, `En ${list(flat.map((area) => area.name))} el mínimo y el máximo son iguales, así que la propuesta no cambia con el día. `, h("a", { href: "#/areas" }, "Cambiar el máximo")),
+      h("p", { class: "muted small" }, t("Cada número es la gente que hace falta durante esa hora. Con las flechas arriba y abajo suma o resta una persona."), rows.some(({ area }) => managementIds.has(area.id)) && ` ${t("Management puede quedar sin cubrir si falta gente; las demás áreas, no.")}`),
+      flat.length > 0 && h("p", { class: "muted small" }, `${t("En {flat} el mínimo y el máximo son iguales, así que la propuesta no cambia con el día.", { flat: list(flat.map((area) => area.name)) })} `, h("a", { href: "#/areas" }, t("Cambiar el máximo"))),
       report, foot);
   }
 
@@ -172,20 +173,20 @@ export function mount(main, { signal }) {
       const [key] = wrong.keys();
       const d = Number(key.split("/")[0]);
       if (d !== day) { day = d; draw(); }
-      replace(report, notice("bad", `Hay ${plural(wrong.size, "número que no se entiende", "números que no se entienden")}. Tienen que ser enteros, de 0 a 1000.`));
+      replace(report, notice("bad", tn(wrong.size, "Hay {n} número que no se entiende. Tienen que ser enteros, de 0 a 1000.", "Hay {n} números que no se entienden. Tienen que ser enteros, de 0 a 1000.")));
       body.querySelector(`[data-focus-key="${CSS.escape(`c-${key}`)}"]`)?.focus();
       return;
     }
     const sent = changedAreas().map((area) => ({ area_id: area.id, minimum_staff: area.minimum_staff, peaks: peaksFrom(state.staff[area.id], area.minimum_staff) }));
     const long = sent.find((item) => item.peaks.length > MAX_PEAKS);
-    if (long) return void replace(report, notice("bad", `${areas.find((area) => area.id === long.area_id).name} tiene demasiados cambios de cantidad en la semana. Usá el mismo número en horas seguidas.`));
+    if (long) return void replace(report, notice("bad", t("{name} tiene demasiados cambios de cantidad en la semana. Usá el mismo número en horas seguidas.", { name: areas.find((area) => area.id === long.area_id).name })));
     busy = true;
     save.setAttribute("aria-disabled", "true");
-    save.querySelector(".btn-label").textContent = "Guardando…";
+    save.querySelector(".btn-label").textContent = t("Guardando…");
     try {
       const answer = await put(`/branch/${branchId}/demand`, { days: changedDays().map((d) => ({ week_day: d, level: state.levels[d] })), areas: sent });
       const raised = answer.filter((area) => area.maximum_staff > (areas.find((item) => item.id === area.id)?.maximum_staff ?? Infinity)).sort(byName);
-      toast(`Guardado. Se usa en la próxima semana que generes.${raised.length > 0 ? ` Subió el máximo de ${list(raised.map((area) => `${area.name} a ${area.maximum_staff}`))}.` : ""}`);
+      toast((raised.length > 0 ? t("Guardado. Se usa en la próxima semana que generes. Subió el máximo de {raised}.", { raised: list(raised.map((area) => t("{name} a {maximum_staff}", { name: area.name, maximum_staff: area.maximum_staff }))) }) : t("Guardado. Se usa en la próxima semana que generes.")));
       setLeaveGuard(null);
       if (!signal.aborted) reload();
     } catch (error) {
@@ -194,7 +195,7 @@ export function mount(main, { signal }) {
     } finally {
       busy = false;
       save.removeAttribute("aria-disabled");
-      save.querySelector(".btn-label").textContent = "Guardar";
+      save.querySelector(".btn-label").textContent = t("Guardar");
     }
   }
 

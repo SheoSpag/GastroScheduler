@@ -201,7 +201,7 @@ export function createForm({ fields, layout, submitLabel, busyLabel = t("Guardan
 export const changesOf = (before, after) => Object.fromEntries(Object.entries(after).filter(([key, value]) => JSON.stringify(before[key] ?? null) !== JSON.stringify(value ?? null)));
 
 export const required = (value, message = t("Falta completar este dato.")) => (value.trim() ? null : message);
-export const nameError = (value, max = 120) => required(value) ?? (value.trim().length > max ? `Puede tener hasta ${max} caracteres.` : null);
+export const nameError = (value, max = 120) => required(value) ?? (value.trim().length > max ? t("Puede tener hasta {max} caracteres.", { max }) : null);
 export const emailError = (value) => (/^\S+@\S+\.\S+$/.test(value.trim()) ? null : t("Escribí un correo válido, por ejemplo nombre@restaurante.com."));
 
 export function passwordError(value) {
@@ -211,7 +211,7 @@ export function passwordError(value) {
 }
 
 export function integerError(value, min, max) {
-  if (!/^\d+$/.test(value.trim())) return "Escribí un número entero.";
+  if (!/^\d+$/.test(value.trim())) return t("Escribí un número entero.");
   const n = Number(value);
-  return n < min || n > max ? `Tiene que estar entre ${min} y ${max}.` : null;
+  return n < min || n > max ? t("Tiene que estar entre {min} y {max}.", { min, max }) : null;
 }

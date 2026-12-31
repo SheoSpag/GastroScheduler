@@ -4,6 +4,7 @@ import { ApiError, get, isStale, post, put } from "../api.js";
 import { fetchBranch } from "../data.js";
 import { h, replace } from "../dom.js";
 import { createForm, required, textField } from "../forms.js";
+import { t } from "../i18n.js";
 import { icon } from "../icons.js";
 import { refreshScreen, updateBranches } from "../main.js";
 import { refreshPulse } from "../pulse.js";
@@ -16,11 +17,11 @@ import { startTour } from "./tour.js";
 
 const SAVE_AFTER = 700;
 const wide = window.matchMedia("(min-width: 1000px)");
-const addressError = (value) => required(value) ?? (value.trim().length < 3 ? "Escribí al menos 3 caracteres." : null);
+const addressError = (value) => required(value) ?? (value.trim().length < 3 ? t("Escribí al menos 3 caracteres.") : null);
 
 export function mount(main, { params, signal }) {
   if (!isOwner()) {
-    replace(main, emptyState({ level: "h1", title: "La guía es para el dueño", text: "Configura la sucursal por primera vez. Vos podés ver el recorrido por la app.", actions: [linkButton("Ir al panel", "#/panel", "primary")] }));
+    replace(main, emptyState({ level: "h1", title: t("La guía es para el dueño"), text: t("Configura la sucursal por primera vez. Vos podés ver el recorrido por la app."), actions: [linkButton(t("Ir al panel"), "#/panel", "primary")] }));
     return null;
   }
   if (!store.branchId) return welcome(main);
@@ -67,14 +68,14 @@ export function mount(main, { params, signal }) {
     dirty = false;
     saving = put(path, { version: guide.version, step: talking ? null : step, status: "open", draft }, { silent: true }).then((answer) => {
       guide = { ...guide, version: answer.version, status: answer.status, problems: answer.problems, assistant: answer.assistant };
-      state.textContent = "Tus respuestas quedan guardadas.";
+      state.textContent = t("Tus respuestas quedan guardadas.");
       if (!dirty) setLeaveGuard(null);
       return true;
     }, (error) => {
       if (error.name !== "ApiError") throw error;
       if (isStale(error)) return conflict();
       dirty = true;
-      state.textContent = error.status === 401 ? "" : `Todavía no se guardó: ${error.message}`;
+      state.textContent = error.status === 401 ? "" : t("Todavía no se guardó: {message}", { message: error.message });
       return false;
     }).finally(() => { saving = null; });
     const done = await saving;
@@ -85,7 +86,7 @@ export function mount(main, { params, signal }) {
   function conflict() {
     stopped = true;
     setLeaveGuard(null);
-    if (!signal.aborted) replace(body, emptyState({ level: "h1", title: "La guía cambió en otro lado", text: "Alguien siguió con ella en otra pestaña u otro dispositivo. Abrila de nuevo para ver las últimas respuestas.", actions: [button("Abrir de nuevo", { kind: "primary", onClick: refreshScreen })] }));
+    if (!signal.aborted) replace(body, emptyState({ level: "h1", title: t("La guía cambió en otro lado"), text: t("Alguien siguió con ella en otra pestaña u otro dispositivo. Abrila de nuevo para ver las últimas respuestas."), actions: [button(t("Abrir de nuevo"), { kind: "primary", onClick: refreshScreen })] }));
     return false;
   }
 
@@ -222,16 +223,16 @@ export function mount(main, { params, signal }) {
   }
 
   function drawFrame() {
-    const named = `Preparemos ${store.me.company.name}`;
+    const named = t("Preparemos {name}", { name: store.me.company.name });
     const position = steps.findIndex((item) => item.id === step);
     replace(heading, talking || position === 0 ? named : steps[position].title);
-    replace(lead, talking ? "Contalo con tus palabras. No se guarda nada en la app hasta que confirmes el resumen."
-      : position === 0 ? `Son ${steps.length} pasos cortos. No se guarda nada en la app hasta que confirmes el resumen, y si algo no lo sabés te proponemos un valor.` : `Paso ${position + 1} de ${steps.length}. ${currentBranch().address}.`);
+    replace(lead, talking ? t("Contalo con tus palabras. No se guarda nada en la app hasta que confirmes el resumen.")
+      : position === 0 ? t("Son {n} pasos cortos. No se guarda nada en la app hasta que confirmes el resumen, y si algo no lo sabés te proponemos un valor.", { n: steps.length }) : t("Paso {position} de {n}. {address}.", { position: position + 1, n: steps.length, address: currentBranch().address }));
     const key = switcher.contains(document.activeElement) ? document.activeElement.dataset.focusKey : null;
     replace(switcher,
-      chat && !talking && guide.assistant.available && button(guide.messages.length > 0 ? "Volver a la charla" : "Contárselo al asistente", { "data-focus-key": "talk", onClick: talk }),
-      talking && button("Prefiero responder preguntas", { "data-focus-key": "steps", "aria-disabled": waiting, onClick: () => go(step) }),
-      guide.status !== "done" && button("Saltear la guía", { kind: "quiet", "data-focus-key": "skip", "aria-disabled": waiting, onClick: skip }));
+      chat && !talking && guide.assistant.available && button(guide.messages.length > 0 ? t("Volver a la charla") : t("Contárselo al asistente"), { "data-focus-key": "talk", onClick: talk }),
+      talking && button(t("Prefiero responder preguntas"), { "data-focus-key": "steps", "aria-disabled": waiting, onClick: () => go(step) }),
+      guide.status !== "done" && button(t("Saltear la guía"), { kind: "quiet", "data-focus-key": "skip", "aria-disabled": waiting, onClick: skip }));
     if (key) switcher.querySelector(`[data-focus-key="${CSS.escape(key)}"]`)?.focus({ preventScroll: true });
   }
 
@@ -246,10 +247,10 @@ export function mount(main, { params, signal }) {
     } else {
       view = current.draw(context);
       const report = h("div", { role: "alert" });
-      const next = button(position === steps.length - 2 ? "Ver el resumen" : "Seguir", { kind: "primary", "data-focus-key": "next", onClick: () => advance(report, next) });
-      const guess = button("No sé, sugerime algo", { kind: "quiet", iconName: "wand", "data-focus-key": "guess", onClick: () => once(guess, report, async () => { await context.suggest(step); drawStep(); }) });
+      const next = button(position === steps.length - 2 ? t("Ver el resumen") : t("Seguir"), { kind: "primary", "data-focus-key": "next", onClick: () => advance(report, next) });
+      const guess = button(t("No sé, sugerime algo"), { kind: "quiet", iconName: "wand", "data-focus-key": "guess", onClick: () => once(guess, report, async () => { await context.suggest(step); drawStep(); }) });
       replace(pane, h("section", { class: "panel guide-step", "aria-label": current.title }, current.question && h("div", { class: "guide-ask" }, h("h2", null, current.question), current.help && h("p", { class: "muted" }, current.help)),
-        view.el, report, h("div", { class: "panel-foot" }, next, position > 0 && button("Atrás", { "data-focus-key": "back", onClick: () => go(steps[position - 1].id) }), guess, state)));
+        view.el, report, h("div", { class: "panel-foot" }, next, position > 0 && button(t("Atrás"), { "data-focus-key": "back", onClick: () => go(steps[position - 1].id) }), guess, state)));
     }
     if (key) pane.querySelector(`[data-focus-key="${CSS.escape(key)}"]`)?.focus({ preventScroll: true });
   }
@@ -276,9 +277,9 @@ export function mount(main, { params, signal }) {
       const missing = missingIn(step);
       const following = steps[steps.findIndex((item) => item.id === step) + 1].id;
       if (missing.length === 0) return go(following);
-      const fill = button("Completar con lo sugerido", { kind: "primary", onClick: () => once(fill, report, async () => { await context.suggest(step); drawStep(); }) });
+      const fill = button(t("Completar con lo sugerido"), { kind: "primary", onClick: () => once(fill, report, async () => { await context.suggest(step); drawStep(); }) });
       replace(report, notice("warn", h("div", { class: "stack" }, h("ul", { class: "points" }, missing.map((problem) => h("li", null, problemText(problem, draft)))),
-        h("div", { class: "actions" }, fill, button("Seguir igual", { onClick: () => go(following) }))), { title: "Falta algo de este paso" }));
+        h("div", { class: "actions" }, fill, button(t("Seguir igual"), { onClick: () => go(following) }))), { title: t("Falta algo de este paso") }));
       report.scrollIntoView({ block: "nearest" });
     });
   }
@@ -291,13 +292,13 @@ export function mount(main, { params, signal }) {
     const known = parts.filter((part) => part.state !== "missing").length;
     const ready = known === parts.length;
     const key = side.contains(document.activeElement) ? document.activeElement.dataset.focusKey : null;
-    replace(side, h("summary", null, h("strong", null, "Así va quedando"), h("span", { class: "muted" }, talking ? `${known} de ${parts.length}` : `Paso ${position + 1} de ${steps.length}`), icon("down", 16)),
+    replace(side, h("summary", null, h("strong", null, t("Así va quedando")), h("span", { class: "muted" }, talking ? t("{known} de {n}", { known, n: parts.length }) : t("Paso {position} de {n}", { position: position + 1, n: steps.length })), icon("down", 16)),
       h("ol", { class: "guide-parts" }, parts.map(({ item, text, state: how }) => {
         const own = steps.includes(item);
-        const inside = [h("span", { class: ["guide-dot", `is-${how}`], "aria-hidden": "true" }, how === "ready" && icon("check", 14)), h("span", { class: "guide-part" }, h("strong", null, item.title, how === "suggested" && status("info", "Sugerido")), h("span", null, text))];
+        const inside = [h("span", { class: ["guide-dot", `is-${how}`], "aria-hidden": "true" }, how === "ready" && icon("check", 14)), h("span", { class: "guide-part" }, h("strong", null, item.title, how === "suggested" && status("info", t("Sugerido"))), h("span", null, text))];
         return h("li", null, own ? h("button", { type: "button", "aria-disabled": waiting ? "true" : undefined, "aria-current": !talking && item.id === step ? "step" : undefined, data: { focusKey: `part-${item.id}` }, on: { click: () => go(item.id) } }, inside) : h("div", null, inside));
       })),
-      (talking || ready) && h("div", { class: "guide-end" }, button("Ver el resumen", { kind: ready ? "primary" : "plain", "data-focus-key": "review", "aria-disabled": waiting, onClick: () => go("review") })));
+      (talking || ready) && h("div", { class: "guide-end" }, button(t("Ver el resumen"), { kind: ready ? "primary" : "plain", "data-focus-key": "review", "aria-disabled": waiting, onClick: () => go("review") })));
     if (key) side.querySelector(`[data-focus-key="${CSS.escape(key)}"]`)?.focus({ preventScroll: true });
   }
 
@@ -316,7 +317,7 @@ export function mount(main, { params, signal }) {
     }
     dirty = false;
     setLeaveGuard(null);
-    toast("Guía salteada. La podés abrir de nuevo desde el panel o desde Ajustes.");
+    toast(t("Guía salteada. La podés abrir de nuevo desde el panel o desde Ajustes."));
     navigate("/panel");
   }
 
@@ -348,16 +349,16 @@ export function mount(main, { params, signal }) {
 
 /** Without any branch: the address is all it needs. */
 function welcome(main) {
-  const address = textField({ name: "address", label: "¿Dónde queda?", value: "", maxlength: 255, placeholder: "Av. Corrientes 1234, CABA", autocomplete: "street-address", hint: "La dirección es el nombre de la sucursal en la app. Si después abrís otra, cada una tiene su equipo y sus turnos.", "data-autofocus": true });
+  const address = textField({ name: "address", label: t("¿Dónde queda?"), value: "", maxlength: 255, placeholder: t("Av. Corrientes 1234, CABA"), autocomplete: "street-address", hint: t("La dirección es el nombre de la sucursal en la app. Si después abrís otra, cada una tiene su equipo y sus turnos."), "data-autofocus": true });
   const form = createForm({
-    draftKey: "branch-new", fields: [address], submitLabel: "Empezar", busyLabel: "Creando la sucursal…", validate: (values) => ({ address: addressError(values.address) }),
+    draftKey: "branch-new", fields: [address], submitLabel: t("Empezar"), busyLabel: t("Creando la sucursal…"), validate: (values) => ({ address: addressError(values.address) }),
     async onSubmit(values) {
       const saved = await post("/branch/", { address: values.address.trim(), company_id: store.me.company.id });
       updateBranches([...store.branches, saved]);
       refreshScreen();
     },
   });
-  replace(main, h("div", { class: "guide" }, h("header", { class: "guide-head" }, h("div", null, h("h1", { tabIndex: -1 }, `Preparemos ${store.me.company.name}`), h("p", { class: "lead" }, "Unas preguntas sobre cómo funciona tu restaurante y la app queda lista para armar la primera semana."))),
-    h("section", { class: "panel is-narrow" }, form.el), h("p", null, h("a", { href: link("/ajustes", { seccion: "sucursales" }) }, "Prefiero configurarlo por mi cuenta"))));
+  replace(main, h("div", { class: "guide" }, h("header", { class: "guide-head" }, h("div", null, h("h1", { tabIndex: -1 }, t("Preparemos {name}", { name: store.me.company.name })), h("p", { class: "lead" }, t("Unas preguntas sobre cómo funciona tu restaurante y la app queda lista para armar la primera semana.")))),
+    h("section", { class: "panel is-narrow" }, form.el), h("p", null, h("a", { href: link("/ajustes", { seccion: "sucursales" }) }, t("Prefiero configurarlo por mi cuenta")))));
   return null;
 }

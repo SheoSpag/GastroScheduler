@@ -11,7 +11,7 @@ import { clearSession, store } from "../store.js";
 import { button, linkButton, notice, skeleton } from "../ui.js";
 
 /** A picture of the product itself: one evening of a restaurant drawn as shifts. */
-const EVENING = [["tone-1", 2, 34, "Cocina"], ["tone-1", 40, 44, "Cocina"], ["tone-2", 12, 30, "Salón"], ["tone-2", 46, 42, "Salón"], ["tone-3", 52, 46, "Barra"], ["tone-4", 30, 38, "Caja"]];
+const EVENING = [["tone-1", 2, 34, t("Cocina")], ["tone-1", 40, 44, t("Cocina")], ["tone-2", 12, 30, t("Salón")], ["tone-2", 46, 42, t("Salón")], ["tone-3", 52, 46, t("Barra")], ["tone-4", 30, 38, t("Caja")]];
 
 /** `choose`: whether the language can be changed here. */
 function layout(main, title, lead, choose, ...content) {
@@ -38,7 +38,7 @@ function keepToken() {
 /** Privacy, imprint and terms, if whoever runs the server has published them. */
 export function legalLinks() {
   const { links = {}, support_email: support } = store.config;
-  const items = [["privacy", "Privacidad"], ["imprint", "Aviso legal"], ["terms", "Condiciones"]].filter(([key]) => links[key]).map(([key, text]) => h("a", { href: links[key], target: "_blank", rel: "noopener noreferrer" }, t(text)));
+  const items = [["privacy", t("Privacidad")], ["imprint", t("Aviso legal")], ["terms", t("Condiciones")]].filter(([key]) => links[key]).map(([key, text]) => h("a", { href: links[key], target: "_blank", rel: "noopener noreferrer" }, text));
   if (support) items.push(h("a", { href: `mailto:${support}` }, t("Ayuda")));
   return items.length > 0 && h("p", { class: "auth-legal" }, items);
 }
@@ -88,25 +88,25 @@ export function login(main) {
     params.volver && notice("info", t("Entrá para seguir donde estabas.")),
     form.el, extra,
     h("p", { class: "auth-alt" }, store.config.email_verification ? h("a", { href: "#/recuperar" }, t("¿Olvidaste la contraseña?"))
-      : "¿Olvidaste la contraseña? Si sos encargado, el dueño te da una nueva desde Ajustes. Si sos el dueño, la restablece quien administra el servidor."),
+      : t("¿Olvidaste la contraseña? Si sos encargado, el dueño te da una nueva desde Ajustes. Si sos el dueño, la restablece quien administra el servidor.")),
     store.config.signup_enabled && h("p", { class: "auth-alt" }, t("¿Es la primera vez?"), " ", h("a", { href: "#/crear-cuenta" }, t("Creá la cuenta de tu empresa"))));
 }
 
 export function signup(main) {
   if (!store.config.signup_enabled) {
-    layout(main, "El registro está cerrado", "Por ahora no se crean cuentas nuevas desde acá. Si trabajás en un restaurante que ya usa GastroScheduler, pedile el acceso al dueño.", true, linkButton("Entrar", "#/entrar", "primary"));
+    layout(main, t("El registro está cerrado"), t("Por ahora no se crean cuentas nuevas desde acá. Si trabajás en un restaurante que ya usa GastroScheduler, pedile el acceso al dueño."), true, linkButton(t("Entrar"), "#/entrar", "primary"));
     return;
   }
   const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
   const form = createForm({
     draftKey: "signup",
     fields: [
-      textField({ name: "company_name", label: "Nombre de la empresa", autocomplete: "organization", maxlength: 120 }),
+      textField({ name: "company_name", label: t("Nombre de la empresa"), autocomplete: "organization", maxlength: 120 }),
       emailField(),
-      textField({ name: "password", label: "Contraseña", type: "password", autocomplete: "new-password", hint: "12 caracteres o más. Una frase corta funciona bien." }),
-      selectField({ name: "currency", label: "Moneda de los sueldos", options: CURRENCIES, value: usualCurrency(zone) }),
+      textField({ name: "password", label: t("Contraseña"), type: "password", autocomplete: "new-password", hint: t("12 caracteres o más. Una frase corta funciona bien.") }),
+      selectField({ name: "currency", label: t("Moneda de los sueldos"), options: CURRENCIES, value: usualCurrency(zone) }),
     ],
-    submitLabel: "Crear cuenta", busyLabel: "Creando la cuenta…",
+    submitLabel: t("Crear cuenta"), busyLabel: t("Creando la cuenta…"),
     validate: (values) => ({ company_name: nameError(values.company_name), email: emailError(values.email), password: passwordError(values.password) }),
     async onSubmit(values) {
       const email = values.email.trim();
@@ -117,7 +117,7 @@ export function signup(main) {
       else { await enter(result.account); goToIntended(); }
     },
   });
-  layout(main, "Crear cuenta", "Una cuenta por empresa. Después sumás las sucursales y sus encargados.", true, form.el, h("p", { class: "auth-alt" }, "¿Ya tenés cuenta? ", h("a", { href: "#/entrar" }, "Entrar")));
+  layout(main, t("Crear cuenta"), t("Una cuenta por empresa. Después sumás las sucursales y sus encargados."), true, form.el, h("p", { class: "auth-alt" }, `${t("¿Ya tenés cuenta?")} `, h("a", { href: "#/entrar" }, t("Entrar"))));
 }
 
 function checkInbox(main, email) {
@@ -347,12 +347,12 @@ export function emailForm({ onDone }) {
 }
 
 export function forcedPassword(main) {
-  const form = passwordForm({ submitLabel: "Guardar y entrar", currentLabel: "Contraseña temporal", onDone: async (me) => { await enter(me); goToIntended(); } });
+  const form = passwordForm({ submitLabel: t("Guardar y entrar"), currentLabel: t("Contraseña temporal"), onDone: async (me) => { await enter(me); goToIntended(); } });
   let leaving = false;
-  const exit = button("Salir", { onClick: async () => {
+  const exit = button(t("Salir"), { onClick: async () => {
     if (leaving) return;
     leaving = true;
     try { await post("/auth/logout"); leaveSession(); } catch (error) { if (error.status !== 401) form.showErrors({}, error.message); } finally { leaving = false; }
   } });
-  layout(main, "Elegí tu contraseña", "Entraste con una contraseña temporal. Cambiala para seguir; solo vos vas a saber la nueva.", null, form.el, h("div", { class: "auth-exit" }, exit));
+  layout(main, t("Elegí tu contraseña"), t("Entraste con una contraseña temporal. Cambiala para seguir; solo vos vas a saber la nueva."), null, form.el, h("div", { class: "auth-exit" }, exit));
 }

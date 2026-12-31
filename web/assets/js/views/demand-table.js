@@ -4,6 +4,7 @@ import { SLOT, columnsOf, hoursOfDay, setAt, slotsOf, valueAt } from "../demand.
 import { h } from "../dom.js";
 import { integerError } from "../forms.js";
 import { hours } from "../format.js";
+import { t } from "../i18n.js";
 import { areaMark } from "../ui.js";
 
 /**
@@ -26,9 +27,9 @@ export function demandTable({ day, rows, styles, wrong, readOnly = false, onWrit
 
   function cell({ area, staff, openings }, column, { x, y, onChange }) {
     const slots = openings.flatMap(slotsOf).filter((slot) => slot >= column.start && slot < column.end);
-    if (slots.length === 0) return h("td", { class: "is-shut" }, h("span", { class: "sr-only" }, "No abre"));
+    if (slots.length === 0) return h("td", { class: "is-shut" }, h("span", { class: "sr-only" }, t("No abre")));
     const key = `${day}/${area.id}/${column.start}`;
-    const input = h("input", { type: "text", inputmode: "numeric", maxlength: 4, autocomplete: "off", value: wrong.get(key) ?? valueAt(staff, slots[0]), readOnly, "aria-label": `${area.name}, ${clock(column.start * SLOT)} a ${clock(column.end * SLOT)}`, data: { x, y, focusKey: `c-${key}` } });
+    const input = h("input", { type: "text", inputmode: "numeric", maxlength: 4, autocomplete: "off", value: wrong.get(key) ?? valueAt(staff, slots[0]), readOnly, "aria-label": t("{name}, {clock} a {clock2}", { name: area.name, clock: clock(column.start * SLOT), clock2: clock(column.end * SLOT) }), data: { x, y, focusKey: `c-${key}` } });
     const el = h("td", null, input);
     const shade = () => el.style.setProperty("--fill", `${Math.round((Math.min(valueAt(staff, slots[0]), most) / most) * 42)}%`);
     function write(text) {
@@ -66,14 +67,14 @@ export function demandTable({ day, rows, styles, wrong, readOnly = false, onWrit
     return el;
   }
 
-  const table = h("table", { class: "demand-grid" }, h("caption", { class: "sr-only" }, `Personas que hacen falta el ${DAYS[day]}, por área y hora`),
-    h("thead", null, h("tr", null, h("th", { scope: "col" }, "Área"), columns.map((column) => h("th", { scope: "col" }, clock(column.start * SLOT))), h("th", { scope: "col", class: "num" }, "En el día"))),
+  const table = h("table", { class: "demand-grid" }, h("caption", { class: "sr-only" }, t("Personas que hacen falta el {day}, por área y hora", { day: DAYS[day] })),
+    h("thead", null, h("tr", null, h("th", { scope: "col" }, t("Área")), columns.map((column) => h("th", { scope: "col" }, clock(column.start * SLOT))), h("th", { scope: "col", class: "num" }, t("En el día")))),
     h("tbody", null, rows.map((row, y) => {
       const sum = h("td", { class: "num" }, hours(hoursOfDay(row.staff, row.openings)));
       const onChange = () => { sum.textContent = hours(hoursOfDay(row.staff, row.openings)); drawSums(); };
       return h("tr", { class: styles.get(row.area.id).tone }, h("th", { scope: "row" }, h("span", { class: "area-name" }, areaMark(styles.get(row.area.id)), h("span", null, row.area.name))), columns.map((column, x) => cell(row, column, { x, y, onChange })), sum);
     })),
-    h("tfoot", null, h("tr", null, h("th", { scope: "row" }, "Entre todas"), sums, dayTotal)));
+    h("tfoot", null, h("tr", null, h("th", { scope: "row" }, t("Entre todas")), sums, dayTotal)));
   drawSums();
-  return h("div", { class: "demand-scroll", tabIndex: 0, role: "region", "aria-label": `Personas por hora, ${DAYS[day]}` }, table);
+  return h("div", { class: "demand-scroll", tabIndex: 0, role: "region", "aria-label": t("Personas por hora, {day}", { day: DAYS[day] }) }, table);
 }

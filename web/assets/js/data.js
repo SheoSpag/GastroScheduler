@@ -4,6 +4,7 @@ import { NO_AREA, styleAreas } from "./area-style.js";
 import { DAY_MINUTES, addDays, clock, diffDays, mondayOf, now, today } from "./dates.js";
 import { byName, fold, num } from "./format.js";
 import { analyseWeek, merge, openIntervals, paidHours, rulesFor, weeklyHours } from "./hours.js";
+import { inside, t } from "./i18n.js";
 import { costsOf, hourBase } from "./pay.js";
 import { share } from "./recent.js";
 import { lockText } from "./views/week-parts.js";
@@ -67,7 +68,7 @@ export function buildModel(monday, data, { areaId = null, roleId = null, query =
   // Somebody who moved to another branch keeps their old shifts here. Who is not active only appears if they have one.
   const people = [...data.employees, ...data.former.filter((person) => analysis.placed.some((item) => item.shift.employee_id === person.id))];
   for (const { shift } of analysis.around) if (!employees.has(shift.employee_id)) {
-    const gone = { id: shift.employee_id, name: "Ya no está en la sucursal", role_ids: [], monthly_hours: 0, is_active: false, gone: true };
+    const gone = { id: shift.employee_id, name: t("Ya no está en la sucursal"), role_ids: [], monthly_hours: 0, is_active: false, gone: true };
     employees.set(gone.id, gone);
     if (analysis.placed.some((item) => item.shift.employee_id === gone.id)) people.push(gone);
   }
@@ -101,7 +102,7 @@ export function buildModel(monday, data, { areaId = null, roleId = null, query =
     isFiltered: Boolean(areaId || roleId || wanted),
     styleOf: (id) => styles.get(id) ?? NO_AREA,
     toneOf: (person) => (styles.get(mainRole(person)?.area_id) ?? NO_AREA).tone,
-    roleName: (id) => roles.get(id)?.name ?? "Puesto borrado",
+    roleName: (id) => roles.get(id)?.name ?? t("Puesto borrado"),
     isClosed: (day) => Boolean(data.settings.find((item) => item.week_day === ((day % 7) + 7) % 7)?.is_closed),
     isEmpty: analysis.placed.length === 0,
     costs: costsOf(monday, analysis.placed, employees),
@@ -124,20 +125,20 @@ function problemsOf(model) {
     if (item.end <= moment) continue;
     const person = model.employees.get(item.shift.employee_id);
     const longest = rulesFor(person).max_shift_minutes;
-    if (item.end - item.start > longest) add(item, `dura más de ${num(longest / 60)} horas`);
-    if (person.is_minor && (item.start < item.day * DAY_MINUTES + 6 * 60 || item.end > item.day * DAY_MINUTES + 22 * 60)) add(item, "con 16 o 17 años solo se puede trabajar entre las 6 y las 22");
+    if (item.end - item.start > longest) add(item, t("dura más de {longest} horas", { longest: num(longest / 60) }));
+    if (person.is_minor && (item.start < item.day * DAY_MINUTES + 6 * 60 || item.end > item.day * DAY_MINUTES + 22 * 60)) add(item, t("con 16 o 17 años solo se puede trabajar entre las 6 y las 22"));
     const lock = model.locks.get(`${person.id}/${item.shift.date}`);
-    if (lock) add(item, `tiene el día bloqueado: ${inside(lockText(lock.lock_reason))}`);
-    if (model.isClosed(item.day)) add(item, "la sucursal está cerrada ese día");
-    else if (item.areaId && !openings.get(item.areaId)?.some(([start, end]) => start <= item.start && end >= item.end)) add(item, "queda fuera del horario del área");
-    if (!person.gone && !person.is_active) add(item, "la persona ya no está activa");
-    else if (!person.gone && !person.role_ids.includes(item.shift.role_id)) add(item, `ya no tiene el puesto ${model.roleName(item.shift.role_id)}`);
+    if (lock) add(item, t("tiene el día bloqueado: {lock}", { lock: inside(lockText(lock.lock_reason)) }));
+    if (model.isClosed(item.day)) add(item, t("la sucursal está cerrada ese día"));
+    else if (item.areaId && !openings.get(item.areaId)?.some(([start, end]) => start <= item.start && end >= item.end)) add(item, t("queda fuera del horario del área"));
+    if (!person.gone && !person.is_active) add(item, t("la persona ya no está activa"));
+    else if (!person.gone && !person.role_ids.includes(item.shift.role_id)) add(item, t("ya no tiene el puesto {role}", { role: model.roleName(item.shift.role_id) }));
   }
   const byPerson = new Map();
   for (const item of [...model.around].sort((a, b) => a.start - b.start)) {
     const previous = byPerson.get(item.shift.employee_id);
     const rest = rulesFor(model.employees.get(item.shift.employee_id)).min_rest_minutes;
-    if (previous && item.end > moment && item.start - previous.end < rest && item.day >= 0 && item.day < 7) add(item, `no llega a descansar ${num(rest / 60)} horas desde el turno anterior, que termina a las ${clock(previous.end)}`);
+    if (previous && item.end > moment && item.start - previous.end < rest && item.day >= 0 && item.day < 7) add(item, t("no llega a descansar {rest} horas desde el turno anterior, que termina a las {clock}", { rest: num(rest / 60), clock: clock(previous.end) }));
     byPerson.set(item.shift.employee_id, item);
   }
   return problems;
@@ -186,9 +187,9 @@ export const overContract = (model, person) => (person.gone ? 0 : Math.max(0, (m
 
 /** Where a shift is in time: {id, text, kind, icon}. */
 export function stageOf(model, item) {
-  if (model.problems.has(item.shift.id)) return { id: "problem", text: "Con conflicto", kind: "bad", icon: "alert" };
+  if (model.problems.has(item.shift.id)) return { id: "problem", text: t("Con conflicto"), kind: "bad", icon: "alert" };
   const minutes = minuteNow(model);
-  if (item.end <= minutes) return { id: "done", text: "Terminado", kind: "plain", icon: "check" };
-  if (item.start <= minutes) return { id: "now", text: "En curso", kind: "good", icon: "clock" };
-  return { id: "next", text: "Programado", kind: "info", icon: "calendar" };
+  if (item.end <= minutes) return { id: "done", text: t("Terminado"), kind: "plain", icon: "check" };
+  if (item.start <= minutes) return { id: "now", text: t("En curso"), kind: "good", icon: "clock" };
+  return { id: "next", text: t("Programado"), kind: "info", icon: "calendar" };
 }

@@ -2,7 +2,7 @@
 import { ApiError, get, listAll, onSessionProblem, patch } from "./api.js";
 import { closeAllDialogs, dialogGuard } from "./dialogs.js";
 import { h, replace } from "./dom.js";
-import { takeChosen, t, useLanguage } from "./i18n.js";
+import { t, takeChosen, useLanguage } from "./i18n.js";
 import { closeMenu } from "./menu.js";
 import { resumePush } from "./push.js";
 import { forgetRecent } from "./recent.js";
@@ -35,32 +35,32 @@ import * as week from "./views/week.js";
 
 /** Screens with `icon` are the sections of the menu; `main` ones are also in the bar of the phone. Those of employees are `portal`. */
 const ROUTES = {
-  "/entrar": { title: "Entrar", mount: auth.login, public: true },
-  "/crear-cuenta": { title: "Crear cuenta", mount: auth.signup, public: true },
-  "/verificar": { title: "Verificar correo", mount: auth.verify, public: true, always: true },
-  "/recuperar": { title: "Recuperar el acceso", mount: auth.forgot, public: true },
-  "/nueva-clave": { title: "Elegí una contraseña nueva", mount: auth.newPassword, public: true, always: true },
-  "/invitacion": { title: "Invitación", mount: auth.invitation, public: true, always: true },
-  "/confirmar-email": { title: "Confirmar la dirección", mount: auth.confirmEmail, public: true, always: true },
-  "/cambiar-clave": { title: "Cambiar contraseña", mount: auth.forcedPassword, bare: true },
-  "/panel": { title: "Panel", mount: panel.mount, icon: "home", branch: true, main: true },
-  "/semana": { title: "Turnos", mount: week.mount, icon: "week", branch: true, wide: true, main: true },
-  "/equipo": { title: "Equipo", mount: team.mount, icon: "team", branch: true, main: true },
-  "/equipo/persona": { title: "Ficha", mount: person.mount, branch: true },
-  "/disponibilidad": { title: "Disponibilidad", short: "Ausencias", mount: availability.mount, icon: "calendar", branch: true, wide: true, main: true },
-  "/horas": { title: "Horas", mount: hours.mount, icon: "clock", branch: true, wide: true },
-  "/areas": { title: "Áreas", mount: areas.mount, icon: "areas", branch: true },
-  "/areas/detalle": { title: "Área", mount: area.mount, branch: true },
-  "/analisis": { title: "Análisis", mount: analytics.mount, icon: "chart", branch: true, gap: true },
-  "/planificador": { title: "Planificador", mount: planner.mount, icon: "wand", branch: true },
-  "/planificador/demanda": { title: "Cuánta gente hace falta", mount: demand.mount, branch: true, wide: true },
-  "/guia": { title: "Guía inicial", mount: guide.mount, branch: true, wide: true },
-  "/ajustes": { title: "Ajustes", mount: settings.mount, icon: "settings", branch: true, gap: true },
-  "/mis-turnos": { title: "Mis turnos", mount: myShifts.mount, portal: true },
-  "/mis-horas": { title: "Mis horas", mount: myHours.mount, portal: true },
-  "/mis-pedidos": { title: "Mis pedidos", mount: myRequests.mount, portal: true },
-  "/mis-avisos": { title: "Avisos", mount: myNews.mount, portal: true },
-  "/mi-cuenta": { title: "Mi cuenta", mount: myAccount.mount, portal: true },
+  "/entrar": { title: t("Entrar"), mount: auth.login, public: true },
+  "/crear-cuenta": { title: t("Crear cuenta"), mount: auth.signup, public: true },
+  "/verificar": { title: t("Verificar correo"), mount: auth.verify, public: true, always: true },
+  "/recuperar": { title: t("Recuperar el acceso"), mount: auth.forgot, public: true },
+  "/nueva-clave": { title: t("Elegí una contraseña nueva"), mount: auth.newPassword, public: true, always: true },
+  "/invitacion": { title: t("Invitación"), mount: auth.invitation, public: true, always: true },
+  "/confirmar-email": { title: t("Confirmar la dirección"), mount: auth.confirmEmail, public: true, always: true },
+  "/cambiar-clave": { title: t("Cambiar contraseña"), mount: auth.forcedPassword, bare: true },
+  "/panel": { title: t("Panel"), mount: panel.mount, icon: "home", branch: true, main: true },
+  "/semana": { title: t("Turnos"), mount: week.mount, icon: "week", branch: true, wide: true, main: true },
+  "/equipo": { title: t("Equipo"), mount: team.mount, icon: "team", branch: true, main: true },
+  "/equipo/persona": { title: t("Ficha"), mount: person.mount, branch: true },
+  "/disponibilidad": { title: t("Disponibilidad"), short: t("Ausencias"), mount: availability.mount, icon: "calendar", branch: true, wide: true, main: true },
+  "/horas": { title: t("Horas"), mount: hours.mount, icon: "clock", branch: true, wide: true },
+  "/areas": { title: t("Áreas"), mount: areas.mount, icon: "areas", branch: true },
+  "/areas/detalle": { title: t("Área"), mount: area.mount, branch: true },
+  "/analisis": { title: t("Análisis"), mount: analytics.mount, icon: "chart", branch: true, gap: true },
+  "/planificador": { title: t("Planificador"), mount: planner.mount, icon: "wand", branch: true },
+  "/planificador/demanda": { title: t("Cuánta gente hace falta"), mount: demand.mount, branch: true, wide: true },
+  "/guia": { title: t("Guía inicial"), mount: guide.mount, branch: true, wide: true },
+  "/ajustes": { title: t("Ajustes"), mount: settings.mount, icon: "settings", branch: true, gap: true },
+  "/mis-turnos": { title: t("Mis turnos"), mount: myShifts.mount, portal: true },
+  "/mis-horas": { title: t("Mis horas"), mount: myHours.mount, portal: true },
+  "/mis-pedidos": { title: t("Mis pedidos"), mount: myRequests.mount, portal: true },
+  "/mis-avisos": { title: t("Avisos"), mount: myNews.mount, portal: true },
+  "/mi-cuenta": { title: t("Mi cuenta"), mount: myAccount.mount, portal: true },
 };
 /** Addresses of the previous version, which may be saved as favourites. */
 const MOVED = { "/sucursal": "horarios", "/encargados": "permisos", "/cuenta": "cuenta" };
@@ -148,7 +148,7 @@ async function compareSession() {
     setBranches(branches);
     frame = null;
     refreshScreen();
-    toast(me.id !== before.id ? `En este navegador ahora entró ${me.email}.` : other ? `Ahora manejás ${currentBranch()?.address}.` : "Las sucursales cambiaron. Actualizamos la pantalla.");
+    toast(me.id !== before.id ? t("En este navegador ahora entró {email}.", { email: me.email }) : other ? t("Ahora manejás {address}.", { address: currentBranch()?.address }) : t("Las sucursales cambiaron. Actualizamos la pantalla."));
   } catch (error) {
     if (error.name !== "ApiError") throw error; // The screen already shows its own error.
   }
@@ -233,7 +233,7 @@ async function onRoute({ path, params }) {
   const controller = new AbortController();
   const first = current === null;
   current = { path, controller, view: null, branchId: store.branchId };
-  document.title = `${t(route?.title ?? "Esta pantalla no existe")} | GastroScheduler`;
+  document.title = `${(route?.title ?? t("Esta pantalla no existe"))} | GastroScheduler`;
 
   let main;
   if (!store.me || route?.bare || (route?.public && route.always)) {

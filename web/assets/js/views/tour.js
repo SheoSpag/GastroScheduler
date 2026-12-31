@@ -4,7 +4,8 @@ import { post } from "../api.js";
 import { fetchBranch } from "../data.js";
 import { addDays, mondayOf, today } from "../dates.js";
 import { h, replace } from "../dom.js";
-import { list, plural } from "../format.js";
+import { list } from "../format.js";
+import { t, tn } from "../i18n.js";
 import { link, navigate, parseHash } from "../router.js";
 import { currentBranch, store } from "../store.js";
 import { button, iconButton, toast } from "../ui.js";
@@ -20,14 +21,14 @@ const people = (data) => data?.employees.filter((person) => person.role_ids.leng
 
 /** `target`: what it points at on that screen. `ready`: before it, going on is the second option. */
 const STEPS = [
-  { path: "/panel", title: (data) => (data?.areas.length ? "Listo: así quedó tu sucursal" : "Un recorrido corto"), text: (data) => [
-    data?.areas.length > 0 && `${plural(data.areas.length, "área", "áreas")} (${list(data.areas.map((area) => area.name))}) y ${plural(data.roles.length, "puesto", "puestos")}.`, "En tres pantallas te mostramos dónde se cambia y cómo sale la primera semana."].filter(Boolean).join(" ") },
-  { path: "/ajustes", params: { seccion: "horarios" }, target: ".settings-nav", title: () => "Dónde se cambia todo", text: () => "Acá están el horario, las áreas con sus puestos y las reglas de los turnos. Cuánta gente hace falta a cada hora se cambia en Planificador." },
-  { path: "/equipo", target: '[data-focus-key="add"]', title: (data) => (people(data) > 0 ? `Ya tenés ${plural(people(data), "persona", "personas")}` : "Sumá a la primera persona"),
-    text: (data) => (people(data) > 0 ? "Así con el resto del equipo: seguí sumando desde este botón, ahora o más tarde. El planificador reparte los turnos entre quienes tengan un puesto y horas." : "Con el nombre, las horas de contrato y sus puestos alcanza. Lo que cobra y sus preferencias los podés cargar después."),
-    ready: (data) => people(data) > 0, action: (data) => people(data) > 0 ? "Sumar a otra" : "Abrir el formulario", run: () => document.querySelector('main [data-focus-key="add"]')?.click() },
+  { path: "/panel", title: (data) => (data?.areas.length ? t("Listo: así quedó tu sucursal") : t("Un recorrido corto")), text: (data) => [
+    data?.areas.length > 0 && t("{rea} ({areas}) y {puesto}.", { rea: tn(data.areas.length, "{n} área", "{n} áreas"), areas: list(data.areas.map((area) => area.name)), puesto: tn(data.roles.length, "{n} puesto", "{n} puestos") }), t("En tres pantallas te mostramos dónde se cambia y cómo sale la primera semana.")].filter(Boolean).join(" ") },
+  { path: "/ajustes", params: { seccion: "horarios" }, target: ".settings-nav", title: () => t("Dónde se cambia todo"), text: () => t("Acá están el horario, las áreas con sus puestos y las reglas de los turnos. Cuánta gente hace falta a cada hora se cambia en Planificador.") },
+  { path: "/equipo", target: '[data-focus-key="add"]', title: (data) => (people(data) > 0 ? tn(people(data), "Ya tenés {n} persona", "Ya tenés {n} personas") : t("Sumá a la primera persona")),
+    text: (data) => (people(data) > 0 ? t("Así con el resto del equipo: seguí sumando desde este botón, ahora o más tarde. El planificador reparte los turnos entre quienes tengan un puesto y horas.") : t("Con el nombre, las horas de contrato y sus puestos alcanza. Lo que cobra y sus preferencias los podés cargar después.")),
+    ready: (data) => people(data) > 0, action: (data) => people(data) > 0 ? t("Sumar a otra") : t("Abrir el formulario"), run: () => document.querySelector('main [data-focus-key="add"]')?.click() },
   // The whole of next week, unless this one starts today
-  { path: "/planificador", params: () => { const monday = mondayOf(today()); return { semana: monday === today() ? monday : addDays(monday, 7) }; }, target: '[data-focus-key="generate"]', title: () => "Generá la primera semana", text: (data) => `Elegí la semana, mirá la revisión y generala.${people(data) < 3 ? " Con poca gente cargada va a decir en qué horas falta: sumá al equipo y probá de nuevo." : " Queda como borrador: la corregís en Turnos y recién la ve el equipo cuando la publicás."}` },
+  { path: "/planificador", params: () => { const monday = mondayOf(today()); return { semana: monday === today() ? monday : addDays(monday, 7) }; }, target: '[data-focus-key="generate"]', title: () => t("Generá la primera semana"), text: (data) => (people(data) < 3 ? t("Elegí la semana, mirá la revisión y generala. Con poca gente cargada va a decir en qué horas falta: sumá al equipo y probá de nuevo.") : t("Elegí la semana, mirá la revisión y generala. Queda como borrador: la corregís en Turnos y recién la ve el equipo cuando la publicás.")) },
 ];
 
 const paramsOf = ({ params }) => (typeof params === "function" ? params() : params ?? {});
@@ -201,19 +202,19 @@ function draw() {
   const ready = !now.ready || now.ready(data);
   const key = card?.contains(document.activeElement) ? document.activeElement.dataset.focusKey : null;
   if (!card) {
-    card = h("section", { class: "tour", "aria-label": "Recorrido por la app", tabIndex: -1 });
+    card = h("section", { class: "tour", "aria-label": t("Recorrido por la app"), tabIndex: -1 });
     document.getElementById("app").append(card);
     document.documentElement.classList.add("has-tour");
   } else if (!card.isConnected) document.getElementById("app").append(card);
   replace(card,
-    h("div", { class: "tour-head" }, h("p", { class: "muted small" }, `Recorrido, ${step + 1} de ${STEPS.length}`), iconButton("Cerrar por ahora: sigue la próxima vez que entres", "close", () => { hidden = true; removeTour(); })),
+    h("div", { class: "tour-head" }, h("p", { class: "muted small" }, t("Recorrido, {step} de {n}", { step: step + 1, n: STEPS.length })), iconButton(t("Cerrar por ahora: sigue la próxima vez que entres"), "close", () => { hidden = true; removeTour(); })),
     h("h2", null, now.title(data)), h("p", { "aria-live": "polite" }, now.text(data)),
     h("div", { class: "actions" },
-      !here ? h("a", { class: "btn btn-primary", href: link(now.path, paramsOf(now)), data: { focusKey: "tour-here" } }, "Ir a esa pantalla") : [
+      !here ? h("a", { class: "btn btn-primary", href: link(now.path, paramsOf(now)), data: { focusKey: "tour-here" } }, t("Ir a esa pantalla")) : [
         now.run && button(now.action(data), { kind: ready ? "plain" : "primary", "data-focus-key": "tour-do", onClick: now.run }),
-        !last && button(ready ? "Siguiente" : "Más tarde", { kind: ready ? "primary" : "plain", "data-focus-key": "tour-next", onClick: () => go(step + 1) }),
-        last && button("Terminar", { kind: "primary", "data-focus-key": "tour-end", onClick: finish })],
-      step > 0 && here && button("Atrás", { kind: "quiet", "data-focus-key": "tour-back", onClick: () => go(step - 1) }),
-      !last && button("Saltear el recorrido", { kind: "quiet", "data-focus-key": "tour-skip", onClick: finish })));
+        !last && button(ready ? t("Siguiente") : t("Más tarde"), { kind: ready ? "primary" : "plain", "data-focus-key": "tour-next", onClick: () => go(step + 1) }),
+        last && button(t("Terminar"), { kind: "primary", "data-focus-key": "tour-end", onClick: finish })],
+      step > 0 && here && button(t("Atrás"), { kind: "quiet", "data-focus-key": "tour-back", onClick: () => go(step - 1) }),
+      !last && button(t("Saltear el recorrido"), { kind: "quiet", "data-focus-key": "tour-skip", onClick: finish })));
   if (key) (card.querySelector(`[data-focus-key="${CSS.escape(key)}"]`) ?? card).focus({ preventScroll: true });
 }

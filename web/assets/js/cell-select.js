@@ -1,6 +1,7 @@
 // A table of days that is walked with the arrows and in which a rectangle of cells can be chosen: dragging with the
 // mouse, holding and dragging with a finger, or with Shift and the arrows. Esc leaves everything as it was.
 import { h } from "./dom.js";
+import { t } from "./i18n.js";
 import { closeMenu } from "./menu.js";
 
 const HOLD_MS = 400; // with a finger, less than this is scrolling
@@ -153,6 +154,6 @@ export function selectable(grid, { rows, start, scroller, tell, choose }) {
     if (!target) return;
     if (event.shiftKey) { from ??= here; to = place.get(target); mark(); }
     target.focus();
-    if (event.shiftKey) { const box = target.getBoundingClientRect(); say(box.left, box.top - 6, ". Enter para elegir qué cargar, Escape para cancelar"); }
+    if (event.shiftKey) { const box = target.getBoundingClientRect(); say(box.left, box.top - 6, t(". Enter para elegir qué cargar, Escape para cancelar")); }
   });
 }

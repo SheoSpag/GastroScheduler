@@ -16,7 +16,7 @@ import { openCoverDialog } from "./views/cover.js";
 import { showTour, startTour } from "./views/tour.js";
 
 export const brandMark = () => h("span", { class: "brand-mark", "aria-hidden": "true" }, h("i"), h("i"), h("i"));
-const roleName = () => (isOwner() ? "Dueño" : "Encargado");
+const roleName = () => (isOwner() ? t("Dueño") : t("Encargado"));
 
 const SIDE_KEY = "gs-side";
 const wide = window.matchMedia("(min-width: 1200px)");
@@ -31,7 +31,7 @@ export function buildShell(sections, { onLeave }) {
   const main = h("main", { id: "main", tabIndex: -1 });
   const branchSlot = h("div", { class: "branch-slot" });
   const topBranch = h("span", { class: "clip" });
-  const bell = iconButton("Avisos", "bell", () => openAlerts(bell), { class: "top-btn", "aria-haspopup": "dialog", "aria-expanded": "false" });
+  const bell = iconButton(t("Avisos"), "bell", () => openAlerts(bell), { class: "top-btn", "aria-haspopup": "dialog", "aria-expanded": "false" });
   const count = h("span", { class: "badge-count", hidden: true, "aria-hidden": "true" });
   bell.append(count);
 
@@ -39,30 +39,30 @@ export function buildShell(sections, { onLeave }) {
   const toggle = h("button", { type: "button", class: "side-toggle", on: { click: () => {
     try { localStorage.setItem(SIDE_KEY, isRail() ? "open" : "rail"); } catch { /* it lasts until the page is closed */ }
     drawRail(!root.classList.contains("is-rail"));
-  } } }, icon("panel", 18), h("span", { class: "sr-only" }, "Achicar el menú"));
+  } } }, icon("panel", 18), h("span", { class: "sr-only" }, t("Achicar el menú")));
 
-  const search = h("button", { type: "button", class: "search-open", "aria-haspopup": "dialog", "aria-label": "Buscar", on: { click: () => openSearch(searchable(sections)) } }, icon("search", 18), h("span", null, "Buscar personas, áreas o secciones"), h("kbd", null, "Ctrl K"));
-  const help = iconButton("Ayuda", "help", () => openMenu(help, helpItems(), { label: "Ayuda" }), { class: "top-help", "aria-haspopup": "menu", "aria-expanded": "false" });
-  const me = h("button", { type: "button", class: "me-btn", "aria-label": `Cuenta: ${store.me.email}`, "aria-haspopup": "menu", "aria-expanded": "false", on: { click: () => openMenu(me, accountItems(onLeave), { label: "Cuenta" }) } }, avatar(store.me.email, "avatar-me"), icon("down", 16));
-  const sideMe = h("button", { type: "button", class: "side-card", title: store.me.email, "aria-label": `Cuenta: ${store.me.email}`, "aria-haspopup": "menu", "aria-expanded": "false", on: { click: () => openMenu(sideMe, accountItems(onLeave), { label: "Cuenta" }) } },
+  const search = h("button", { type: "button", class: "search-open", "aria-haspopup": "dialog", "aria-label": t("Buscar"), on: { click: () => openSearch(searchable(sections)) } }, icon("search", 18), h("span", null, t("Buscar personas, áreas o secciones")), h("kbd", null, t("Ctrl K")));
+  const help = iconButton(t("Ayuda"), "help", () => openMenu(help, helpItems(), { label: t("Ayuda") }), { class: "top-help", "aria-haspopup": "menu", "aria-expanded": "false" });
+  const me = h("button", { type: "button", class: "me-btn", "aria-label": t("Cuenta: {email}", { email: store.me.email }), "aria-haspopup": "menu", "aria-expanded": "false", on: { click: () => openMenu(me, accountItems(onLeave), { label: t("Cuenta") }) } }, avatar(store.me.email, "avatar-me"), icon("down", 16));
+  const sideMe = h("button", { type: "button", class: "side-card", title: store.me.email, "aria-label": t("Cuenta: {email}", { email: store.me.email }), "aria-haspopup": "menu", "aria-expanded": "false", on: { click: () => openMenu(sideMe, accountItems(onLeave), { label: t("Cuenta") }) } },
     h("span", { class: "side-card-icon" }, icon("user", 18)), h("span", { class: "side-card-text" }, h("strong", null, store.me.email), h("span", null, roleName())), icon("more", 16));
 
-  const more = h("button", { type: "button", "aria-haspopup": "dialog", data: { more: "" }, on: { click: () => openSections(sections) } }, icon("menu", 20), h("span", null, "Más"));
+  const more = h("button", { type: "button", "aria-haspopup": "dialog", data: { more: "" }, on: { click: () => openSections(sections) } }, icon("menu", 20), h("span", null, t("Más")));
 
   const root = h("div", { class: "shell" },
     h("aside", { class: "sidebar" },
       h("div", { class: "side-top" }, h("a", { class: "brand", href: "#/panel", title: "GastroScheduler" }, brandMark(), h("span", null, "GastroScheduler")), toggle),
-      h("nav", { class: "side-nav", "aria-label": "Principal" }, h("ul", null, sections.map((section) => h("li", { class: section.gap && "gap" }, item(section))))),
+      h("nav", { class: "side-nav", "aria-label": t("Principal") }, h("ul", null, sections.map((section) => h("li", { class: section.gap && "gap" }, item(section))))),
       h("div", { class: "side-foot" }, branchSlot, sideMe)),
     h("div", { class: "stage" },
-      h("header", { class: "topbar" }, h("a", { class: "top-brand", href: "#/panel", "aria-label": "Ir al panel" }, brandMark(), topBranch), search, h("div", { class: "top-right" }, help, bell, me)),
+      h("header", { class: "topbar" }, h("a", { class: "top-brand", href: "#/panel", "aria-label": t("Ir al panel") }, brandMark(), topBranch), search, h("div", { class: "top-right" }, help, bell, me)),
       planNote(), main),
-    h("nav", { class: "bottom-nav", "aria-label": "Secciones" }, h("ul", null, sections.filter((section) => section.main).map((section) => h("li", null, item(section, true))), h("li", null, more))));
+    h("nav", { class: "bottom-nav", "aria-label": t("Secciones") }, h("ul", null, sections.filter((section) => section.main).map((section) => h("li", null, item(section, true))), h("li", null, more))));
 
   function drawRail(rail) {
     root.classList.toggle("is-rail", rail);
     toggle.setAttribute("aria-expanded", String(!rail));
-    toggle.lastElementChild.textContent = rail ? "Agrandar el menú" : "Achicar el menú";
+    toggle.lastElementChild.textContent = rail ? t("Agrandar el menú") : t("Achicar el menú");
     toggle.title = toggle.lastElementChild.textContent;
   }
   const followWidth = () => (root.isConnected ? drawRail(isRail()) : wide.removeEventListener("change", followWidth));
@@ -73,13 +73,13 @@ export function buildShell(sections, { onLeave }) {
     const unseen = unseenCount();
     count.hidden = unseen === 0;
     count.textContent = unseen > 9 ? "9+" : unseen;
-    bell.setAttribute("aria-label", unseen === 0 ? "Avisos" : unseen === 1 ? "Avisos: 1 nuevo" : `Avisos: ${unseen} nuevos`);
+    bell.setAttribute("aria-label", unseen === 0 ? t("Avisos") : unseen === 1 ? t("Avisos: 1 nuevo") : t("Avisos: {unseen} nuevos", { unseen }));
   }
   onPulse(() => {
     drawCount();
     // Somebody has just said yes. Whoever is choosing already sees it there.
     const [first] = store.pulse?.arrived ?? [];
-    if (first && !document.querySelector("dialog[open]")) toast(`${first.name} puede cubrir: ${first.request.area_name}, ${shortDate(first.request.date)}.`, "good", { label: "Ver", run: () => openCoverDialog({ shiftId: first.request.shift_id, name: first.request.absent_name ?? "Alguien", reload: refreshScreen }) });
+    if (first && !document.querySelector("dialog[open]")) toast(t("{name} puede cubrir: {area_name}, {short_date}.", { name: first.name, area_name: first.request.area_name, short_date: shortDate(first.request.date) }), "good", { label: t("Ver"), run: () => openCoverDialog({ shiftId: first.request.shift_id, name: first.request.absent_name ?? t("Alguien"), reload: refreshScreen }) });
     // Whoever opened the bell before the alerts were there was told to wait: now they are.
     if (document.querySelector(".popover .is-waiting") && store.pulse) { closeMenu(); openAlerts(bell); }
   });
@@ -111,9 +111,9 @@ function planNote() {
   const left = until ? diffDays(today(), until) : Infinity;
   if (subscription === "none" || (left > 7 && subscription !== "past_due")) return null;
   const mail = store.config.support_email;
-  const text = isReadOnly() ? `La suscripción terminó el ${numericDate(until)}. Podés ver y descargar todo, pero no cambiar nada.`
-    : subscription === "past_due" ? `Hay un pago pendiente.${until ? ` La cuenta funciona completa hasta el ${numericDate(until)}.` : ""}` : `${subscription === "trial" ? "La prueba" : "La suscripción"} termina el ${numericDate(until)}.`;
-  return h("div", { class: ["plan-note", isReadOnly() && "is-bad"], role: "status" }, icon("info", 18), h("p", null, text, mail && isOwner() && [" ", h("a", { href: `mailto:${mail}` }, "Escribinos"), "."]));
+  const text = isReadOnly() ? t("La suscripción terminó el {numeric_date}. Podés ver y descargar todo, pero no cambiar nada.", { numeric_date: numericDate(until) })
+    : subscription === "past_due" ? (until ? t("Hay un pago pendiente. La cuenta funciona completa hasta el {numeric_date}.", { numeric_date: numericDate(until) }) : t("Hay un pago pendiente.")) : (subscription === "trial" ? t("La prueba termina el {numeric_date}.", { numeric_date: numericDate(until) }) : t("La suscripción termina el {numeric_date}.", { numeric_date: numericDate(until) }));
+  return h("div", { class: ["plan-note", isReadOnly() && "is-bad"], role: "status" }, icon("info", 18), h("p", null, text, mail && isOwner() && [" ", h("a", { href: `mailto:${mail}` }, t("Escribinos")), "."]));
 }
 
 export function chooseBranch(id) {
@@ -126,7 +126,7 @@ export function chooseBranch(id) {
 
 const branchItems = () => [
   ...store.branches.map((branch) => ({ label: branch.address, checked: branch.id === store.branchId, run: () => branch.id !== store.branchId && chooseBranch(branch.id) })),
-  isOwner() && "-", isOwner() && { label: "Administrar sucursales", icon: "store", href: link("/ajustes", { seccion: "sucursales" }) },
+  isOwner() && "-", isOwner() && { label: t("Administrar sucursales"), icon: "store", href: link("/ajustes", { seccion: "sucursales" }) },
 ];
 
 function branchCard() {
@@ -134,17 +134,17 @@ function branchCard() {
   if (!branch) return null;
   const content = [h("span", { class: "side-card-icon" }, icon("store", 18)), h("span", { class: "side-card-text" }, h("strong", null, branch.address), h("span", null, store.me.company.name))];
   if (!isOwner()) return h("div", { class: "side-card", title: branch.address }, content);
-  const card = h("button", { type: "button", class: "side-card", title: branch.address, "aria-label": `Sucursal: ${branch.address}. Cambiar`, "aria-haspopup": "menu", "aria-expanded": "false", on: { click: () => openMenu(card, branchItems(), { label: "Sucursales" }) } }, content, icon("down", 16));
+  const card = h("button", { type: "button", class: "side-card", title: branch.address, "aria-label": t("Sucursal: {address}. Cambiar", { address: branch.address }), "aria-haspopup": "menu", "aria-expanded": "false", on: { click: () => openMenu(card, branchItems(), { label: t("Sucursales") }) } }, content, icon("down", 16));
   return card;
 }
 
 const accountItems = (onLeave) => [
-  { note: [h("strong", null, store.me.email), h("br"), `${roleName()} en ${store.me.company.name}`] },
+  { note: [h("strong", null, store.me.email), h("br"), t("{role} en {name}", { role: roleName(), name: store.me.company.name })] },
   "-",
-  { label: "Mi cuenta", icon: "user", href: link("/ajustes", { seccion: "cuenta" }) },
-  { label: "Tema oscuro", icon: "moon", checked: document.documentElement.dataset.theme === "dark", run: () => window.gsTheme.set(document.documentElement.dataset.theme === "dark" ? "light" : "dark") },
+  { label: t("Mi cuenta"), icon: "user", href: link("/ajustes", { seccion: "cuenta" }) },
+  { label: t("Tema oscuro"), icon: "moon", checked: document.documentElement.dataset.theme === "dark", run: () => window.gsTheme.set(document.documentElement.dataset.theme === "dark" ? "light" : "dark") },
   "-",
-  { label: "Salir", hint: "Cierra la sesión en todos los dispositivos", icon: "logout", run: () => askLogout(onLeave) },
+  { label: t("Salir"), hint: t("Cierra la sesión en todos los dispositivos"), icon: "logout", run: () => askLogout(onLeave) },
 ];
 
 export function askLogout(onLeave) {
@@ -155,28 +155,28 @@ export function askLogout(onLeave) {
 }
 
 const helpItems = () => [
-  { label: "Cómo se arma una semana", icon: "wand", run: () => helpDialog("Cómo se arma una semana", [
-    "Cargá los horarios de la sucursal, las áreas con su mínimo de gente y los puestos.",
-    "Sumá a cada persona con sus puestos y las horas de su contrato, y marcá sus ausencias en Disponibilidad.",
-    "En Planificador elegí la semana, mirá la revisión y generala. Queda como borrador.",
-    "En Turnos corregí lo que haga falta y fijá lo que no querés que se mueva si generás de nuevo.",
-    "Publicá la semana: quien tiene acceso a la app recibe un aviso y ve sus turnos. Para el resto, copiá el mensaje para el grupo o imprimí la hoja.",
-    "Si después alguien no viene, abrí su turno y elegí “No viene”: la app le pregunta a quienes pueden cubrirlo.",
+  { label: t("Cómo se arma una semana"), icon: "wand", run: () => helpDialog(t("Cómo se arma una semana"), [
+    t("Cargá los horarios de la sucursal, las áreas con su mínimo de gente y los puestos."),
+    t("Sumá a cada persona con sus puestos y las horas de su contrato, y marcá sus ausencias en Disponibilidad."),
+    t("En Planificador elegí la semana, mirá la revisión y generala. Queda como borrador."),
+    t("En Turnos corregí lo que haga falta y fijá lo que no querés que se mueva si generás de nuevo."),
+    t("Publicá la semana: quien tiene acceso a la app recibe un aviso y ve sus turnos. Para el resto, copiá el mensaje para el grupo o imprimí la hoja."),
+    t("Si después alguien no viene, abrí su turno y elegí “No viene”: la app le pregunta a quienes pueden cubrirlo."),
   ], true) },
-  currentBranch() && { label: "Recorrido por la app", icon: "right", run: () => { startTour(); if (parseHash().path === "/panel") showTour(); else navigate("/panel"); } },
-  { label: "Teclado y atajos", icon: "info", run: () => helpDialog("Teclado y atajos", [
-    "Ctrl + K abre la búsqueda desde cualquier pantalla.",
-    "En la grilla de Turnos, las flechas pasan de celda en celda e Inicio y Fin van a los extremos.",
-    "Enter abre el turno o agrega uno en un día libre. Mayús + F10 abre sus acciones: editar, fijar, copiar, duplicar o borrar.",
-    "Con el mouse, arrastrá un turno a otro día u otra persona. Con Ctrl apretado, lo copia.",
-    "En los gráficos, las flechas recorren los valores.",
+  currentBranch() && { label: t("Recorrido por la app"), icon: "right", run: () => { startTour(); if (parseHash().path === "/panel") showTour(); else navigate("/panel"); } },
+  { label: t("Teclado y atajos"), icon: "info", run: () => helpDialog(t("Teclado y atajos"), [
+    t("Ctrl + K abre la búsqueda desde cualquier pantalla."),
+    t("En la grilla de Turnos, las flechas pasan de celda en celda e Inicio y Fin van a los extremos."),
+    t("Enter abre el turno o agrega uno en un día libre. Mayús + F10 abre sus acciones: editar, fijar, copiar, duplicar o borrar."),
+    t("Con el mouse, arrastrá un turno a otro día u otra persona. Con Ctrl apretado, lo copia."),
+    t("En los gráficos, las flechas recorren los valores."),
   ]) },
-  { label: "Reglas de los turnos", icon: "rules", href: link("/ajustes", { seccion: "reglas" }) },
-  store.config.support_email && { label: "Escribir a soporte", hint: store.config.support_email, icon: "help", href: `mailto:${store.config.support_email}` },
+  { label: t("Reglas de los turnos"), icon: "rules", href: link("/ajustes", { seccion: "reglas" }) },
+  store.config.support_email && { label: t("Escribir a soporte"), hint: store.config.support_email, icon: "help", href: `mailto:${store.config.support_email}` },
 ];
 
 function helpDialog(title, points, ordered = false) {
-  const dialog = openDialog({ title, body: h("div", { class: "stack-l" }, h(ordered ? "ol" : "ul", { class: ordered ? "points is-ordered" : "points" }, points.map((point) => h("li", null, point))), h("div", { class: "dialog-foot" }, button("Entendido", { kind: "primary", onClick: () => dialog.close() }))) });
+  const dialog = openDialog({ title, body: h("div", { class: "stack-l" }, h(ordered ? "ol" : "ul", { class: ordered ? "points is-ordered" : "points" }, points.map((point) => h("li", null, point))), h("div", { class: "dialog-foot" }, button(t("Entendido"), { kind: "primary", onClick: () => dialog.close() }))) });
 }
 
 export const alertRow = (alert) => h("li", null, h("a", { class: ["alert-row", `alert-${alert.level}`], href: alert.href }, h("span", { class: "alert-mark" }, icon(alert.icon, 16)), h("span", { class: "grow" }, h("strong", null, alert.title), h("span", { class: "small" }, alert.text))));
@@ -186,13 +186,13 @@ const isTeam = (alert) => ["cover", "request", "time"].includes(alert.kind);
 function openAlerts(anchor) {
   const alerts = visibleAlerts();
   const weeks = store.pulse?.weeks ?? [];
-  openPopover(anchor, { label: "Avisos", content: [
-    h("div", { class: "pop-head" }, h("h2", null, "Avisos"), iconButton("Elegir qué avisos ver", "settings", () => { closeMenu(); navigate("/ajustes", { seccion: "avisos" }); })),
-    h("div", { class: "pop-body" }, !store.pulse ? h("p", { class: ["pop-empty", currentBranch() && "is-waiting"] }, currentBranch() ? "Todavía estamos revisando la semana." : "Los avisos aparecen cuando la sucursal tiene equipo y turnos.")
-      : alerts.length === 0 ? h("p", { class: "pop-empty" }, "Nada pendiente en esta semana ni en la próxima.")
-      : [alerts.some(isTeam) && [h("p", { class: "pop-group" }, "Del equipo"), h("ul", { class: "alert-list" }, alerts.filter(isTeam).map(alertRow))], weeks.map(({ week, alerts: own }, i) => {
+  openPopover(anchor, { label: t("Avisos"), content: [
+    h("div", { class: "pop-head" }, h("h2", null, t("Avisos")), iconButton(t("Elegir qué avisos ver"), "settings", () => { closeMenu(); navigate("/ajustes", { seccion: "avisos" }); })),
+    h("div", { class: "pop-body" }, !store.pulse ? h("p", { class: ["pop-empty", currentBranch() && "is-waiting"] }, currentBranch() ? t("Todavía estamos revisando la semana.") : t("Los avisos aparecen cuando la sucursal tiene equipo y turnos."))
+      : alerts.length === 0 ? h("p", { class: "pop-empty" }, t("Nada pendiente en esta semana ni en la próxima."))
+      : [alerts.some(isTeam) && [h("p", { class: "pop-group" }, t("Del equipo")), h("ul", { class: "alert-list" }, alerts.filter(isTeam).map(alertRow))], weeks.map(({ week, alerts: own }, i) => {
         const shown = own.filter((alert) => alerts.includes(alert));
-        return shown.length > 0 && [h("p", { class: "pop-group" }, `${i === 0 ? "Esta semana" : "La próxima"}, ${weekLabel(week)}`), h("ul", { class: "alert-list" }, shown.map(alertRow))];
+        return shown.length > 0 && [h("p", { class: "pop-group" }, `${i === 0 ? t("Esta semana") : t("La próxima")}, ${weekLabel(week)}`), h("ul", { class: "alert-list" }, shown.map(alertRow))];
       })]),
   ] });
   markSeen();
@@ -200,7 +200,7 @@ function openAlerts(anchor) {
 
 const searchable = (sections) => [
   ...sections.map((section) => ({ ...section, href: link(section.path) })),
-  ...[["Horarios de la sucursal", "horarios", "clock", "abre cierra feriado"], ["Fichaje", "fichaje", "place", "reloj entrada salida ubicacion wifi marcar"], ["Sucursales", "sucursales", "store", "locales"], ["Encargados y permisos", "permisos", "key", "usuarios accesos"], ["Reglas de los turnos", "reglas", "rules", "descanso limite pausas"], ["Mensajes al equipo", "mensajes", "team", "avisos comunicar"], ["Registro de actividad", "actividad", "history", "auditoria quien cambio"], ["Guía y recorrido", "guia", "help", "asistente configurar empezar ayuda tutorial"], ["Empresa", "empresa", "store", "moneda zona horaria suscripcion exportar"], ["Mi cuenta", "cuenta", "user", "contraseña salir tema"]]
+  ...[[t("Horarios de la sucursal"), "horarios", "clock", t("abre cierra feriado")], [t("Fichaje"), "fichaje", "place", t("reloj entrada salida ubicacion wifi marcar")], [t("Sucursales"), "sucursales", "store", t("locales")], [t("Encargados y permisos"), "permisos", "key", t("usuarios accesos")], [t("Reglas de los turnos"), "reglas", "rules", t("descanso limite pausas")], [t("Mensajes al equipo"), "mensajes", "team", t("avisos comunicar")], [t("Registro de actividad"), "actividad", "history", t("auditoria quien cambio")], [t("Guía y recorrido"), "guia", "help", t("asistente configurar empezar ayuda tutorial")], [t("Empresa"), "empresa", "store", t("moneda zona horaria suscripcion exportar")], [t("Mi cuenta"), "cuenta", "user", t("contraseña salir tema")]]
     .filter(([, id]) => isOwner() || !["sucursales", "permisos", "actividad", "empresa"].includes(id)).map(([title, seccion, name, words]) => ({ title, words, icon: name, href: link("/ajustes", { seccion }) })),
 ];
 
@@ -208,9 +208,9 @@ const searchable = (sections) => [
 function openSections(sections) {
   const { path } = parseHash();
   const current = currentBranch();
-  const dialog = openDialog({ title: "Secciones", body: h("div", { class: "stack-l" },
-    h("nav", { class: "sheet-nav", "aria-label": "Todas las secciones" }, sections.map((section) => h("a", { href: link(section.path), "aria-current": path === section.path ? "page" : undefined, on: { click: () => dialog.close() } }, icon(section.icon, 20), section.title))),
-    isOwner() && store.branches.length > 1 && h("div", { class: "field" }, h("label", { for: "sheet-branch" }, "Sucursal"), h("select", { id: "sheet-branch", on: { change: (event) => chooseBranch(Number(event.target.value)) } }, store.branches.map((branch) => h("option", { value: branch.id, selected: branch.id === current?.id }, branch.address))))) });
+  const dialog = openDialog({ title: t("Secciones"), body: h("div", { class: "stack-l" },
+    h("nav", { class: "sheet-nav", "aria-label": t("Todas las secciones") }, sections.map((section) => h("a", { href: link(section.path), "aria-current": path === section.path ? "page" : undefined, on: { click: () => dialog.close() } }, icon(section.icon, 20), section.title))),
+    isOwner() && store.branches.length > 1 && h("div", { class: "field" }, h("label", { for: "sheet-branch" }, t("Sucursal")), h("select", { id: "sheet-branch", on: { change: (event) => chooseBranch(Number(event.target.value)) } }, store.branches.map((branch) => h("option", { value: branch.id, selected: branch.id === current?.id }, branch.address))))) });
 }
 
 document.addEventListener("keydown", (event) => {

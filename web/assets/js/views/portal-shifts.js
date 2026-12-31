@@ -10,7 +10,7 @@ import { clockCard } from "./portal-clock.js";
 import { coverCards } from "./portal-covers.js";
 import { markRead, news, unread } from "./portal.js";
 
-const ABSENCE = { vacation: "Vacaciones", sick: "Enfermedad", wish: "Franco pedido" };
+const ABSENCE = { vacation: t("Vacaciones"), sick: t("Enfermedad"), wish: t("Franco pedido") };
 const AHEAD = 60;
 const FRESH = 60_000;
 const upper = (text) => text.charAt(0).toUpperCase() + text.slice(1);
@@ -115,7 +115,7 @@ export function mount(main, { params, signal }) {
     }, (data) => replace(body, isMonth ? monthTable(data) : weekList(data)), { quiet: body.childElementCount > 0, keep: same });
   }
 
-  const absenceText = (reason) => t(ABSENCE[reason] ?? "Bloqueado");
+  const absenceText = (reason) => (ABSENCE[reason] ?? t("Bloqueado"));
 
   function weekList({ from, shifts, weeks, absences, changed }) {
     const published = weeks.get(from);

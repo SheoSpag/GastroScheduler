@@ -8,8 +8,8 @@ import { day, t } from "../i18n.js";
 import { icon } from "../icons.js";
 import { button, createLoader, emptyState, pageHead, status, toast } from "../ui.js";
 
-const KINDS = { vacation: "Vacaciones", unavailable: "No puedo trabajar" };
-const STATES = { pending: ["info", "Esperando respuesta", "clock"], approved: ["good", "Aprobado", "check"], rejected: ["bad", "No aprobado", "close"], cancelled: ["plain", "Cancelado"] };
+const KINDS = { vacation: t("Vacaciones"), unavailable: t("No puedo trabajar") };
+const STATES = { pending: ["info", t("Esperando respuesta"), "clock"], approved: ["good", t("Aprobado"), "check"], rejected: ["bad", t("No aprobado"), "close"], cancelled: ["plain", t("Cancelado")] };
 const MAX_DAYS = 60;
 const dates = ({ first_date: first, last_date: last }) => (first === last ? day(first, { weekday: "short", day: "numeric", month: "long", year: "numeric" }) : `${day(first, { day: "numeric", month: "long" })} – ${day(last, { day: "numeric", month: "long", year: "numeric" })}`);
 
@@ -22,7 +22,7 @@ export function mount(main, { signal }) {
   function draw(requests) {
     if (requests.length === 0) return replace(body, emptyState({ title: t("Todavía no hiciste ningún pedido") }));
     replace(body, h("ul", { class: "my-cards" }, requests.map((item) => h("li", { class: "card" },
-      h("div", { class: "card-head" }, h("h2", null, t(KINDS[item.kind] ?? item.kind)), status(STATES[item.status][0], t(STATES[item.status][1]), STATES[item.status][2])),
+      h("div", { class: "card-head" }, h("h2", null, (KINDS[item.kind] ?? item.kind)), status(STATES[item.status][0], STATES[item.status][1], STATES[item.status][2])),
       h("p", null, icon("calendar", 16), " ", dates(item)),
       item.note && h("p", { class: "muted" }, item.note),
       item.answer && h("p", null, h("strong", null, `${t("Respuesta")}: `), item.answer),
@@ -30,7 +30,7 @@ export function mount(main, { signal }) {
   }
 
   function openNew() {
-    const kind = choiceField({ name: "kind", legend: t("Tipo"), value: "vacation", options: Object.entries(KINDS).map(([value, label]) => ({ value, label: t(label) })) });
+    const kind = choiceField({ name: "kind", legend: t("Tipo"), value: "vacation", options: Object.entries(KINDS).map(([value, label]) => ({ value, label: label })) });
     const first = textField({ name: "first_date", label: t("Desde"), type: "date", min: today() });
     const last = textField({ name: "last_date", label: t("Hasta"), type: "date", min: today(), optional: true });
     const note = areaField({ name: "note", label: t("Nota"), optional: true, maxlength: 500, hint: t("La lee tu encargado. No hace falta que cuentes motivos de salud.") });

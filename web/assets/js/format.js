@@ -56,4 +56,3 @@ export const byName = (a, b) => compareText(a.name, b.name);
 /** For searching: no accents, no case. */
 export const fold = (text) => text.normalize("NFD").replace(/\p{Diacritic}/gu, "").replaceAll("ı", "i").toLowerCase();
 export const sentence = (text) => text.charAt(0).toLocaleUpperCase(language()) + text.slice(1);
-export const plural = (n, one, many) => `${number(n)} ${n === 1 ? one : many}`;

@@ -39,7 +39,7 @@ export function mount(main) {
     mails.value = store.me.email_notifications;
   });
   const verify = hasEmail && !me.is_verified && store.config.email_verification && button(t("Mandar el enlace de verificación"), { onClick: () => once(verify, async () => { await post("/auth/resend-my-verification"); toast(t("Listo, el correo está en camino.")); }) });
-  const theme = choiceField({ name: "theme", legend: t("Tema"), value: window.gsTheme.get(), options: [["system", "Como el dispositivo"], ["light", "Claro"], ["dark", "Oscuro"]].map(([value, label]) => ({ value, label: t(label) })) });
+  const theme = choiceField({ name: "theme", legend: t("Tema"), value: window.gsTheme.get(), options: [["system", t("Como el dispositivo")], ["light", t("Claro")], ["dark", t("Oscuro")]].map(([value, label]) => ({ value, label: label })) });
   theme.el.addEventListener("change", () => window.gsTheme.set(theme.value));
 
   const password = passwordForm({ submitLabel: t("Cambiar contraseña"), onDone: (next) => { startSession(next); toast(t("Contraseña cambiada. Las otras sesiones se cerraron.")); } });

@@ -3,9 +3,10 @@
 import { DAYS, DAY_MINUTES, clock, timeToMinutes } from "../dates.js";
 import { openDialog } from "../dialogs.js";
 import { h, replace, setVars, uid } from "../dom.js";
-import { list, plural, sentence } from "../format.js";
+import { list, sentence } from "../format.js";
 import { choiceField, createForm } from "../forms.js";
 import { span } from "../hours.js";
+import { t, tn } from "../i18n.js";
 import { icon } from "../icons.js";
 import { button, iconButton, segmented, toast } from "../ui.js";
 
@@ -14,7 +15,7 @@ const SHORTEST = 30; // what dragging leaves at least
 const USUAL = { opening: 11 * 60, closing: 23 * 60 }; // for the first day that gets hours
 const VIEW = { from: 6 * 60, to: 30 * 60 };
 const EXTEND_MS = 400;
-const MODES = [{ id: "open", label: "Con horario" }, { id: "free", label: "Según cada área" }, { id: "closed", label: "Cerrado" }];
+const MODES = [{ id: "open", label: t("Con horario") }, { id: "free", label: t("Según cada área") }, { id: "closed", label: t("Cerrado") }];
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
 
 /** A day of the editor: `mode` open, free (each area has its own hours) or closed; `closing` goes on after 24:00. */
@@ -29,18 +30,18 @@ export const sameDay = (a, b) => a.mode === b.mode && (a.mode !== "open" || (a.o
 /** "8 h 30 min" */
 export function lengthText(minutes) {
   const [hours, rest] = [Math.floor(minutes / 60), minutes % 60];
-  return [hours > 0 && `${hours} h`, rest > 0 && `${rest} min`].filter(Boolean).join(" ");
+  return [hours > 0 && t("{hours} h", { hours }), rest > 0 && t("{rest} min", { rest })].filter(Boolean).join(" ");
 }
-const closingText = (day, minutes) => (minutes > DAY_MINUTES ? `${clock(minutes)} del ${DAYS[(day.week_day + 1) % 7]}` : clock(minutes));
+const closingText = (day, minutes) => (minutes > DAY_MINUTES ? t("{clock} del {day}", { clock: clock(minutes), day: DAYS[(day.week_day + 1) % 7] }) : clock(minutes));
 /** "18:00 a 02:00 del martes, 8 h" */
-export const hoursText = (day) => `${clock(day.opening)} a ${closingText(day, day.closing)}, ${lengthText(day.closing - day.opening)}`;
+export const hoursText = (day) => t("{clock} a {closing}, {length}", { clock: clock(day.opening), closing: closingText(day, day.closing), length: lengthText(day.closing - day.opening) });
 
 /** "Lunes a viernes", "Lunes y jueves", "Todos los días" */
 export function daysText(days) {
   const sorted = [...days].sort((a, b) => a - b);
-  if (sorted.length === 7) return "Todos los días";
+  if (sorted.length === 7) return t("Todos los días");
   const together = sorted.length > 2 && sorted.at(-1) - sorted[0] === sorted.length - 1;
-  return sentence(together ? `${DAYS[sorted[0]]} a ${DAYS[sorted.at(-1)]}` : list(sorted.map((day) => DAYS[day])));
+  return sentence(together ? t("{day2} a {day}", { day2: DAYS[sorted[0]], day: DAYS[sorted.at(-1)] }) : list(sorted.map((day) => DAYS[day])));
 }
 
 /** `initial`: the seven days, as `dayOf` returns them. `onChange()` runs after each change, also while dragging. */
@@ -52,7 +53,7 @@ export function createHoursEditor(initial, { onChange }) {
   let error = null;
 
   const axis = h("div", { class: "hours-scale", "aria-hidden": "true" });
-  const strip = h("div", { class: "hours-strip", role: "group", "aria-label": "Días elegidos" });
+  const strip = h("div", { class: "hours-strip", role: "group", "aria-label": t("Días elegidos") });
   const rows = days.map((_, index) => createRow(index));
   const el = h("div", { class: "hours-editor" }, strip, h("div", { class: "hours-row hours-head" }, axis), h("ul", { class: "hours-days" }, rows.map((row) => row.el)));
 
@@ -98,7 +99,7 @@ export function createHoursEditor(initial, { onChange }) {
     if (!drag) fit();
     const marks = [];
     for (let minutes = Math.ceil(view.from / 180) * 180; minutes <= view.to; minutes += 180) marks.push(h("span", { class: [minutes % 360 !== 0 && "is-minor", minutes === DAY_MINUTES && "is-midnight"], vars: { at: at(minutes) } }, clock(minutes)));
-    replace(axis, h("em", { vars: { at: at((DAY_MINUTES + view.to) / 2) } }, "día siguiente"), marks);
+    replace(axis, h("em", { vars: { at: at((DAY_MINUTES + view.to) / 2) } }, t("día siguiente")), marks);
     setVars(el, { midnight: at(DAY_MINUTES), hour: `${(60 / (view.to - view.from)) * 100}%` });
     for (const row of rows) row.draw();
   }
@@ -107,26 +108,26 @@ export function createHoursEditor(initial, { onChange }) {
   function createRow(index) {
     const { week_day: weekDay } = days[index];
     const title = sentence(DAYS[weekDay]);
-    const name = h("button", { type: "button", class: "hours-name", title: "Elegir este día para cambiarlo junto con otros", on: { click: () => { if (!picked.delete(index)) picked.add(index); error = null; draw(); drawStrip(); } } }, title);
+    const name = h("button", { type: "button", class: "hours-name", title: t("Elegir este día para cambiarlo junto con otros"), on: { click: () => { if (!picked.delete(index)) picked.add(index); error = null; draw(); drawStrip(); } } }, title);
     const handle = (edge, label) => h("span", {
       class: `hours-end is-${edge}`, role: "slider", tabIndex: 0, "aria-label": `${title}: ${label}`, data: { edge },
       on: { keydown: (event) => nudge(index, edge, event) },
     });
-    const ends = { opening: handle("opening", "apertura"), closing: handle("closing", "cierre") };
+    const ends = { opening: handle("opening", t("apertura")), closing: handle("closing", t("cierre")) };
     const inside = h("span", { class: "hours-bar-text", "aria-hidden": "true" });
     const bar = h("div", { class: "hours-bar" }, ends.opening, inside, ends.closing);
-    const set = button("Poner horario", { kind: "quiet", "aria-label": `Poner horario al ${DAYS[weekDay]}`, onClick: () => { setMode(index, "open"); changed(); ends.opening.focus(); } });
+    const set = button(t("Poner horario"), { kind: "quiet", "aria-label": t("Poner horario al {day}", { day: DAYS[weekDay] }), onClick: () => { setMode(index, "open"); changed(); ends.opening.focus(); } });
     const other = h("div", { class: "hours-other" });
     const track = h("div", { class: "hours-track" }, bar, other);
     const text = h("span");
-    const write = h("button", { type: "button", class: "hours-text", title: "Escribir la hora", on: { click: () => { picked.clear(); picked.add(index); error = null; draw(); drawStrip(); strip.querySelector("input")?.focus(); } } }, text, icon("edit", 14));
-    const note = h("p", { class: "hours-text" }, "Vale el horario de cada área. Las que no tienen uno abren las 24 horas.");
-    const open = h("button", { type: "button", class: "switch", role: "switch", "aria-label": `${title}: abierto`, on: { click: () => toggle(index) } });
+    const write = h("button", { type: "button", class: "hours-text", title: t("Escribir la hora"), on: { click: () => { picked.clear(); picked.add(index); error = null; draw(); drawStrip(); strip.querySelector("input")?.focus(); } } }, text, icon("edit", 14));
+    const note = h("p", { class: "hours-text" }, t("Vale el horario de cada área. Las que no tienen uno abren las 24 horas."));
+    const open = h("button", { type: "button", class: "switch", role: "switch", "aria-label": t("{title}: abierto", { title }), on: { click: () => toggle(index) } });
     bar.addEventListener("pointerdown", (event) => grab(index, bar, track, event));
 
     return {
       name, write,
-      el: h("li", { class: "hours-row" }, name, track, h("div", { class: "hours-say" }, write, note), h("div", { class: "hours-do" }, iconButton(`Copiar el horario del ${DAYS[weekDay]} a otros días`, "copy", () => copyFrom(index)), open)),
+      el: h("li", { class: "hours-row" }, name, track, h("div", { class: "hours-say" }, write, note), h("div", { class: "hours-do" }, iconButton(t("Copiar el horario del {day} a otros días", { day: DAYS[weekDay] }), "copy", () => copyFrom(index)), open)),
       draw() {
         const day = days[index];
         const isOpen = day.mode === "open";
@@ -137,7 +138,7 @@ export function createHoursEditor(initial, { onChange }) {
         bar.hidden = write.hidden = !isOpen;
         note.hidden = day.mode !== "free";
         other.hidden = isOpen;
-        if (day.mode === "free") { if (!set.isConnected) replace(other, "Según cada área", set); } else replace(other, day.mode === "closed" && "Cerrado");
+        if (day.mode === "free") { if (!set.isConnected) replace(other, t("Según cada área"), set); } else replace(other, day.mode === "closed" && t("Cerrado"));
         if (!isOpen) return;
         setVars(bar, { start: at(day.opening), width: `${((day.closing - day.opening) / (view.to - view.from)) * 100}%` });
         inside.textContent = `${clock(day.opening)} – ${clock(day.closing)}`;
@@ -228,14 +229,14 @@ export function createHoursEditor(initial, { onChange }) {
     const input = h("input", { type: "time", id: uid("f"), data: { focusKey: `time-${edge}` }, on: { input: () => typed(false), change: () => typed(true) } });
     return { input, el: h("div", { class: "hours-time" }, h("label", { htmlFor: input.id }, label), input) };
   };
-  const [abre, cierra] = [time("opening", "Abre"), time("closing", "Cierra")];
+  const [abre, cierra] = [time("opening", t("Abre")), time("closing", t("Cierra"))];
 
   const chosen = () => [...picked].sort((a, b) => a - b).map((index) => days[index]);
   /** What is not finished is only said once the field is left. */
   function typed(finished) {
     const [opening, closing] = [abre.input.value, cierra.input.value];
-    if (!TIME.test(opening) || !TIME.test(closing)) return fail(finished ? "Escribí la apertura y el cierre." : null, "unfinished");
-    if (opening === closing) return fail("Apertura y cierre no pueden ser iguales. Si ese día no tiene horario propio, elegí Según cada área.");
+    if (!TIME.test(opening) || !TIME.test(closing)) return fail(finished ? t("Escribí la apertura y el cierre.") : null, "unfinished");
+    if (opening === closing) return fail(t("Apertura y cierre no pueden ser iguales. Si ese día no tiene horario propio, elegí Según cada área."));
     const hours = { opening: timeToMinutes(opening), closing: span(opening, closing)[1] };
     for (const index of picked) if (days[index].mode === "open") days[index] = { ...days[index], ...hours };
     changed({ typing: true });
@@ -253,8 +254,8 @@ export function createHoursEditor(initial, { onChange }) {
     const open = chosen().filter((day) => day.mode === "open");
     const same = open.every((day) => sameDay(day, open[0]));
     // "del martes" only makes sense for one day.
-    result.textContent = open.length === 0 || error ? "" : !same ? "Tienen horarios distintos. Si cambiás uno, quedan todos iguales."
-      : open.length === 1 ? hoursText(open[0]) : `${clock(open[0].opening)} a ${clock(open[0].closing)}${open[0].closing > DAY_MINUTES ? " del día siguiente" : ""}, ${lengthText(open[0].closing - open[0].opening)}`;
+    result.textContent = open.length === 0 || error ? "" : !same ? t("Tienen horarios distintos. Si cambiás uno, quedan todos iguales.")
+      : open.length === 1 ? hoursText(open[0]) : (open[0].closing > DAY_MINUTES ? t("{clock} a {clock2} del día siguiente, {length}", { clock: clock(open[0].opening), clock2: clock(open[0].closing), length: lengthText(open[0].closing - open[0].opening) }) : t("{clock} a {clock2}, {length}", { clock: clock(open[0].opening), clock2: clock(open[0].closing), length: lengthText(open[0].closing - open[0].opening) }));
     return same;
   }
   function drawStrip() {
@@ -262,7 +263,7 @@ export function createHoursEditor(initial, { onChange }) {
     const now = chosen();
     strip.classList.toggle("is-on", now.length > 0);
     if (now.length === 0) {
-      replace(strip, h("p", null, "Arrastrá los extremos de cada barra. Para cambiar varios días juntos, elegí sus nombres."), button("Elegir todos", { kind: "quiet", "data-focus-key": "all", onClick: () => { days.forEach((_, index) => picked.add(index)); error = null; draw(); drawStrip(); } }));
+      replace(strip, h("p", null, t("Arrastrá los extremos de cada barra. Para cambiar varios días juntos, elegí sus nombres.")), button(t("Elegir todos"), { kind: "quiet", "data-focus-key": "all", onClick: () => { days.forEach((_, index) => picked.add(index)); error = null; draw(); drawStrip(); } }));
     } else {
       const open = now.filter((day) => day.mode === "open");
       const same = drawResult();
@@ -271,9 +272,9 @@ export function createHoursEditor(initial, { onChange }) {
       const mode = now.every((day) => day.mode === now[0].mode) ? now[0].mode : null;
       replace(strip,
         h("strong", null, daysText(now.map((day) => day.week_day))),
-        segmented("Cómo abren", MODES, mode, (next) => { const times = open[0] && { opening: open[0].opening, closing: open[0].closing }; for (const index of picked) setMode(index, next, times); changed(); }),
+        segmented(t("Cómo abren"), MODES, mode, (next) => { const times = open[0] && { opening: open[0].opening, closing: open[0].closing }; for (const index of picked) setMode(index, next, times); changed(); }),
         open.length > 0 && [abre.el, cierra.el, result],
-        h("div", { class: "hours-strip-end" }, picked.size < 7 && button("Elegir todos", { kind: "quiet", "data-focus-key": "all", onClick: () => { days.forEach((_, index) => picked.add(index)); draw(); drawStrip(); } }), button("Listo", { "data-focus-key": "done", onClick: () => { const first = Math.min(...picked); picked.clear(); error = null; draw(); drawStrip(); rows[first].name.focus({ preventScroll: true }); } })),
+        h("div", { class: "hours-strip-end" }, picked.size < 7 && button(t("Elegir todos"), { kind: "quiet", "data-focus-key": "all", onClick: () => { days.forEach((_, index) => picked.add(index)); draw(); drawStrip(); } }), button(t("Listo"), { "data-focus-key": "done", onClick: () => { const first = Math.min(...picked); picked.clear(); error = null; draw(); drawStrip(); rows[first].name.focus({ preventScroll: true }); } })),
         errorText);
     }
     if (key) (strip.querySelector(`[data-focus-key="${CSS.escape(key)}"]`) ?? strip.querySelector("button"))?.focus({ preventScroll: true });
@@ -281,18 +282,18 @@ export function createHoursEditor(initial, { onChange }) {
 
   function copyFrom(index) {
     const from = days[index];
-    const targets = choiceField({ name: "days", legend: `Copiar el ${DAYS[from.week_day]} a`, multiple: true, value: [], options: days.filter((day) => day !== from).map((day) => ({ value: day.week_day, label: sentence(DAYS[day.week_day]) })) });
-    const all = button("Marcar todos", { kind: "quiet", onClick: () => { targets.value = days.map((day) => day.week_day); } });
+    const targets = choiceField({ name: "days", legend: t("Copiar el {day} a", { day: DAYS[from.week_day] }), multiple: true, value: [], options: days.filter((day) => day !== from).map((day) => ({ value: day.week_day, label: sentence(DAYS[day.week_day]) })) });
+    const all = button(t("Marcar todos"), { kind: "quiet", onClick: () => { targets.value = days.map((day) => day.week_day); } });
     const form = createForm({
-      fields: [targets], layout: [h("p", { class: "muted" }, from.mode === "open" ? hoursText(from) : MODES.find((mode) => mode.id === from.mode).label), targets.el, all], submitLabel: "Copiar", foot: "dialog-foot", validate: (values) => ({ days: values.days.length ? null : "Marcá al menos un día." }),
+      fields: [targets], layout: [h("p", { class: "muted" }, from.mode === "open" ? hoursText(from) : MODES.find((mode) => mode.id === from.mode).label), targets.el, all], submitLabel: t("Copiar"), foot: "dialog-foot", validate: (values) => ({ days: values.days.length ? null : t("Marcá al menos un día.") }),
       onSubmit(values) {
         days = days.map((day) => (values.days.includes(String(day.week_day)) ? { ...day, mode: from.mode, ...(from.mode === "open" && { opening: from.opening, closing: from.closing }) } : day));
         dialog.close({ force: true });
         changed();
-        toast(`Copiado a ${plural(values.days.length, "día", "días")}. Falta guardar.`);
+        toast(tn(values.days.length, "Copiado a {n} día. Falta guardar.", "Copiado a {n} días. Falta guardar."));
       },
     });
-    const dialog = openDialog({ title: "Copiar horario", size: "s", body: form.el });
+    const dialog = openDialog({ title: t("Copiar horario"), size: "s", body: form.el });
   }
 
   draw();
