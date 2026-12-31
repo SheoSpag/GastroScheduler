@@ -1,9 +1,9 @@
 """Tests of the solver on its own, without a database or HTTP."""
 from collections import defaultdict
-from time import perf_counter
+from time import monotonic, perf_counter
 
 from app.utils.shift_rules import MINUTES_PER_DAY as DAY, RULES
-from services.scheduler import AreaDemand, Worker
+from services.scheduler import AreaDemand, Assignment, Worker, _Bounds, _repair, _share_better
 from services.scheduler import solve_week as solve_week_with
 
 H = 60
@@ -323,3 +323,20 @@ def test_only_the_finest_grid_proves_a_week_impossible(monkeypatch):
     areas = [area(id=1, window=(10 * H, 19 * H))]
     workers = [Worker(i, 20 * 60 * 12 // 52, {1}) for i in range(14)]
     assert solve_week(areas, workers).status == "timeout"
+
+def test_a_repair_takes_whoever_manages_out_of_their_role():
+    """What has to be covered comes first, although leaving a gap of management costs a lot too."""
+    bar, management = area(1, days=range(5)), area(2, max_staff=1, days=range(5))
+    management.gives_way = True
+    workers = [worker(1, blocked_days={0}), worker(2, areas=(1, 2), avoided_areas={1})]
+    at = lambda person, place, day: Assignment(person, place, day * DAY + 10 * H, day * DAY + 18 * H)
+    plan = [*(at(1, 1, day) for day in range(1, 5)), *(at(2, 2, day) for day in range(5))]
+    repaired = _repair([bar, management], workers, RULES, plan, 2)
+    assert repaired and {item.area_id for item in repaired if item.start < DAY} == {1}
+
+def test_sharing_better_stops_with_the_time_to_improve():
+    team = [worker(day, preferred_days={day}) for day in range(5)]
+    plan = [Assignment((day + 1) % 5, 1, day * DAY + 10 * H, day * DAY + 18 * H) for day in range(5)]  # each one has the day of another
+    share = lambda seconds: _share_better([area(days=range(5))], team, RULES, RULES.slot_minutes, plan, _Bounds(40 * H, 0), monotonic() + seconds)
+    assert share(0) is plan
+    assert {(item.worker_id, item.start // DAY) for item in share(5)} == {(day, day) for day in range(5)}

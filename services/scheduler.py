@@ -173,9 +173,9 @@ def solve_week(
     result = Solution("optimal")
     for index, group in enumerate(covered):
         # What a group does not use is left for the next ones, which are larger.
+        fair = max(0.0, deadline - monotonic()) / (len(covered) - index)
         # A small team does not need all the time either. It stops much sooner once nothing gets better.
-        seconds = min(2 + len(group[1]) / 4, max(0.0, deadline - monotonic()) / (len(covered) - index))
-        plan, proven = _improve(*group, seconds)
+        plan, proven = _improve(*group, min(2 + len(group[1]) / 4, fair * 0.75), monotonic() + fair)
         result.assignments += plan
         if not proven:
             result.status = "feasible"
@@ -289,10 +289,19 @@ def _hand_out(areas, workers, rules, shapes):
 
 
 def _repair(areas, workers, rules, plan, seconds):
-    """Closes the gaps of a plan by changing the shifts of a few people at a time, or returns None."""
-    demand, lenient = [area for area in areas if not area.gives_way], [replace(area, gives_way=True) for area in areas]
-    plan = _improve_by_groups(lenient, workers, rules, rules.slot_minutes, plan, seconds, lambda found: not _missing_minutes(demand, rules, found))
-    return None if _missing_minutes(demand, rules, plan) else plan
+    """
+    Closes the gaps of a plan by changing the shifts of a few people at a time, or returns None. If it cannot, it
+    tries again as if there were no management: leaving a gap costs less than taking one of them out of their role.
+    """
+    demand = [area for area in areas if not area.gives_way]
+    lenient = [replace(area, gives_way=True) for area in areas]
+    only_demand = [replace(area, min_staff=0, peaks=[], gives_way=True) if area.gives_way else replace(area, gives_way=True) for area in areas]
+    helpful = [replace(worker, avoided_areas=set()) for worker in workers]
+    for wanted, team in ((lenient, workers), (only_demand, helpful))[:2 if len(demand) < len(areas) else 1]:
+        found = _improve_by_groups(wanted, team, rules, rules.slot_minutes, plan, seconds, lambda found: not _missing_minutes(demand, rules, found))
+        if not _missing_minutes(demand, rules, found):
+            return found
+    return None
 
 
 def _exchange(areas, workers, rules, step, plan, bounds=None, seconds=None):
@@ -660,8 +669,8 @@ def _staff(area, rules, plan):
         yield [now + _others_working(area.other_shifts, start, end)[0] for now, start, end in zip(accumulate(change[point] for point in points), points, points[1:])]
 
 
-def _improve(areas, workers, rules, step, plan, bounds, seconds):
-    """Returns (plan, whether there is no other with fewer hours)."""
+def _improve(areas, workers, rules, step, plan, bounds, seconds, end):
+    """Returns (plan, whether there is no other with fewer hours). What is left until `end` is for sharing the shifts out."""
     def cost(item):
         return _cost(areas, workers, rules, item)
 
@@ -685,7 +694,7 @@ def _improve(areas, workers, rules, step, plan, bounds, seconds):
     if whole:
         return plan, True
     if bounds is not None:
-        plan = _share_better(areas, workers, rules, step, plan, bounds)
+        plan = _share_better(areas, workers, rules, step, plan, bounds, end)
     else:
         return plan, False
     # Few hours prove nothing if they are few because somebody of management is missing.
@@ -693,7 +702,7 @@ def _improve(areas, workers, rules, step, plan, bounds, seconds):
     return plan, reached() or (complete and sum(_worked_minutes(workers, plan).values()) <= bounds.hours)
 
 
-def _share_better(areas, workers, rules, step, plan, bounds):
+def _share_better(areas, workers, rules, step, plan, bounds, end):
     """
     The same shifts, and who does each one decided at once. Exchanging them stops where only a change among many
     people would give them more of what they prefer. Without knowing the shifts this would take much longer.
@@ -701,6 +710,9 @@ def _share_better(areas, workers, rules, step, plan, bounds):
     def cost(item):
         return _cost(areas, workers, rules, item)
 
+    seconds = min(3.0, end - monotonic())
+    if seconds < 0.2:
+        return plan
     by_id = {worker.id: worker for worker in workers}
     unmet = sum(
         by_id[item.worker_id].dislikes(item.area_id, item.start) * (item.end - item.start)
@@ -709,7 +721,7 @@ def _share_better(areas, workers, rules, step, plan, bounds):
     if min(unmet, cost(plan) - bounds.cost - _least_unshared(workers, bounds.hours)) < WORTH_SHARING:
         return plan
     shapes = Counter((item.area_id, item.start, item.end) for item in plan)
-    status, found = _best_plan(areas, workers, rules, step, 3.0, hint=plan, shapes=shapes, patience=1)
+    status, found = _best_plan(areas, workers, rules, step, seconds, hint=plan, shapes=shapes, patience=1)
     return min(plan, found, _exchange(areas, workers, rules, step, found, bounds), key=cost) if status in SOLVED else plan
 
 

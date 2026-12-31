@@ -4,8 +4,8 @@ Results of 31 December 2026, on Windows 11, Python 3.12 and PostgreSQL 17. GitHu
 
 | | Result |
 |---|---|
-| Automatic tests with PostgreSQL | **945 passed**, 0 failed |
-| The same with SQLite | 916 passed, 29 skipped (they need PostgreSQL) |
+| Automatic tests with PostgreSQL | **947 passed**, 0 failed |
+| The same with SQLite | 918 passed, 29 skipped (they need PostgreSQL) |
 | A restaurant from beginning to end | 34 of 34 steps, on Chrome, Firefox and WebKit (the engine of Safari) |
 | 44 screens in five languages (Spanish, German, English, Turkish and Italian), 390, 820 and 1,440 px wide | none wider than the screen, no Spanish left in the others, no errors in the page |
 | `ruff`, `pip-audit` | nothing. `shellcheck`, on the previous version: no script has changed since |
@@ -24,7 +24,7 @@ Nothing was removed from the 383 tests that existed at the beginning. Those that
 | Every route as nobody, employee, manager, owner and another company; ids in the body; the record of activity (280) | `test_permissions.py` |
 | Login, links by email, sessions, invitations, end of the subscription (49) | `test_auth.py`, `test_accounts.py` |
 | Limits of attempts (18) | `test_rate_limit.py` |
-| Planner: rules, nights, rush hours, breaks, impossible weeks and their explanation, large teams, fewest hours, preferences, exchanges (103) | `test_scheduler.py`, `test_schedule.py`, `test_planner_demand.py`, `test_exchanges.py` |
+| Planner: rules, nights, rush hours, breaks, impossible weeks and their explanation, large teams, fewest hours, preferences, exchanges (105) | `test_scheduler.py`, `test_schedule.py`, `test_planner_demand.py`, `test_exchanges.py` |
 | Time clock: place, network, breaks, forgotten leaves, approval, corrections, what is not kept (37) | `test_clock.py` |
 | Covering an absence: who is asked, what they are told, several who say yes, hours of illness, falling ill in the middle of a shift, undoing it (42) | `test_cover.py` |
 | Notices on the telephone: encryption, addresses that are refused, expired subscriptions (40) | `test_push.py` |
@@ -102,12 +102,13 @@ A model does not always answer the same, so this is not a guarantee: what protec
 |---|---|---|
 | Five ordinary branches of 7 to 60 people, median | 13.4 s | 0.8 s |
 | The 48 weeks that can be covered, median | 3.9 s | 0.8 s |
-| The 43 that cannot, and their explanation, median | 1.8 s | 1.5 s |
-| The slowest one | 13.9 s | 13.1 s |
+| The 43 that cannot, and their explanation, median | 1.8 s | 1.3 s |
+| The slowest one | 13.9 s | 16.9 s |
 
-- **No week is worse in what matters**: rules, management, number of hours and sharing. In a few, somebody works up to some hours more on a day or a part of the day, or in a role, that they do not prefer; in others it is the opposite.
-- Two weeks take longer than before (8 to 13 s and 6 to 8 s): it now closes a gap of management that the previous version left open.
-- The longest times belong to weeks where the hours barely suffice. It searches for at most 30 s, 8 more to improve and 6 to explain what is missing.
+- **None of these 91 is worse in what matters**: rules, management, number of hours and sharing. In a few, somebody works up to some hours more on a day or a part of the day, or in a role, that they do not prefer; in others it is the opposite.
+- Three weeks take longer than before (8 to 17 s, 9 to 12 s and 6 to 8 s): in two of them it now closes a gap of management that the previous version left open.
+- **Harder weeks gain less.** An auditor made others on purpose: 34 with few people to spare went from 6.8 to 1.8 s, and 16 where management hardly suffices from 17 to 16 s, that is, almost no gain. The result of those 13 of the 16 that can be covered is better than before in 11, the same in one, and in the other somebody of management is out of their role for one hour more.
+- The longest times belong to weeks where the hours barely suffice. It searches for at most 30 s, some 8 more to improve and 6 to explain what is missing.
 
 ### The screens, before and after
 
