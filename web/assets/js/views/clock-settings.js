@@ -71,7 +71,7 @@ export function clockSection(content, { signal }) {
       async onSubmit(values) {
         const next = await put(`/branch/${branchId}/clock`, { enabled: values.enabled, radius: Number(values.radius), networks, ...(parsePlace(values.place) ?? { latitude: null, longitude: null }) });
         updateBranches(store.branches.map((branch) => (branch.id === branchId ? { ...branch, clock_enabled: next.enabled } : branch)));
-        toast(next.enabled ? t("Listo: el equipo ya puede marcar sus horas.") : t("Guardado. El equipo no ve los botones para marcar."));
+        toast(next.enabled && saved.enabled ? t("Guardado.") : next.enabled ? t("Listo: el equipo ya puede marcar sus horas.") : t("Guardado. El equipo no ve los botones para marcar."));
         saved = next;
       },
     });
@@ -83,6 +83,7 @@ export function clockSection(content, { signal }) {
         t("Si no anda ni la ubicación ni la red, la persona pide que le aprueben la hora y vos decidís."),
         t("Vos podés corregir o agregar horas a mano. Queda anotado quién lo hizo."),
         t("La ley alemana pide avisarle al equipo qué datos se guardan y para qué. Contales antes de activarlo."),
+        t("Si tu empresa tiene un comité de empresa (Betriebsrat), en Alemania tiene que estar de acuerdo antes de activarlo."),
       ].map((text) => h("li", null, text)))));
   }
 }

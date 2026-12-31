@@ -30,7 +30,7 @@ export function companySection(content) {
   const keep = selectField({
     name: "retention_months", label: t("Borrar los turnos viejos"), value: settings.retention_months ?? "",
     options: [{ value: "", label: t("Nunca") }, ...[...new Set([12, 24, 36, 60, 120, settings.retention_months].filter(Boolean))].sort((a, b) => a - b).map((months) => ({ value: months, label: months % 12 === 0 ? tn(months / 12, "Después de {n} año", "Después de {n} años") : t("Después de {months} meses", { months }) }))],
-    hint: t("Borra para siempre los turnos, las versiones publicadas, los pedidos y las ausencias de antes de ese plazo. Consultá con tu asesor cuánto tenés que guardarlos."),
+    hint: t("Borra para siempre los turnos, las versiones publicadas, los pedidos y las ausencias de antes de ese plazo. Las horas trabajadas se guardan al menos 2 años, aunque elijas menos, y después también se borran. Consultá con tu asesor cuánto tenés que guardar cada cosa."),
   });
   const form = createForm({
     draftKey: "company", fields: [name, zone, currency, keep], submitLabel: t("Guardar"), validate: (values) => ({ name: required(values.name) }),
@@ -73,6 +73,7 @@ const unchecked = () => h("section", { class: "panel" }, h("h2", null, t("Qué n
 const ACTIONS = {
   "absence.created": t("Cargó una ausencia"), "absence.updated": t("Cambió una ausencia"), "absence.deleted": t("Liberó un día"), "announcement.created": t("Envió un mensaje al equipo"), "announcement.deleted": t("Borró un mensaje al equipo"),
   "area.created": t("Creó un área"), "area.updated": t("Cambió un área"), "area.deleted": t("Eliminó un área"), "area.peaks_updated": t("Cambió las horas pico de un área"), "branch.demand_updated": t("Cambió cuánta gente hace falta"), "branch.hours_set": t("Cargó el horario de la semana"), "guide.applied": t("Configuró una sucursal con la guía"), "branch.created": t("Creó una sucursal"), "branch.updated": t("Cambió una sucursal"), "branch.deleted": t("Eliminó una sucursal"),
+  "employee.exported": t("Descargó los datos de una persona"), "company.exported": t("Descargó los datos de la empresa"),
   "clock.updated": t("Cambió el fichaje de una sucursal"), "time.started": t("Marcó la entrada"), "time.break_started": t("Empezó una pausa"), "time.break_ended": t("Terminó una pausa"), "time.ended": t("Marcó la salida"), "time.created": t("Cargó horas a mano"), "time.updated": t("Revisó o corrigió horas"),
   "cover.asked": t("Buscó quién cubra un turno"), "cover.answered": t("Contestó si puede cubrir"), "cover.confirmed": t("Confirmó quién cubre un turno"), "cover.cancelled": t("Dejó de buscar quién cubra"),
   "company.created": t("Creó la empresa"), "company.updated": t("Cambió el nombre de la empresa"), "company.settings_updated": t("Cambió los ajustes de la empresa"), "day_settings.updated": t("Cambió el horario de un día"), "email.changed": t("Cambió su correo"),

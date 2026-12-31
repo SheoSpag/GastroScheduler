@@ -66,7 +66,7 @@ export function mount(main, { params, signal }) {
   function more(person) {
     const anchor = iconButton(t("Más acciones de {name}", { name: person.name }), "more", () => openMenu(anchor, [
       person.is_active && { label: person.access === "none" ? t("Dar acceso a la app") : t("Acceso a la app"), icon: "key", run: () => openAccessDialog(person, { reload }) },
-      { label: t("Descargar sus datos"), hint: t("Todo lo que se guarda sobre esta persona"), icon: "download", run: () => downloadPerson(person) },
+      { label: t("Descargar sus datos"), hint: t("Su ficha, turnos, horas, ausencias y pedidos"), icon: "download", run: () => downloadPerson(person) },
       "-",
       person.is_active && { label: t("Desactivar"), hint: t("Conserva su historial"), icon: "close", run: async () => { if (await setActive(person, false)) reload(); } },
       { label: t("Eliminar"), icon: "trash", danger: true, run: async () => { if (await removePerson(person)) navigate("/equipo"); } },

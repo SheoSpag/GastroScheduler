@@ -172,7 +172,7 @@ export function createPublisher({ branchId, reload, namesOf, onState = () => {},
     let left = 0;
     const done = await confirmDialog({
       title: t("¿Volver a lo publicado?"), message: t("La semana queda como la publicaste el {moment}.", { moment: momentText(published.published_at) }),
-      points: [tn(changes.length, "Se pierden {n} cambio sin publicar.", "Se pierden {n} cambios sin publicar."), t("El equipo no nota nada: ya estaba viendo esa versión.")], confirmLabel: t("Volver a lo publicado"), busyLabel: t("Volviendo…"), danger: true,
+      points: [tn(changes.length, "Se pierde {n} cambio sin publicar.", "Se pierden {n} cambios sin publicar."), t("El equipo no nota nada: ya estaba viendo esa versión.")], confirmLabel: t("Volver a lo publicado"), busyLabel: t("Volviendo…"), danger: true,
       action: async () => { left = (await post(`${path()}/restore`)).left_out; },
     });
     if (!done) return;

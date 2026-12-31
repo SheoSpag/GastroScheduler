@@ -6,6 +6,7 @@ needs VAPID_PRIVATE_KEY, which `python -m app.cli push-key` makes. Without it, n
 """
 import json
 import os
+import re
 from base64 import urlsafe_b64decode, urlsafe_b64encode
 from functools import lru_cache
 from time import time
@@ -26,6 +27,8 @@ from app.models import Account, Push, PushSubscription
 # The only places this server writes to: otherwise anybody could make it call any address.
 SERVICES = ("fcm.googleapis.com", "updates.push.services.mozilla.com", "web.push.apple.com")
 SERVICE_DOMAINS = (".push.apple.com", ".notify.windows.com", ".push.services.mozilla.com")
+# Only plain letters up to the first bar: programs do not agree on what "https://one\.two/" means, and only one of them checks it.
+_ENDPOINT = re.compile(r"https://([a-z0-9-]+(?:\.[a-z0-9-]+)+)(?::443)?/[!-\[\]-~]*")
 MAX_DEVICES = 10
 KEEP = 12 * 60 * 60  # seconds that they keep it for a telephone that is off
 RECORD = 4096
@@ -45,13 +48,8 @@ def decode(text: str) -> bytes:
     return urlsafe_b64decode(text + "=" * (-len(text) % 4))
 
 def is_known_service(endpoint: str) -> bool:
-    try:
-        parts = urlsplit(endpoint)
-        port = parts.port
-    except ValueError:
-        return False
-    host = parts.hostname or ""
-    return parts.scheme == "https" and port in (None, 443) and not parts.username and (host in SERVICES or host.endswith(SERVICE_DOMAINS))
+    found = _ENDPOINT.fullmatch(endpoint)
+    return bool(found) and (found[1] in SERVICES or found[1].endswith(SERVICE_DOMAINS))
 
 def read_key(text: str):
     """The point of a browser. A ValueError if it is not one."""
@@ -100,7 +98,7 @@ def send(endpoint: str, browser_key: str, browser_secret: str, notice: dict):
     body = encrypt(json.dumps(notice, ensure_ascii=False).encode(), browser_key, browser_secret)
     headers = {"Authorization": _signature(endpoint), "Content-Encoding": "aes128gcm", "Content-Type": "application/octet-stream", "TTL": str(KEEP), "Urgency": "high"}
     try:
-        answer = requests.post(endpoint, data=body, headers=headers, timeout=10, allow_redirects=False)
+        answer = requests.post(endpoint, data=body, headers=headers, timeout=(5, 10), allow_redirects=False)
     except requests.RequestException as e:
         raise PushError(type(e).__name__) from None
     if answer.status_code in (404, 410):

@@ -1,5 +1,6 @@
 """Whatever the quick search does to a plan, it must still be a plan: nobody missing and every rule met."""
 from random import Random
+from time import monotonic
 
 import pytest
 
@@ -50,6 +51,16 @@ def test_exchanging_never_makes_it_worse(seed):
     better = _exchange(areas, workers, rules, rules.slot_minutes, plan, bounds, seconds=0.3)
     _check(areas, workers, rules, better)
     assert _cost(areas, workers, rules, better) <= _cost(areas, workers, rules, plan)
+
+def test_a_week_with_almost_no_room_does_not_take_minutes():
+    """Handing out the last shifts moved others over and over: here it never ended."""
+    blocked = {2: {4}, 3: {0, 5}, 7: {1, 5}, 10: {0, 6}, 13: {0, 1}, 14: {4, 5}, 15: {2, 3}, 16: {0}, 17: {0}, 18: {3, 5}, 19: {6}, 20: {2}, 25: {4}, 26: {3}, 27: {2}}
+    areas = [AreaDemand(0, 8, 24, [(day * DAY + 12 * HOUR, day * DAY + 22 * HOUR) for day in range(7)], [], [])]
+    workers = [Worker(number, 20 * HOUR, {0}, blocked.get(number, set()), []) for number in range(30)]
+    began = monotonic()
+    solution = solve_week(areas, workers, SchedulingRules())
+    assert monotonic() - began < 40  # it takes one second, and some computers are slow
+    _check(areas, workers, SchedulingRules(), solution.assignments)
 
 def test_the_same_week_always_gets_the_same_hours():
     week = _restaurant(1)

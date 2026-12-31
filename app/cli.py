@@ -35,12 +35,12 @@ from app.crud.export import export_company
 from app.db.db import SessionLocal
 from app.db.errors import commit_unique
 from app.exceptions.customError import CustomError
-from app.models import Account, AssistantUsage, AuditEntry, Branch, Company, Employee, Mail, Push, PushSubscription
+from app.models import Account, AssistantUsage, AuditEntry, Branch, Company, Employee, Mail, Push, PushSubscription, TimeEntry
 from app.models.account import OWNER
 from app.models.company import SUBSCRIPTIONS
 from app.push import new_private_key
 from app.schemas.common import Email, Name, NewPassword
-from app.utils.clock import utcnow
+from app.utils.clock import today, utcnow
 
 
 def _ask(from_stdin: bool):
@@ -156,7 +156,10 @@ def export(db, options):
 def delete_company(db, options):
     company = _company(db, options.company_id)
     people = db.query(Employee.id).join(Branch).filter(Branch.company_id == company.id).count()
+    hours = db.query(TimeEntry.id).join(TimeEntry.branch).filter(Branch.company_id == company.id, TimeEntry.date > today(company) - timedelta(days=731)).count()
     print(f"This deletes '{company.name}' for ever: its accounts, {people} people and all their shifts.", file=sys.stderr)
+    if hours:
+        print(f"It has {hours} days of worked time of the last two years, which the company may still have to keep (in Germany, MiLoG 17). Give it its copy first.", file=sys.stderr)
     if (sys.stdin.readline() if options.name_stdin else input("Write its name to go on: ")).strip() != company.name:
         raise CustomError(400, "That is not its name. Nothing was deleted")
     db.delete(company)

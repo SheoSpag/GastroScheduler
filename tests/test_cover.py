@@ -75,7 +75,7 @@ def test_from_the_call_to_the_shift(team, branch, db):  # noqa: F811
     assert missed == [{"employee_id": 1, "date": MONDAY, "minutes": 360, "lock_reason": "sick"}]
     assert team[1].get("/me/absences", params={"from": MONDAY, "to": MONDAY}).json()[0]["missed_minutes"] == 360
     assert branch.post("/cover/1/confirm", json={"employee_id": 4}).json() == {"error": "This shift no longer needs to be covered"}
-    actions = [entry.action for entry in db.query(AuditEntry).order_by(AuditEntry.id)]
+    actions = [entry.action for entry in db.query(AuditEntry).order_by(AuditEntry.id) if entry.action != "employee.exported"]
     assert actions[-5:] == ["absence.created", "cover.asked", "cover.answered", "shift.updated", "cover.confirmed"]
     assert "sick" not in repr([entry.data for entry in db.query(AuditEntry)])
 
@@ -135,7 +135,7 @@ def test_looking_for_nobody_any_more(team, branch, db):  # noqa: F811
     again = ask(branch).json()
     assert branch.post(f"/cover/{again['id']}/cancel", json={"comes_after_all": True}).status_code == 200
     db.rollback()
-    assert db.query(Lock).count() == 0
+    assert db.query(Lock).count() == 0  # it was blocked by the first one, not before
     assert kinds(team[3]) == ["cover_closed", "cover_asked"] * 2
 
 def test_when_it_cannot_be_asked(team, branch, at):  # noqa: F811
@@ -143,12 +143,82 @@ def test_when_it_cannot_be_asked(team, branch, at):  # noqa: F811
     assert ask(branch, 3).json() == {"error": "Publish the week first: nobody knows about this shift yet"}
     assert ask(branch, version=2).status_code == 409
     assert ask(branch, employee_ids=[1]).status_code == ask(branch, employee_ids=[99]).status_code == 404
-    assert ask(branch, employee_ids=[]).status_code == 422
     at(f"{MONDAY}T12:00")  # it has started, and somebody can still come
     assert ask(branch).status_code == 201
     at(f"{MONDAY}T16:00")
     assert team[3].get("/me/covers").json() == []
     assert ask(branch, 2).json() == {"error": "That shift has already ended"}
+
+def test_with_nobody_to_ask_it_is_only_noted(team, branch, db):  # noqa: F811
+    answer = ask(branch, employee_ids=[])
+    assert (answer.status_code, answer.json()) == (201, None)
+    [lock] = db.query(Lock)
+    assert (lock.lock_reason.value, lock.missed_minutes) == ("sick", 360)
+    assert branch.get("/branch/1/covers").json() == [] and branch.get("/shift/1/cover").json()["request"] is None
+    assert ask(branch).status_code == 201  # somebody can still be asked later
+
+def test_who_cannot_be_asked(team, branch):  # noqa: F811
+    branch.post("/employee/", json={"name": "Minor", "hourly_wage": 10.0, "monthly_hours": 40, "branch_id": 1, "is_minor": True})
+    assert ask(branch, employee_ids=[5]).json() == {"error": "They are under 18"}
+
+@pytest.mark.parametrize("is_sick", [True, False])
+def test_coming_after_all_leaves_the_day_as_it_was(team, branch, db, is_sick):  # noqa: F811
+    branch.put("/branch/1/absences", json={"days": [{"employee_id": 1, "date": MONDAY, "absence": {"lock_reason": "vacation", "note": "Playa"}}], "seen_shifts": [1]})
+    for _ in range(2):  # also when it is asked, forgotten and asked again
+        request = ask(branch, is_sick=is_sick).json()
+        db.rollback()
+        assert (db.query(Lock).one().lock_reason.value, db.query(Lock).one().missed_minutes) == ("sick" if is_sick else "vacation", 360)
+        branch.post(f"/cover/{request['id']}/cancel", json={})
+    request = ask(branch, is_sick=is_sick).json()
+    branch.post(f"/cover/{request['id']}/cancel", json={"comes_after_all": True})
+    db.rollback()
+    lock = db.query(Lock).one()
+    assert (lock.lock_reason.value, lock.note, lock.missed_minutes, lock.reason_before) == ("vacation", "Playa", None, None)
+
+def test_for_another_reason_it_is_not_a_day_that_they_asked_for(team, branch, db):  # noqa: F811
+    ask(branch, is_sick=False)
+    assert db.query(Lock).one().lock_reason is None
+    assert team[1].get("/me/absences", params={"from": MONDAY, "to": MONDAY}).json()[0]["lock_reason"] is None
+
+def test_an_illness_keeps_the_hours_that_were_published(team, branch, db):  # noqa: F811
+    def sick(day, employee_id=1, **data):
+        branch.put("/branch/1/absences", json={"days": [{"employee_id": employee_id, "date": day, "absence": {"lock_reason": "sick"}}], "seen_shifts": [1, 2], **data})
+        db.rollback()
+        return db.query(Lock).filter(Lock.employee_id == employee_id).order_by(Lock.id.desc()).first().missed_minutes
+    assert sick(MONDAY) == 360 and sick(TUESDAY) is None
+    assert branch.post("/lock/", json={"employee_id": 2, "locked_date": MONDAY, "lock_reason": "sick"}).json()["missed_minutes"] == 360
+    assert branch.patch("/lock/3", json={"locked_date": TUESDAY}).json()["missed_minutes"] is None
+    # Of a holiday nothing is noted. When it becomes an illness, it is
+    branch.post("/lock/", json={"employee_id": 3, "locked_date": MONDAY, "lock_reason": "vacation"})
+    assert branch.get("/lock/4").json()["missed_minutes"] is None
+    assert branch.patch("/lock/4", json={"lock_reason": "sick"}).json()["missed_minutes"] is None  # they were not going to work
+    branch.delete("/lock/3")
+    branch.post("/lock/", json={"employee_id": 2, "locked_date": MONDAY, "lock_reason": "vacation"})
+    assert branch.patch("/lock/5", json={"lock_reason": "sick"}).json()["missed_minutes"] == 360
+
+def test_the_manager_is_told_once(team, branch, db, emails):  # noqa: F811
+    ask(branch, employee_ids=[3])
+    for answer in ("no", "yes", "no", "yes"):
+        team[3].post("/me/covers/1/answer", json={"answer": answer})
+    assert len([mail for mail in emails if mail["data"]["to"] == "owner@example.com"]) == 1
+
+def test_whoever_asked_and_plans_elsewhere_is_not_told(team, branch, db, emails):  # noqa: F811
+    branch.post("/branch/", json={"address": "Street 2", "company_id": 1})
+    manager = add_account(db, "m@example.com", 1, role="manager", branch_id=1)
+    assert ask(client_of(manager), employee_ids=[3]).status_code == 201
+    manager.branch_id = 2
+    db.commit()
+    team[3].post("/me/covers/1/answer", json={"answer": "yes"})
+    assert not any(mail["data"]["to"] == "m@example.com" for mail in emails)
+
+def test_the_copy_of_whoever_was_missing_and_of_who_covered(team, branch, db):  # noqa: F811
+    ask(branch)
+    branch.post("/cover/1/confirm", json={"employee_id": 3})
+    absent, covered = (team[number].get("/me/export").json() for number in (1, 3))
+    assert [(item["date"], item["area"], item["status"]) for item in absent["shifts_not_worked"]] == [(MONDAY, "Bar", "filled")] and absent["shifts_covered"] == []
+    assert [item["area"] for item in covered["shifts_covered"]] == ["Bar"] and "Employee 1" not in repr(covered)
+    db.rollback()
+    assert db.query(AuditEntry).filter(AuditEntry.action == "employee.exported").count() == 2
 
 def test_the_emails(team, branch, db, emails):  # noqa: F811
     ask(branch, employee_ids=[3])

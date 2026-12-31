@@ -105,7 +105,7 @@ export function mount(main, { params, signal }) {
     const key = document.activeElement?.dataset?.focusKey;
     replace(body, state.tab === "calendario" ? calendarOf(people) : absencesOf(people));
     const grid = body.querySelector(".avail-scroll");
-    if (grid) grid.scrollLeft = scroll;
+    if (grid && scroll > 0) grid.scrollLeft = scroll; // even writing a 0 makes the browser measure the whole table
     if (key && document.activeElement === document.body) main.querySelector(`[data-focus-key="${CSS.escape(key)}"]`)?.focus({ preventScroll: true });
   }
 
@@ -115,7 +115,8 @@ export function mount(main, { params, signal }) {
     const locks = new Map(data.locks.map((lock) => [`${lock.employee_id}/${lock.locked_date}`, lock]));
     const shifts = new Map();
     for (const shift of data.shifts) shifts.set(`${shift.employee_id}/${shift.date}`, [...(shifts.get(`${shift.employee_id}/${shift.date}`) ?? []), shift]);
-    const about = days.map((day) => ({ day, name: fullDate(day), classes: [weekday(day) > 4 && "is-weekend", weekday(day) === 0 && "is-monday", day === today() && "is-today"] }));
+    const now = today();
+    const about = days.map((day) => ({ day, name: fullDate(day), classes: [weekday(day) > 4 && "is-weekend", weekday(day) === 0 && "is-monday", day === now && "is-today"] }));
     const pickOf = (person, day) => ({ person, day, lock: locks.get(`${person.id}/${day}`), shifts: shifts.get(`${person.id}/${day}`) ?? [] });
 
     const cell = (person, { day, name, classes }) => {

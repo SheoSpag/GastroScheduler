@@ -263,6 +263,7 @@ td.row-buttons { width: 1%; text-align: right; white-space: nowrap; }
   .table-sort select { flex: 1; height: 2.75rem; }
   .list-table, .list-table tbody { display: block; background: none; }
   .list-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .list-table thead .sort-btn { visibility: hidden; }
   .list-table tbody { display: grid; gap: 0.6rem; }
   .list-table tbody tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0.35rem 0.75rem; padding: 0.75rem 1rem; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-l); }
   .list-table tbody :is(th, td), .list-table tr > :first-child { padding: 0; border: 0; }
@@ -286,7 +287,8 @@ td.row-buttons { width: 1%; text-align: right; white-space: nowrap; }
 .points.is-ordered { list-style: decimal; }
 
 /* On a touch screen, short links and headings get a taller target without moving anything around them. */
-@media (pointer: coarse) {
+@media (pointer: coarse), (max-width: 599px) {
   .sort-btn { padding-block: 0.6rem; margin-block: -0.4rem; }
+  .line > .grow > a { display: inline-block; padding-block: 0.55rem; margin-block: -0.55rem; }
   .crumb, .row-link, .top-brand, .card-head > a, .dept-foot > a, h2 > a { padding-block: 0.55rem; margin-block: -0.55rem; }
 }

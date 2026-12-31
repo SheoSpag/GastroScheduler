@@ -9,6 +9,7 @@ deletes it, the request is over at once for everybody (`_is_live`), and the work
 from datetime import datetime, timedelta
 
 from fastapi import status
+from sqlalchemy import null
 from sqlalchemy.orm import Session, joinedload, selectinload
 
 from app.auth.scope import get_visible, lock_branch, lock_row, not_found, visible
@@ -18,6 +19,7 @@ from app.crud.shift import check_version, find_problems, in_audit, openings_of, 
 from app.db.errors import commit_unique
 from app.exceptions.customError import CustomError
 from app.models import Account, Branch, CoverAnswer, CoverRequest, DaySettings, Employee, Lock, PublishedShift, ScheduleVersion, Shift
+from app.models.account import OWNER
 from app.models.cover import CANCELLED, FILLED, NO, OPEN, YES
 from app.models.lock_reason import LockReason
 from app.utils.clock import now as local_now, today, utcnow
@@ -154,7 +156,10 @@ def _published(db: Session, branch_id: int, week_start):
     return db.query(ScheduleVersion).filter(ScheduleVersion.branch_id == branch_id, ScheduleVersion.week_start == week_start, ScheduleVersion.is_current).first()
 
 def ask_for_cover(db: Session, account: Account, shift_id: int, version: int, is_sick: bool, employee_ids):
-    """Also blocks the day of who is missing: whatever happens with the shift, they are not there."""
+    """
+    Also blocks the day of who is missing: whatever happens with the shift, they are not there. Without anybody
+    to ask, it does only that, and returns None.
+    """
     shift = get_visible(db, account, Shift, shift_id)
     branch_id = shift.role.area.branch_id
     lock_branch(db, branch_id)
@@ -170,18 +175,26 @@ def ask_for_cover(db: Session, account: Account, shift_id: int, version: int, is
     asked = db.query(Employee).filter(Employee.id.in_(employee_ids), Employee.branch_id == branch_id, Employee.is_active, Employee.id != shift.employee_id).order_by(Employee.id).all()
     if len(asked) != len(set(employee_ids)):
         raise not_found(Employee)
+    if any(employee.is_minor for employee in asked):
+        raise CustomError(status.HTTP_409_CONFLICT, "They are under 18")
 
     absent = lock_row(db, shift.employee)
     lock = db.query(Lock).filter(Lock.employee_id == absent.id, Lock.locked_date == shift.date).with_for_update().first()
     if not lock:
-        lock = Lock(employee_id=absent.id, locked_date=shift.date, lock_reason=LockReason.SICK if is_sick else LockReason.WISH)
+        lock = Lock(employee_id=absent.id, locked_date=shift.date, lock_reason=LockReason.SICK if is_sick else null())  # they did not ask for that day
         db.add(lock)
         record(db, account, "absence.created", absent.id, date=shift.date.isoformat())
-    elif is_sick and lock.lock_reason != LockReason.SICK:
-        lock.lock_reason = LockReason.SICK
-        record(db, account, "absence.updated", absent.id, date=shift.date.isoformat(), fields=["lock_reason"])
+    else:
+        if lock.missed_minutes is None and lock.lock_reason != LockReason.SICK:
+            lock.reason_before = lock.lock_reason or LockReason.WISH  # to leave it as it was if they come after all
+        if is_sick and lock.lock_reason != LockReason.SICK:
+            lock.lock_reason = LockReason.SICK
+            record(db, account, "absence.updated", absent.id, date=shift.date.isoformat())
     minutes = _minutes(shift.start_date_time, shift.end_date_time)
     lock.missed_minutes = _counted(account, minutes, absent.is_minor)
+    if not asked:
+        commit_unique(db, CHANGED)
+        return None
 
     request = CoverRequest(
         shift=shift, branch_id=branch_id, created_by_id=account.id, absent=absent, date=shift.date, start_date_time=shift.start_date_time, end_date_time=shift.end_date_time,
@@ -266,8 +279,10 @@ def cancel_cover(db: Session, account: Account, request_id: int, comes_after_all
     _close(db, request, CANCELLED)
     if comes_after_all:
         lock = db.query(Lock).filter(Lock.employee_id == request.absent_id, Lock.locked_date == request.date, Lock.missed_minutes.is_not(None)).first()
-        if lock and lock.request_id:
-            lock.missed_minutes = None  # that day off was already agreed
+        if lock and (lock.request_id or lock.reason_before):
+            # That day was already blocked for another reason, and it still is
+            lock.lock_reason, lock.missed_minutes, lock.reason_before = lock.reason_before or lock.lock_reason, None, None
+            record(db, account, "absence.updated", request.absent_id, date=request.date.isoformat())
         elif lock:
             db.delete(lock)
             record(db, account, "absence.deleted", request.absent_id, date=request.date.isoformat())
@@ -311,7 +326,9 @@ def answer_cover(db: Session, account: Account, request_id: int, answer: str):
     if changed:
         record(db, account, "cover.answered", request.id, employee_id=account.employee_id)
         asker = db.get(Account, request.created_by_id) if request.created_by_id else None
-        if asker and answer == YES:
+        # Once: whoever changes their mind ten times does not send ten emails. And not to somebody who no longer plans there.
+        if asker and answer == YES and not item.is_told and (asker.role == OWNER or asker.branch_id == request.branch_id):
+            item.is_told = True
             tell(db, asker, "cover_answered", name=account.employee.name, **_data(request))
     db.commit()
     return _describe_own(item, account, moment)

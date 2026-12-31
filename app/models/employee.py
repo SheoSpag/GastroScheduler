@@ -1,7 +1,8 @@
 from sqlalchemy import JSON, Boolean, CheckConstraint, Column, Date, Float, ForeignKey, Integer, String, Time, false, true
-from sqlalchemy.orm import relationship
+from sqlalchemy.orm import object_session, relationship
 from app.db.db import Base
 
+from app.models.clock import TimeEntry
 from app.models.employee_role import employee_role
 
 
@@ -51,6 +52,11 @@ class Employee(Base):
         if not self.account.is_active:
             return "disabled"
         return "invited" if self.account.must_change_password else "active"
+
+    @property
+    def is_working(self) -> bool:
+        """They have started and have not left yet."""
+        return object_session(self).query(TimeEntry.id).filter(TimeEntry.employee_id == self.id, TimeEntry.is_running).first() is not None
 
     @property
     def mail_failed(self) -> bool:

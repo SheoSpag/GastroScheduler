@@ -4,6 +4,7 @@ from fastapi import status
 from sqlalchemy.orm import Session
 
 from app.auth.scope import get_visible, lock_branch, visible
+from app.crud.absence import note_missed
 from app.crud.audit import record
 from app.db.errors import commit_unique
 from app.exceptions.customError import CustomError
@@ -30,6 +31,7 @@ def create_lock(db: Session, account: Account, lock: LockCreate):
     _check_not_repeated(db, lock.employee_id, lock.locked_date)
 
     created_lock = Lock(locked_date=lock.locked_date, note=lock.note, lock_reason=lock.lock_reason or LockReason.WISH, employee_id=lock.employee_id)
+    note_missed(db, account, [created_lock])
     db.add(created_lock)
     record(db, account, "absence.created", lock.employee_id, date=lock.locked_date.isoformat())
     commit_unique(db, REPEATED)
@@ -46,7 +48,10 @@ def update_lock(db: Session, account: Account, lock_id: int, lock: LockUpdate):
 
     for key, value in update_data.items():
         setattr(searched_lock, key, value)
-    record(db, account, "absence.updated", searched_lock.employee_id, date=searched_lock.locked_date.isoformat(), fields=sorted(update_data))
+    if "locked_date" in update_data:
+        searched_lock.missed_minutes = searched_lock.reason_before = None  # those were of the other day
+    note_missed(db, account, [searched_lock])
+    record(db, account, "absence.updated", searched_lock.employee_id, date=searched_lock.locked_date.isoformat())  # not what: that the reason changed already says something of their health
     commit_unique(db, REPEATED)
     return searched_lock
 

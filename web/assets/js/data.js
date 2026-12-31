@@ -12,6 +12,9 @@ import { lockText } from "./views/week-parts.js";
 /** The API gives up to 62 days of shifts at a time. */
 const MAX_DAYS = 62;
 
+/** What the bell reads. A screen that asks for the same shares its answer. */
+export const sinceMonday = () => addDays(mondayOf(today()), -1);
+
 /** `since`: the first day of the absences. Those that are still to come are always there; the history can be years long. */
 export async function fetchBranch(branchId, signal, { since = today() } = {}) {
   const from = since < today() ? since : today();
@@ -144,7 +147,11 @@ function problemsOf(model) {
   for (const item of [...model.around].sort((a, b) => a.start - b.start)) {
     const previous = byPerson.get(item.shift.employee_id);
     const rest = rulesFor(model.employees.get(item.shift.employee_id)).min_rest_minutes;
-    if (previous && item.end > moment && item.start - previous.end < rest && item.day >= 0 && item.day < 7) add(item, t("no llega a descansar {rest} horas desde el turno anterior, que termina a las {clock}", { rest: num(rest / 60), clock: clock(previous.end) }));
+    if (previous && item.start - previous.end < rest) {
+      // Both of them, as the server does: either can be moved.
+      if (item.end > moment && item.day >= 0 && item.day < 7) add(item, t("no llega a descansar {rest} horas desde el turno anterior, que termina a las {clock}", { rest: num(rest / 60), clock: clock(previous.end) }));
+      if (previous.end > moment && previous.day >= 0 && previous.day < 7) add(previous, t("no llega a descansar {rest} horas hasta el turno siguiente, que empieza a las {clock}", { rest: num(rest / 60), clock: clock(item.start) }));
+    }
     byPerson.set(item.shift.employee_id, item);
   }
   return problems;

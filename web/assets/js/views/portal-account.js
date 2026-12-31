@@ -52,7 +52,7 @@ export function mount(main) {
     h("section", { class: "panel" }, h("h2", null, t("Preferencias")), lang.el, pushField({ hint: t("Turnos nuevos, cambios y pedidos para cubrir, aunque la app esté cerrada.") }), mails.el, theme.el),
     h("details", { class: "panel fold-panel" }, h("summary", null, t("Cambiar contraseña")), password.el),
     email && h("details", { class: "panel fold-panel" }, h("summary", null, t("Cambiar el correo")), h("p", { class: "muted" }, t("Mandamos un enlace a la dirección nueva. El cambio vale cuando lo abras.")), email.el),
-    h("section", { class: "panel" }, h("h2", null, t("Tus datos personales")), h("p", { class: "muted" }, t("Descargá todo lo que esta aplicación guarda sobre vos. Para corregir o borrar algo, hablá con tu empresa, que es la responsable de esos datos.")), h("div", null, data)),
+    h("section", { class: "panel" }, h("h2", null, t("Tus datos personales")), h("p", { class: "muted" }, t("Descargá tus turnos, horas, ausencias, pedidos y avisos. No trae lo que cobrás ni las notas internas: eso pedíselo a tu empresa, que es la responsable de tus datos, igual que corregir o borrar algo.")), h("div", null, data)),
     h("div", null, button(t("Salir"), { iconName: "logout", onClick: () => askLogout(leaveSession) })),
     legalLinks()));
   return null;

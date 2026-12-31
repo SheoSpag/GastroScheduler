@@ -130,7 +130,7 @@ class Exchanges:
         for shift in waiting:
             if not self._give(shift):
                 left.append(shift)
-        return [shift for shift in left if monotonic() > deadline or not self._make_room(shift, set(), 4)]
+        return [shift for shift in left if not self._make_room(shift, set(), 4, deadline)]
 
     def _give(self, shift, but=()):
         """To whoever it suits best."""
@@ -147,11 +147,11 @@ class Exchanges:
                 best = cost, index
         return best is not None and self.change([(best[1], day, shift)], limit=float("inf"))
 
-    def _make_room(self, shift, seen, depth):
+    def _make_room(self, shift, seen, depth, deadline):
         """Somebody leaves one of their shifts to do this one, and another person takes the one that they left."""
         if self._give(shift, seen):
             return True
-        if depth == 0:
+        if depth == 0 or monotonic() > deadline:
             return False
         day = shift[1] // MINUTES_PER_DAY
         for index in sorted(range(len(self.workers)), key=lambda index: self.minutes[index] - self.budget[index]):
@@ -163,7 +163,7 @@ class Exchanges:
                 before = self.at[index]
                 if not self.change([(index, other, None), (index, day, shift)], limit=float("inf")):
                     continue
-                if self._make_room(left, seen | {index}, depth - 1):
+                if self._make_room(left, seen | {index}, depth - 1, deadline):
                     return True
                 if self.at[index] is not before:
                     self.change([(index, day, None), (index, other, left)], limit=float("inf"))

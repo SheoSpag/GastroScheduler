@@ -1,7 +1,7 @@
 """Emails that wait, fail and are repeated, what is deleted with time, and SMTP with a real connection."""
 import socketserver
 from datetime import timedelta
-from threading import Thread
+from threading import Event, Thread
 
 import pytest
 import requests
@@ -241,17 +241,20 @@ def test_health(browser, db, account, monkeypatch):
 
 def test_the_thread(db, account, emails, monkeypatch):
     """Really in the background: it wakes up, survives an error and stops."""
-    calls = []
+    calls, busy = [], Event()
     def deliver():
         calls.append(1)
         if len(calls) == 1:
             raise RuntimeError("the database is restarting")
-    monkeypatch.setattr(worker, "deliver_pending", deliver)
+    monkeypatch.setattr(worker, "deliver_mails", deliver)
+    monkeypatch.setattr(worker, "deliver_pushes", lambda: busy.wait(5))  # a company that takes long does not stop the emails
     monkeypatch.setattr(worker, "EVERY", 0.05)
-    thread = worker.start()
+    threads = worker.start()
     for _ in range(100):
         if len(calls) >= 3:
             break
-        thread.join(0.05)
-    worker.stop(thread)
-    assert len(calls) >= 3 and not thread.is_alive()
+        threads[0].join(0.05)
+    assert worker.is_healthy(db)
+    busy.set()
+    worker.stop(threads)
+    assert len(calls) >= 3 and not any(thread.is_alive() for thread in threads)

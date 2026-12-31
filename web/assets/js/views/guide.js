@@ -1,7 +1,7 @@
 // The guide that sets up a branch: a few questions, or a chat, that fill in a draft; its summary, always in sight; and
 // one button that saves all of it. The draft is kept on the server after each answer, so it can be left and resumed.
 import { ApiError, get, isStale, post, put } from "../api.js";
-import { fetchBranch } from "../data.js";
+import { fetchBranch, sinceMonday } from "../data.js";
 import { h, replace } from "../dom.js";
 import { createForm, required, textField } from "../forms.js";
 import { t } from "../i18n.js";
@@ -161,7 +161,7 @@ export function mount(main, { params, signal }) {
   const switcher = h("div", { class: "actions" });
 
   const reload = () => load(async (abort) => {
-    const [answer, data] = await Promise.all([get(path, { signal: abort }), fetchBranch(branchId, abort)]);
+    const [answer, data] = await Promise.all([get(path, { signal: abort }), fetchBranch(branchId, abort, { since: sinceMonday() })]);
     return { answer, data };
   }, start);
 

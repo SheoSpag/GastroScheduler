@@ -1,6 +1,7 @@
 """What only exists in PostgreSQL: the migrations and what happens when two requests coincide."""
 import time
 from concurrent.futures import ThreadPoolExecutor
+from datetime import timedelta
 from threading import Barrier, Event
 
 import pytest
@@ -18,6 +19,7 @@ from app.db.migrate import BASELINE, MigrationError, migrate
 from app.db.db import Base, SessionLocal, engine
 from app.models import Account, Area, AssistantUsage, Branch, Company, Lock, Mail, ScheduleVersion, Shift
 from app.schemas.guide import GuideDraft
+from app.utils import clock
 from services import assistant
 from services.scheduler import solve_week
 from tests.conftest import add_account, client_of, only_postgres
@@ -361,7 +363,9 @@ def test_two_taps_start_working_once(branch, db):  # noqa: F811
     assert at_once(start, start, start) == [200, 409, 409]
     end = lambda: portal.post("/me/clock/end", json={})
     assert at_once(end, end) == [200, 409]
-    assert len(portal.get("/me/time", params={"from": "2020-01-01", "to": "2020-01-02"}).json()) == 0
+    day = clock.today(db.get(Company, 1))
+    around = {"from": (day - timedelta(days=1)).isoformat(), "to": (day + timedelta(days=1)).isoformat()}
+    assert [entry["is_running"] for entry in portal.get("/me/time", params=around).json()] == [False]
 
 def test_only_one_person_gets_a_shift(branch, db):  # noqa: F811
     """Two managers confirm somebody else at the same time."""

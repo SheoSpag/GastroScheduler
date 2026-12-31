@@ -1,15 +1,15 @@
 # Testing report
 
-Results of 30 December 2026, on Windows 11, Python 3.12 and PostgreSQL 17. GitHub Actions has the same checks, and **has not run them yet** on this branch.
+Results of 31 December 2026, on Windows 11, Python 3.12 and PostgreSQL 17. GitHub Actions has the same checks, and **has not run them yet** on this branch.
 
 | | Result |
 |---|---|
-| Automatic tests with PostgreSQL | **772 passed**, 0 failed |
-| The same with SQLite | 745 passed, 27 skipped (they need PostgreSQL) |
-| A restaurant from beginning to end | 30 of 30 steps, on Chrome, Firefox and WebKit (the engine of Safari) |
-| 29 screens, on a computer and a telephone | none wider than the screen, no errors in the page |
+| Automatic tests with PostgreSQL | **918 passed**, 0 failed |
+| The same with SQLite | 889 passed, 29 skipped (they need PostgreSQL) |
+| A restaurant from beginning to end | 34 of 34 steps, on Chrome, Firefox and WebKit (the engine of Safari) |
+| 44 screens in five languages (Spanish, German, English, Turkish and Italian), 390, 820 and 1,440 px wide | none wider than the screen, no Spanish left in the others, no errors in the page |
 | `ruff`, `pip-audit` | nothing. `shellcheck`, on the previous version: no script has changed since |
-| Migrations 0004 to 0007 on a copy with data: up, down and up again | no row of what there was changes |
+| Migration 0008 on a copy with data: up, down and up again | no row of what there was changes. The same was done with 0004 to 0007 |
 | The assistant of the guide, with a simulated Claude | passed, in the tests and in the three browsers |
 | The assistant with the real Claude (Sonnet 5.6) | six invented restaurants, up to the saved branch: [below](#the-assistant-with-the-real-claude) |
 | Backup on a local PostgreSQL | made, restored, encrypted, copied, decrypted and refused when damaged |
@@ -21,19 +21,22 @@ Nothing was removed from the 383 tests that existed at the beginning. Those that
 
 | Tests | Files |
 |---|---|
-| Every route as nobody, employee, manager, owner and another company; ids in the body; the record of activity (245) | `test_permissions.py` |
+| Every route as nobody, employee, manager, owner and another company; ids in the body; the record of activity (278) | `test_permissions.py` |
 | Login, links by email, sessions, invitations, end of the subscription (49) | `test_auth.py`, `test_accounts.py` |
 | Limits of attempts (18) | `test_rate_limit.py` |
-| Planner: rules, nights, rush hours, breaks, impossible weeks and their explanation, large teams, fewest hours, preferences (92) | `test_scheduler.py`, `test_schedule.py`, `test_planner_demand.py` |
+| Planner: rules, nights, rush hours, breaks, impossible weeks and their explanation, large teams, fewest hours, preferences, exchanges (103) | `test_scheduler.py`, `test_schedule.py`, `test_planner_demand.py`, `test_exchanges.py` |
+| Time clock: place, network, breaks, forgotten leaves, approval, corrections, what is not kept (34) | `test_clock.py` |
+| Covering an absence: who is asked, what they are told, several who say yes, hours of illness (22) | `test_cover.py` |
+| Notices on the telephone: encryption, addresses that are refused, expired subscriptions (40) | `test_push.py` |
 | Publication, versions, changes, requests, announcements, minors, clock changes (34) | `test_publication.py` |
-| Simultaneous requests, migrations and going back one version, only with PostgreSQL (27) | `test_postgres.py` |
+| Simultaneous requests, migrations and going back one version, only with PostgreSQL (29) | `test_postgres.py` |
 | Queue of emails, retries, cleaning, alerts, health (22) | `test_worker.py` |
-| Settings of production, headers, CSRF, errors (60) | `test_config.py`, `test_web.py` |
+| Settings of production, headers, CSRF, errors (63) | `test_config.py`, `test_web.py` |
 | Update, going back and restore, with a simulated `docker` (12) | `test_deploy_scripts.py` |
 | How many people are needed, absences of several days, swaps, preferences (50) | `test_demand.py`, `test_absences.py`, `test_swap.py`, `test_preferences.py` |
 | The guide and its assistant: what it understands, what it refuses, limits, failures (40) | `test_guide.py`, `test_assistant.py` |
 | Companies, branches, areas, jobs, people, pay, console (107) | the others |
-| Imports of the interface and translations (16) | `test_interface.py` |
+| Imports of the interface and translations: none missing in any language (17) | `test_interface.py` |
 
 ## The scenario of a restaurant
 
@@ -41,7 +44,7 @@ Nothing was removed from the 383 tests that existed at the beginning. Those that
 
 1. A company signs up and verifies its email (1) · 2. A branch with hours (2) · 3. Areas, jobs and rush hours (3) · 4. Employees invited, with and without email (4) · 5. They activate their account, one of them in German (5) · 6. A manager enters and records an absence (6) · 7. Generates the week (7) · 8. Corrects the draft (8) · 9. Reviews it · 10. Publishes it (9) · 11. Employees are told (10) · 12. They see it on a phone (11) · 13. One asks for holidays (12) · 14. The manager approves (13) · 15. Changes the published week (14) · 16. Only whoever is affected is told (15) · 17. The owner changes the rules (16) and sees who did what · 18. **Another company and an employee reach nothing** · 19. The owner changes their email.
 
-And what came after: areas with their emoji, salary and bonuses with the same cost on every screen, people for each hour, management and preferences, two people swap shifts, absences of several days at once, hours by dragging, and a new account that reaches its first week with the guide, by answering its questions and by chatting (with `e2e/claude.py` in the place of Claude, also when it fails and when it reaches its limit).
+And what came after: areas with their emoji, salary and bonuses with the same cost on every screen, people for each hour, management and preferences, two people swap shifts, absences of several days at once, hours by dragging, an employee who marks their hours in the browser with an invented place, a manager who adds, corrects, rejects and downloads hours, an absence that is covered by asking the others (one says yes, several, nobody, or the person comes after all), and a new account that reaches its first week with the guide, by answering its questions and by chatting (with `e2e/claude.py` in the place of Claude, also when it fails and when it reaches its limit).
 
 It fails if a page writes any error in the console. It found a real fault: Safari stopped responding in *Tu cuenta*.
 
@@ -80,18 +83,45 @@ A model does not always answer the same, so this is not a guarantee: what protec
 
 ## Speed
 
-60 people, 52 weeks and 15,600 shifts, on a laptop with 8 GB, measured before the last changes except the planner:
+60 people, 52 weeks and 15,600 shifts, on a laptop with 8 GB, on 30 December except the planner, which is of the 31st:
 
 | | |
 |---|---|
-| Plan a week: 7 people in one area, 40 in three, 60 in four | 5, 9 and 14 s. It takes longer than before (less than 1 s) because it now looks for the fewest hours and shares them out: 588 h instead of 1,200 for the same need |
+| Plan a week: 40 people in three areas, 60 in four | 1.0 and 1.4 s, with the fewest hours and shared out. The previous version took 13.9 and 13.7 |
 | Review, publish, restore a version | 51, 112 and 129 ms |
 | Shifts of a week, of two months | 16 and 63 ms |
 | Export everything (6 MB) | 1.9 s |
 | Screens | 11 to 546 ms |
 | Memory of the application | 151 MB |
 
-The worst cases of the planner (everybody can work everywhere and the hours barely suffice): 40 people in 3 areas that need two each hour, 4 s, and 21 s with unpaid breaks; 60 in 4 areas, 6 and 22 s; 60 in 5 areas that need three, it gives up after some 27 s and says so, without saving anything.
+### The planner, before and after
+
+91 weeks, 85 of them of invented teams of any shape. Each result is checked against every rule, and compared with what the previous version found:
+
+| | Before | Now |
+|---|---|---|
+| Five ordinary branches of 7 to 60 people, median | 13.4 s | 0.8 s |
+| The 48 weeks that can be covered, median | 3.9 s | 0.8 s |
+| The 43 that cannot, and their explanation, median | 1.8 s | 1.5 s |
+| The slowest one | 13.9 s | 13.1 s |
+
+- **No week is worse in what matters**: rules, management, number of hours and sharing. In a few, somebody works up to some hours more on a day or a part of the day, or in a role, that they do not prefer; in others it is the opposite.
+- Two weeks take longer than before (8 to 13 s and 6 to 8 s): it now closes a gap of management that the previous version left open.
+- The longest times belong to weeks where the hours barely suffice. It searches for at most 30 s, 8 more to improve and 6 to explain what is missing.
+
+### The screens, before and after
+
+The same laptop, the median of several times, in ms. The telephone is a slowed down Chrome, not a real one:
+
+| Moving inside the application | Computer | Telephone |
+|---|---|---|
+| Panel | 137 → 42 | 584 → 210 |
+| Análisis | 101 → 55 | 547 → 212 |
+| Month | 66 → 42 | 350 → 159 |
+| Disponibilidad | 238 → 127 | 1,454 → 926 |
+| Turnos | almost the same | almost the same |
+
+Opening it for the first time is 2 to 22 % faster, and again 1 to 33 %. What the server takes to answer has hardly changed. So the application is around twice as fast, **not ten times**.
 
 Not tried: dozens of companies at the same time. The first limit will be the planner, with two turns for the whole server.
 
@@ -100,7 +130,8 @@ Not tried: dozens of companies at the same time. The first limit will be the pla
 - Docker, Caddy, HTTPS and the scripts on a real server. The simulated `docker` tries the decisions of the scripts, not Docker.
 - A real mail provider, nor the spam folder.
 - The assistant with real owners. The six conversations were written by whoever made it.
-- A real iPhone. WebKit on Windows is the same engine, not the same telephone.
+- A real iPhone nor a real Android. WebKit on Windows is the same engine, not the same telephone. **The place and the notices on the telephone need HTTPS and a real device**: here both were simulated.
+- The translations, by somebody who speaks each language natively. The conversations with the real Claude were in Spanish and German, not in the other three.
 - Screen readers. Names, roles, focus and keyboard were looked at, and publishing works only with the keyboard.
 - A real restaurant with its real team. It is the most important one that is missing.
 

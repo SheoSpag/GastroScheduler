@@ -1,6 +1,6 @@
 // Equipo: quiénes son, qué puestos cubren, cuántas horas tienen esta semana y cómo están hoy.
 import { NO_AREA, styleAreas } from "../area-style.js";
-import { fetchBranch, fetchShifts } from "../data.js";
+import { fetchBranch, fetchShifts, sinceMonday } from "../data.js";
 import { addDays, mondayOf, today } from "../dates.js";
 import { h, replace } from "../dom.js";
 import { fold, hours, money } from "../format.js";
@@ -56,7 +56,7 @@ export function mount(main, { params, signal }) {
 
   const reload = (quiet = true) => load(async (abort) => {
     const monday = mondayOf(today());
-    const [branch, shifts] = await Promise.all([fetchBranch(branchId, abort), fetchShifts(branchId, monday, addDays(monday, 6), abort)]);
+    const [branch, shifts] = await Promise.all([fetchBranch(branchId, abort, { since: sinceMonday() }), fetchShifts(branchId, monday, addDays(monday, 6), abort)]);
     const worked = new Map();
     const people = new Map([...branch.employees, ...branch.former].map((person) => [person.id, person]));
     for (const shift of shifts) worked.set(shift.employee_id, (worked.get(shift.employee_id) ?? 0) + paidHours((Date.parse(`${shift.end_date_time}Z`) - Date.parse(`${shift.start_date_time}Z`)) / 60000, people.get(shift.employee_id)));

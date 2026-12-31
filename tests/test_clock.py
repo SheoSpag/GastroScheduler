@@ -67,7 +67,12 @@ def test_a_whole_day(portal, branch, at):  # noqa: F811
     [entry] = time_of(branch)["entries"]
     assert (entry["minutes"], entry["break_minutes"], entry["missing_break"], entry["review"], entry["end_proof"]) == (350, 30, False, "fine", "location")
     assert (entry["planned_start"], entry["planned_end"]) == (f"{MONDAY}T10:00:00", f"{MONDAY}T16:00:00")
-    assert portal.get("/me/time", params={"from": MONDAY, "to": MONDAY}).json() == [entry]
+    # They see the same, without what a manager writes for themselves
+    branch.patch("/time/1", json={"version": entry["version"], "note": "Private"})
+    assert portal.get("/me/time", params={"from": MONDAY, "to": MONDAY}).json() == [{key: value for key, value in entry.items() if key != "note"} | {"version": entry["version"] + 1}]
+    copy = portal.get("/me/export").json()
+    assert copy["worked_time"][0]["review"] == "fine" and "Private" not in repr(copy) and "approved_by_id" not in copy["worked_time"][0]
+    assert "Private" in branch.get("/employee/1/export").text
     assert portal.post("/me/clock/end", json=NEAR).json() == {"error": "You have not started working"}
 
 
@@ -130,6 +135,22 @@ def test_when_it_cannot_be_known_a_manager_decides(portal, branch, at, db):  # n
     assert branch.patch("/time/1", json={"version": approved["version"], "review": "rejected"}).json()["review"] == "rejected"
     assert db.query(Notification).filter(Notification.kind == "time_changed").count() == 1
 
+def test_long_before_the_shift(portal, at):
+    """It is not the same as having no shift, and they are told so."""
+    at(f"{MONDAY}T07:00")
+    state = portal.get("/me/clock").json()
+    assert (state["shift"], state["is_early"]) == (None, True)
+    assert portal.post("/me/clock/start", json=NEAR).json()["is_early"] is False
+    at("2027-01-05T10:00")
+    assert portal.get("/me/clock").json()["is_early"] is False
+
+def test_turning_it_off_halfway(portal, branch, at):  # noqa: F811
+    portal.post("/me/clock/start", json=NEAR)
+    assert branch.put("/branch/1/clock", json={"enabled": False, **PLACE}).status_code == 200
+    assert portal.get("/auth/me").json()["clock_enabled"] is True  # the buttons have to be there to leave
+    assert portal.post("/me/clock/end", json=NEAR).status_code == 200
+    assert portal.get("/auth/me").json()["clock_enabled"] is False
+
 def test_without_a_shift_it_also_has_to_be_approved(portal, at):
     at("2027-01-05T10:00")
     entry = portal.post("/me/clock/start", json=NEAR).json()["entry"]
@@ -185,6 +206,82 @@ def test_a_manager_writes_and_corrects_hours(portal, branch, at, db):  # noqa: F
     assert (change.data["before"]["end"], change.data["after"]["end"]) == (f"{MONDAY}T16:30", f"{MONDAY}T16:00")
     assert "celular" not in repr(change.data)
 
+def test_a_note_decides_nothing(portal, branch, at, db):  # noqa: F811
+    portal.post("/me/clock/start", json={"ask": True})
+    at(f"{MONDAY}T15:00")
+    portal.post("/me/clock/end", json=NEAR)
+    def change(**data):
+        return branch.patch("/time/1", json={"version": time_of(branch)["entries"][0]["version"], **data}).json()
+    told = lambda: db.query(Notification).filter(Notification.kind == "time_changed").count()  # noqa: E731
+    assert change(note="Lo llamo")["review"] == "pending" and db.query(TimeEntry).one().approved_at is None
+    assert (change(review="rejected")["review"], told()) == ("rejected", 1)
+    assert (change(note="No vino")["review"], told()) == ("rejected", 1)
+    assert (change(review="fine")["review"], told()) == ("fine", 2)  # it counts again, and they are told
+
+def test_correcting_the_day(portal, branch, at):  # noqa: F811
+    at("2027-01-05T20:00")
+    created = branch.post("/branch/1/time", json={"employee_id": 1, "started_at": "2027-01-05T10:00:00", "ended_at": "2027-01-05T16:00:00"}).json()
+    assert (created["date"], created["planned_start"]) == ("2027-01-05", None)
+    moved = branch.patch("/time/1", json={"version": 1, "started_at": f"{MONDAY}T10:00:00", "ended_at": f"{MONDAY}T16:00:00"}).json()
+    assert (moved["date"], moved["planned_start"], moved["planned_end"]) == (MONDAY, f"{MONDAY}T10:00:00", f"{MONDAY}T16:00:00")
+    back = branch.patch("/time/1", json={"version": 2, "started_at": "2027-01-05T10:00:00", "ended_at": "2027-01-05T16:00:00"}).json()
+    assert (back["date"], back["planned_start"]) == ("2027-01-05", None)
+
+def test_nobody_is_twice_at_work(portal, branch, at):  # noqa: F811
+    at(f"{MONDAY}T12:00")
+    branch.post("/branch/1/time", json={"employee_id": 1, "started_at": f"{MONDAY}T08:00:00", "ended_at": f"{MONDAY}T12:04:00"})
+    portal.post("/me/clock/start", json=NEAR)
+    entry = time_of(branch)["entries"][1]
+    # Not even while the other one goes on
+    assert branch.patch("/time/2", json={"version": entry["version"], "started_at": f"{MONDAY}T11:00:00"}).json() == {"error": "That person already has hours saved at that time"}
+    at(f"{MONDAY}T16:00")
+    assert portal.post("/me/clock/end", json=NEAR).json()["has_to_be_approved"] is True  # four minutes are twice
+
+@pytest.mark.parametrize("started, ended, waits", [("09:50", "18:59", False), ("09:50", "19:10", True), ("15:00", "18:59", False)])
+def test_leaving_much_later_has_to_be_approved(portal, branch, at, started, ended, waits):  # noqa: F811
+    """They probably forgot. The hours are kept, and a manager looks at them."""
+    at(f"{MONDAY}T{started}")
+    portal.post("/me/clock/start", json=NEAR)
+    at(f"{MONDAY}T{ended}")
+    assert portal.post("/me/clock/end", json=NEAR).json()["has_to_be_approved"] is waits
+    assert time_of(branch)["waiting"] == waits
+
+def test_short_stops_are_not_a_break(portal, branch, at):  # noqa: F811
+    at(f"{MONDAY}T20:00")
+    breaks = [{"started_at": f"{MONDAY}T{hour}:00:00", "ended_at": f"{MONDAY}T{hour}:10:00"} for hour in (11, 12, 13)]
+    entry = branch.post("/branch/1/time", json={"employee_id": 1, "started_at": f"{MONDAY}T10:00:00", "ended_at": f"{MONDAY}T17:00:00", "breaks": breaks}).json()
+    assert (entry["break_minutes"], entry["minutes"], entry["missing_break"]) == (30, 390, True)
+    breaks = [{"started_at": f"{MONDAY}T{hour}:00:00", "ended_at": f"{MONDAY}T{hour}:15:00"} for hour in (11, 13)]
+    assert branch.patch("/time/1", json={"version": 1, "breaks": breaks}).json()["missing_break"] is False
+
+def test_no_more_than_fifty_breaks(portal, branch, at):  # noqa: F811
+    """Otherwise nobody could correct that day any more."""
+    portal.post("/me/clock/start", json=NEAR)
+    for _ in range(50):
+        assert (portal.post("/me/clock/break").status_code, portal.post("/me/clock/resume").status_code) == (200, 200)
+    assert portal.post("/me/clock/break").json() == {"error": "There are too many breaks in this day"}
+    entry = time_of(branch)["entries"][0]
+    assert branch.patch("/time/1", json={"version": entry["version"], "breaks": entry["breaks"]}).status_code == 200
+
+def test_whoever_changes_branch_halfway_can_leave(portal, branch, db):  # noqa: F811
+    portal.post("/me/clock/start", json=NEAR)
+    branch.post("/branch/", json={"address": "Street 2", "company_id": 1})
+    db.query(Employee).filter(Employee.id == 1).update({"branch_id": 2})
+    db.commit()
+    state = portal.get("/me/clock").json()
+    assert (state["by_location"], state["entry"]["id"]) == (True, 1)
+    assert portal.post("/me/clock/end", json=NEAR).status_code == 200
+    assert portal.get("/me/clock").json()["enabled"] is False
+
+def test_deleting_somebody_forgets_their_hours(portal, branch, db, at):  # noqa: F811
+    at(f"{MONDAY}T20:00")
+    branch.post("/branch/1/time", json={"employee_id": 1, "started_at": f"{MONDAY}T10:00:00", "ended_at": f"{MONDAY}T16:00:00"})
+    branch.post("/branch/1/time", json={"employee_id": 2, "started_at": f"{MONDAY}T10:00:00", "ended_at": f"{MONDAY}T16:00:00"})
+    assert branch.delete("/employee/1").status_code == 200
+    db.rollback()
+    left = {(entry.action, entry.entity_id): entry.data for entry in db.query(AuditEntry)}
+    assert left["time.created", 1] == {} and left["time.created", 2]["after"]["start"] and left["employee.erased", 1]["branch_id"] == 1
+
 def test_the_night_when_the_clocks_change(branch, at):  # noqa: F811
     at("2027-03-29T12:00")
     # From 22 to 6 there are seven hours: at 2 it was already 3
@@ -222,7 +319,9 @@ def test_it_goes_on_without_a_subscription(portal, branch, db, at):  # noqa: F81
     assert portal.post("/me/clock/start", json=NEAR).status_code == 200
     assert portal.post("/me/clock/break").status_code == 200
     assert portal.post("/me/clock/end", json=NEAR).status_code == 200
-    assert branch.patch("/time/1", json={"version": 1}).status_code == 403
+    [entry] = time_of(branch)["entries"]
+    assert branch.patch("/time/1", json={"version": entry["version"], "review": "fine"}).status_code == 200
+    assert branch.patch("/shift/1", json={"end_date_time": f"{MONDAY}T15:00:00"}).status_code == 403
 
 def test_somebody_who_left(portal, db):
     db.query(Employee).filter(Employee.id == 1).update({"is_active": False})

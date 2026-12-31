@@ -10,7 +10,7 @@ from app.crud import announcement as announcements, clock, cover, notification a
 from app.crud.export import export_employee
 from app.schemas.account import Me
 from app.schemas.announcement import AnnouncementOut
-from app.schemas.clock import OwnClock, Position, TimeEntryOut
+from app.schemas.clock import OwnClock, OwnTimeEntry, Position
 from app.schemas.common import Limit, PathId, Skip
 from app.schemas.cover import CoverReply, OwnCover
 from app.schemas.portal import NotificationOut, OwnAbsence, OwnShift, PreferencesUpdate, PublishedWeek
@@ -65,7 +65,7 @@ def end_break(account: CurrentEmployee, db: DB):
 def end_work(position: Position, request: Request, account: CurrentEmployee, db: DB):
     return clock.end_work(db, account, position, client_address(request))
 
-@router.get("/time", response_model=List[TimeEntryOut])
+@router.get("/time", response_model=List[OwnTimeEntry])
 def get_own_time(first: From, last: To, account: CurrentEmployee, db: DB):
     return clock.get_own_time(db, account, first, last)
 
@@ -96,4 +96,4 @@ def update_preferences(data: PreferencesUpdate, account: CurrentEmployee, db: DB
 
 @router.get("/export")
 def export_own_data(account: CurrentEmployee, db: DB):
-    return export_employee(db, account.employee, by_themselves=True)
+    return export_employee(db, account, account.employee, by_themselves=True)

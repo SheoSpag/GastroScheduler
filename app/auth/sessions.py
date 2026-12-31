@@ -100,14 +100,17 @@ def get_owner(account: Annotated[Account, Depends(get_account)]) -> Account:
 
 
 def check_can_write(request: Request, account: Annotated[Account, Depends(get_session_account)]):
-    """When the subscription ends nothing is lost: it can be read and exported, people can still be erased, and those who work go on marking their hours."""
+    """
+    When the subscription ends nothing is lost: it can be read and exported, people can still be erased, and hours
+    go on being marked and corrected, because the law asks for them.
+    """
     if request.method in SAFE_METHODS or not is_read_only(account.company):
         return
     route = request.scope.get("route")
     if getattr(route, "name", "") not in ALWAYS_ALLOWED:
         raise CustomError(status.HTTP_403_FORBIDDEN, "The subscription has ended: nothing can be changed until it is renewed")
 
-ALWAYS_ALLOWED = ("delete_employee", "remove_employee_access", "delete_branch", "delete_manager", "read_notifications", "update_preferences", "start_work", "end_work", "start_break", "end_break")
+ALWAYS_ALLOWED = ("delete_employee", "remove_employee_access", "delete_branch", "delete_manager", "read_notifications", "update_preferences", "start_work", "end_work", "start_break", "end_break", "create_time", "update_time")
 
 def is_read_only(company) -> bool:
     return company.subscription != "none" and company.paid_until is not None and company.paid_until < today(company)

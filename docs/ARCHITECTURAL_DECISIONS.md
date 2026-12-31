@@ -127,7 +127,7 @@ What is not checked is written in the interface: averages, free Sundays, night w
 
 **Decision of the owner.** Employees mark start, break and end. It works at 50 metres (each branch can change it) or on the network of the work; if both fail, a manager approves it. Where somebody was is not kept.
 
-**What it is not.** It does not prove who pressed the button, and a telephone can be made to say another place. It is a record that both sides can see and correct, with who corrected it. A device at the door would be the alternative, and it costs money.
+**What it is not.** It does not prove who pressed the button, and a telephone can be made to say another place. It is a record that both sides can see. Only a manager can correct it: the person is told, and who did it and what it said before is in *Actividad*, which the owner reads. A device at the door would be the alternative, and it costs money.
 
 ## D15. Covering an absence
 

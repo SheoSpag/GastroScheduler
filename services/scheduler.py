@@ -28,7 +28,7 @@ be covered that way, a half-hour grid is tried before giving up.
 """
 import os
 from bisect import bisect_left
-from collections import defaultdict
+from collections import Counter, defaultdict
 from dataclasses import dataclass, field, replace
 from functools import reduce
 from itertools import accumulate
@@ -49,6 +49,7 @@ MAX_MODEL_SIZE = 2_500_000
 MAX_WEEK_MODEL_SIZE = 10_000_000
 MAX_WHOLE_TEAM = 9_000  # possible shifts up to which everything is decided at once
 SMALL_TEAM = 2_500  # and up to which that is quick
+WORTH_SHARING = 2_000  # cost of the preferences that are not met from which it is worth deciding again who does each shift
 DAWN, AFTERNOON = 5 * 60, 15 * 60  # shifts that start in between are of the morning, and the rest of the evening
 
 
@@ -172,8 +173,8 @@ def solve_week(
     result = Solution("optimal")
     for index, group in enumerate(covered):
         # What a group does not use is left for the next ones, which are larger.
-        # A small team does not need all the time either.
-        seconds = min(1.5 + len(group[1]) / 10, max(0.0, deadline - monotonic()) / (len(covered) - index))
+        # A small team does not need all the time either. It stops much sooner once nothing gets better.
+        seconds = min(2 + len(group[1]) / 4, max(0.0, deadline - monotonic()) / (len(covered) - index))
         plan, proven = _improve(*group, seconds)
         result.assignments += plan
         if not proven:
@@ -382,7 +383,7 @@ def _needed_shifts(areas, workers, rules, seconds, by_areas):
     # Simplifying this model takes longer than solving it, and with minimums that give way it even hides the way to prove it.
     solver, status = _solve(model, min(1.0, seconds), simplify=False, alone=True)
     if status not in (cp_model.OPTIMAL, cp_model.INFEASIBLE):
-        solver, status = _solve(model, seconds, patience=0.6, simplify=False)
+        solver, status = _solve(model, seconds, patience=1.2 if by_areas else 0.6, simplify=False)
     if status not in SOLVED:
         return None, None
     shapes = {shape: sum(map(solver.value, variables)) for shape, variables in counts.items()}
@@ -681,7 +682,35 @@ def _improve(areas, workers, rules, step, plan, bounds, seconds):
         # Other shifts, with the same hours, may share them out better.
         status, found = _best_plan(areas, workers, rules, step, max(0.1, min(seconds, 0.6)), hint=plan, patience=0.3)
         plan = min(plan, found, key=cost) if status in SOLVED else plan
-    return plan, whole or (bounds is not None and sum(_worked_minutes(workers, plan).values()) <= bounds.hours)
+    if whole:
+        return plan, True
+    if bounds is not None:
+        plan = _share_better(areas, workers, rules, step, plan, bounds)
+    else:
+        return plan, False
+    # Few hours prove nothing if they are few because somebody of management is missing.
+    complete = not _missing_minutes([area for area in areas if area.gives_way], rules, plan)
+    return plan, reached() or (complete and sum(_worked_minutes(workers, plan).values()) <= bounds.hours)
+
+
+def _share_better(areas, workers, rules, step, plan, bounds):
+    """
+    The same shifts, and who does each one decided at once. Exchanging them stops where only a change among many
+    people would give them more of what they prefer. Without knowing the shifts this would take much longer.
+    """
+    def cost(item):
+        return _cost(areas, workers, rules, item)
+
+    by_id = {worker.id: worker for worker in workers}
+    unmet = sum(
+        by_id[item.worker_id].dislikes(item.area_id, item.start) * (item.end - item.start)
+        for item in plan if item.area_id not in by_id[item.worker_id].avoided_areas
+    )
+    if min(unmet, cost(plan) - bounds.cost - _least_unshared(workers, bounds.hours)) < WORTH_SHARING:
+        return plan
+    shapes = Counter((item.area_id, item.start, item.end) for item in plan)
+    status, found = _best_plan(areas, workers, rules, step, 3.0, hint=plan, shapes=shapes, patience=1)
+    return min(plan, found, _exchange(areas, workers, rules, step, found, bounds), key=cost) if status in SOLVED else plan
 
 
 def _options(areas, workers, rules, step):
@@ -698,8 +727,11 @@ def _improve_by_groups(areas, workers, rules, step, plan, seconds, enough):
     chance = Random(1)  # noqa: S311 - only the order of the search, always the same
     deadline = monotonic() + seconds
     cost = _cost(areas, workers, rules, plan)
+    giving_way = [area for area in areas if area.gives_way]
     size, failures, improved = 2, 0, monotonic()
-    while size <= min(5, len(workers)) and monotonic() < min(deadline, improved + 1.5) and not enough(plan):
+    # Closing a gap that may stay takes more tries than the rest, and it is worth much more.
+    patience = 3 if _missing_minutes(giving_way, rules, plan) else 1.5
+    while size <= min(5, len(workers)) and monotonic() < min(deadline, improved + patience) and not enough(plan):
         group = _group(chance, areas, workers, rules, plan, size)
         ids = {worker.id for worker in group}
         kept = [item for item in plan if item.worker_id not in ids]
@@ -1111,7 +1143,7 @@ def _search_by_shifts(areas, workers, rules, step, seconds, goal=None, hint=()):
     if hinted:
         for var, a in choices:
             model.add_hint(var, (a.worker_id, a.area_id, a.start, a.end) in hinted)
-    solver, status = _solve(model, seconds, patience=0.4 if goal else None)
+    solver, status = _solve(model, seconds, patience=1 if goal else None)
     return status, [a for var, a in choices if solver.value(var)] if status in SOLVED else []
 
 
@@ -1272,7 +1304,7 @@ class _WeekModel:
         self.model.add(self.total_missing >= known_missing)
         self.model.minimize(self.total_missing)
         self._start_from(plan)
-        status, found = self.search(seconds, patience=0.5)
+        status, found = self.search(seconds, patience=1)
         return found if status in SOLVED else plan
 
     def _start_from(self, plan):

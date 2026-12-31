@@ -69,7 +69,22 @@ The page is the only thing that the browser asks for again each time. The server
 - The guide writes a draft on the server after each answer and nothing else. What it proposed without anybody saying it is in `draft.suggested`, and is shown as *Sugerido* until somebody looks at it. It has no fields of its own where another screen already has an editor.
 - The chat of the guide only sends text and draws what the server answers: the draft, what is missing, and whether it can go on. While it waits nothing else may change the draft. If it fails, the message goes back to its field, and the questions are always one button away.
 - A number that cannot be calculated says so; it is never shown as zero.
-- Preferences of one device (theme, sidebar, which alerts to show) live in `localStorage`. Everything else is in the API.
+- Preferences of one device live in the browser. Everything else is in the API.
+
+## What stays in the browser
+
+Besides the cookie of the session, which scripts cannot read. Never a name, an answer of the server nor a password.
+
+| `localStorage` | What it is | Until |
+|---|---|---|
+| `gs-theme`, `gs-lang`, `gs-side`, `gs-alerts-off` | theme, language, sidebar, which alerts to show | it is changed |
+| `gs-first` | which addresses the first screen asked for, with ids and dates, to ask for them sooner the next time. Never a link with a key | leaving, or the end of the session |
+| `gs-alerts-seen-*` | which alerts were already seen, with ids of people and how many hours they say | leaving, or the end of the session |
+| `gs-branch-*`, `gs-tour-*` | the last branch that was open, the step of the tour | it is overwritten; the tour, when it ends |
+| `gs-covers-seen` | ids of the shifts to cover that were put away | only the last 50 |
+| `gs-push` | that this browser gets the notices of this account | they are turned off, or leaving |
+
+And in `sessionStorage`, until the tab is closed: `gs-lang-chosen` and `gs-reloaded`, and `gs-link`: the key of the link that was opened, until it is used.
 
 ## What there is not
 

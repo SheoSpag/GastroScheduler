@@ -1,4 +1,4 @@
-from sqlalchemy import CheckConstraint, Column, Date, DateTime, ForeignKey, Index, Integer, String, UniqueConstraint, text
+from sqlalchemy import Boolean, CheckConstraint, Column, Date, DateTime, ForeignKey, Index, Integer, String, UniqueConstraint, false, text
 from sqlalchemy.orm import relationship
 
 from app.db.db import Base
@@ -51,6 +51,7 @@ class CoverAnswer(Base):
     id = Column(Integer, primary_key=True)
     answer = Column(String, nullable=True)
     answered_at = Column(DateTime, nullable=True)  # UTC
+    is_told = Column(Boolean, nullable=False, default=False, server_default=false())  # whoever asked was already told that they can
 
     request_id = Column(Integer, ForeignKey("cover_request.id", ondelete="CASCADE"), nullable=False)
     request = relationship("CoverRequest", back_populates="answers")

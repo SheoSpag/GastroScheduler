@@ -1,6 +1,7 @@
 """
-What is done without anyone waiting for it, in a thread of the server: sending emails and notices to the
-telephones and, every hour, closing what was forgotten and deleting what must not be kept.
+What is done without anyone waiting for it, in two threads of the server. One sends the emails and, every hour,
+closes what was forgotten and deletes what must not be kept. The other sends the notices to the telephones, so that
+a company that takes long to accept them does not keep anybody waiting for the email with their new password.
 
 Emails are taken with a short transaction and sent outside it, so a crash can only repeat one, never lose
 it. Several processes could run this at once: rows are locked while they are taken and cleaning needs a
@@ -38,17 +39,20 @@ EVERY = 30  # seconds
 CLEAN_EVERY = 60 * 60
 CLEAN_KEY = 7_406_120_002  # any number, always the same
 
-_work = Event()
 _stop = Event()
-_last_beat = None
+_threads = {}  # name -> [what wakes it up, when it last finished a round]
 
 
 def wake():
-    _work.set()
+    for work, _ in list(_threads.values()):
+        work.set()
 
 def deliver_pending():
-    """Sends everything that is due. It is also what the tests call. First the telephones: those cannot wait."""
+    """Everything that is due. The threads do each half on their own; this is what the tests call."""
     deliver_pushes()
+    deliver_mails()
+
+def deliver_mails():
     while ids := _take():
         for mail_id in ids:
             try:
@@ -225,38 +229,42 @@ def _apply_retention(db: Session, company: Company):
         query.delete(synchronize_session=False)
 
 
-def _run():
-    global _last_beat
-    next_clean = 0
+def _run(name: str, deliver, cleans: bool):
+    state, next_clean = _threads[name], 0
+    work = state[0]
     while not _stop.is_set():
-        _work.clear()
+        work.clear()
         try:
-            deliver_pending()
-            if monotonic() >= next_clean:
+            deliver()
+            if cleans and monotonic() >= next_clean:
                 clean()
                 next_clean = monotonic() + CLEAN_EVERY
         except Exception:
             # The database may be restarting. The next round tries again.
             logger.exception("The background work failed")
-        _last_beat = monotonic()
-        _work.wait(EVERY)
+        state[1] = monotonic()
+        work.wait(EVERY)
 
 def start():
-    global _last_beat
     _stop.clear()
-    _last_beat = monotonic()
-    thread = Thread(target=_run, name="worker", daemon=True)
-    thread.start()
-    return thread
+    jobs = {"worker": (deliver_mails, True), "worker-push": (deliver_pushes, False)}
+    _threads.update({name: [Event(), monotonic()] for name in jobs})
+    threads = [Thread(target=_run, name=name, args=(name, *job), daemon=True) for name, job in jobs.items()]
+    for thread in threads:
+        thread.start()
+    return threads
 
-def stop(thread):
+def stop(threads):
     _stop.set()
-    _work.set()
-    thread.join(timeout=20)
+    wake()
+    until = monotonic() + 20
+    for thread in threads:
+        thread.join(timeout=max(0, until - monotonic()))
+    _threads.clear()
 
 def is_healthy(db: Session) -> bool:
-    """False if the thread stopped, or if there are emails that should have gone out long ago."""
-    if settings.run_worker and _last_beat is not None and monotonic() - _last_beat > 15 * 60:
+    """False if a thread stopped, or if there are emails that should have gone out long ago."""
+    if any(monotonic() - beat > 15 * 60 for _, beat in list(_threads.values())):
         return False
     late = utcnow() - timedelta(hours=1)
     return not db.query(Mail.id).filter(Mail.status == "pending", Mail.attempts > 2, Mail.created_at < late).first()

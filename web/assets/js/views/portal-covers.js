@@ -63,7 +63,7 @@ export function coverCards({ signal, onSeen = () => {} }) {
       h("p", null, [item.role, item.area !== item.role && item.area].filter(Boolean).join(", "), h("span", { class: "cell-sub" }, item.branch)),
       isOpen && item.answer === "yes" && h("p", { class: "muted" }, t("Todavía no es tu turno: tu encargado elige y te avisa.")),
       item.status === "confirmed" && h("p", { class: "muted" }, t("Ya está en tu semana.")),
-      item.status === "closed" && h("p", { class: "muted" }, t("El turno ya está resuelto. Gracias por ofrecerte.")),
+      item.status === "closed" && h("p", { class: "muted" }, t("Tu encargado ya no busca a nadie para este turno. Gracias por ofrecerte.")),
       isOpen ? h("div", { class: "actions" },
         item.answer !== "yes" && button(t("Sí, puedo"), { kind: "primary", iconName: "check", onClick: (event) => answer(item, "yes", event.currentTarget) }),
         item.answer !== "no" && button(item.answer === "yes" ? t("Al final no puedo") : t("No puedo"), { onClick: (event) => answer(item, "no", event.currentTarget) }))

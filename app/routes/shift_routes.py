@@ -1,5 +1,5 @@
 from fastapi import APIRouter, Path, Response, status
-from typing import Annotated, List
+from typing import Annotated, List, Optional
 
 from app.auth.rate_limit import limit_covers
 from app.auth.sessions import DB, CurrentAccount
@@ -43,7 +43,7 @@ def get_cover(shift_id: PathId, account: CurrentAccount, db: DB):
     """Who could work it if its person does not come."""
     return covers.get_cover(db, account, shift_id)
 
-@router.post("/{shift_id}/cover", response_model=CoverOut, status_code=status.HTTP_201_CREATED)
+@router.post("/{shift_id}/cover", response_model=Optional[CoverOut], status_code=status.HTTP_201_CREATED)
 def ask_for_cover(shift_id: PathId, data: CoverAsk, account: CurrentAccount, db: DB):
     """Its person does not come: asks all of those at once whether they can."""
     limit_covers(account.company_id)

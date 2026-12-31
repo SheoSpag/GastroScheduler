@@ -28,8 +28,14 @@ export function openCoverDialog({ shiftId, name, reload }) {
   let timer = 0;
   let form = null;
   const dialog = openDialog({ title: t("{name} no viene", { name }), body, isBusy: () => Boolean(form?.busy), onClose: () => { clearInterval(timer); controller.abort(); } });
-  const read = () => load((signal) => get(`/shift/${shiftId}/cover`, { signal }), draw);
-  read();
+  /** The week behind is drawn again, and what had the focus may be gone. */
+  async function finish() {
+    dialog.close({ force: true });
+    await reload();
+    if (document.activeElement === document.body) document.querySelector("main h1")?.focus({ preventScroll: true });
+  }
+  const lost = (message) => { toast(message, "bad"); finish(); };
+  load((signal) => get(`/shift/${shiftId}/cover`, { signal }), draw);
 
   function draw(options) {
     if (options.request) return follow(options.request);
@@ -41,18 +47,18 @@ export function openCoverDialog({ shiftId, name, reload }) {
   }
 
   function ask({ shift, candidates, others }) {
-    const reason = choiceField({ name: "reason", legend: t("¿Por qué no viene?"), value: "sick", options: [{ value: "sick", label: t("Por enfermedad") }, { value: "other", label: t("Por otro motivo") }], hint: t("Lo ves solo vos. Ese día queda bloqueado, y sus horas se anotan aparte.") });
+    const reason = choiceField({ name: "reason", legend: t("¿Por qué no viene?"), value: "sick", options: [{ value: "sick", label: t("Por enfermedad") }, { value: "other", label: t("Por otro motivo") }], hint: t("Lo ven solo quienes manejan la sucursal y esa persona, no el resto del equipo. Ese día queda bloqueado, y sus horas se anotan aparte.") });
     const detail = (item) => [t("Con este turno tendría {hours} de {contract}", { hours: hours(item.week_hours), contract: hours(item.contracted_hours) }), item.warning && inside(translateMessage(item.warning) ?? item.warning), !item.can_be_told && t("no usa la app, hay que llamar")].filter(Boolean).join(", ");
     const boxes = candidates.map((item) => ({ item, input: h("input", { type: "checkbox", checked: item.can_be_told && !item.warning }) }));
     const chosen = () => boxes.filter(({ input }) => input.checked).map(({ item }) => item);
     const count = () => { form.submit.querySelector(".btn-label").textContent = label(); };
-    const label = () => { const told = chosen().filter((item) => item.can_be_told).length; return told === 0 ? t("Buscar quién cubra") : tn(told, "Preguntarle a 1 persona", "Preguntarles a {n} personas"); };
+    const label = () => { const told = chosen().filter((item) => item.can_be_told).length; return candidates.length === 0 ? t("Anotar que no viene") : told === 0 ? t("Buscar quién cubra") : tn(told, "Preguntarle a 1 persona", "Preguntarles a {n} personas"); };
     const people = h("fieldset", { class: "field choices" }, h("legend", null, t("A quién le preguntamos")),
       h("ul", { class: "pick-list" }, boxes.map(({ item, input }) => h("li", null, h("label", { class: "toggle-row" }, input, h("span", null, h("strong", null, item.name), h("span", { class: ["cell-sub", item.warning && "text-warn"] }, detail(item))))))));
     people.addEventListener("change", count);
 
     form = createForm({
-      fields: [reason], foot: "dialog-foot", submitLabel: t("Buscar quién cubra"), busyLabel: t("Avisando…"), onStale: () => { dialog.close({ force: true }); reload(); },
+      fields: [reason], foot: "dialog-foot", submitLabel: candidates.length === 0 ? t("Anotar que no viene") : t("Buscar quién cubra"), busyLabel: candidates.length === 0 ? t("Guardando…") : t("Avisando…"), onStale: (error) => lost(error.message),
       layout: [
         h("p", null, h("strong", null, shiftText(shift))), reason.el,
         candidates.length > 0 ? people : notice("warn", t("Nadie más con ese puesto está libre y descansado para ese turno."), { title: t("No hay a quién preguntarle") }),
@@ -62,16 +68,16 @@ export function openCoverDialog({ shiftId, name, reload }) {
       ],
       async onSubmit(values) {
         const ids = chosen().map((item) => item.employee_id);
-        if (ids.length === 0) return void form.showErrors({}, t("Elegí al menos a una persona."));
+        if (ids.length === 0 && candidates.length > 0) return void form.showErrors({}, t("Elegí al menos a una persona."));
         const request = await post(`/shift/${shiftId}/cover`, { version: shift.version, is_sick: values.reason === "sick", employee_ids: ids });
         form = null;
+        if (!request) { toast(t("Quedó anotado. El turno sigue sin cubrir.")); return void finish(); }
         const told = request.answers.filter((item) => item.was_told).length;
         toast(told > 0 ? tn(told, "Le avisamos a 1 persona.", "Les avisamos a {n} personas.") : t("Quedó anotado. Nadie de los que elegiste usa la app: llamalos vos."));
         follow(request);
         reload();
       },
     });
-    if (candidates.length === 0) form.submit.hidden = true;
     replace(body, form.el);
     count();
   }
@@ -80,15 +86,17 @@ export function openCoverDialog({ shiftId, name, reload }) {
     clearInterval(timer);
     timer = setInterval(async () => {
       if (document.visibilityState !== "visible" || document.querySelectorAll("dialog[open]").length > 1) return;
-      const next = await get(`/shift/${shiftId}/cover`, { signal: controller.signal }).catch(() => null);
-      if (next?.request && !controller.signal.aborted) paint(next.request);
+      const over = t("Ese turno ya no hace falta cubrirlo.");
+      const next = await get(`/shift/${shiftId}/cover`, { signal: controller.signal }).catch((error) => (error.status === 404 ? { request: null } : null));
+      if (!next || controller.signal.aborted || document.querySelectorAll("dialog[open]").length > 1) return;
+      if (next.request) paint(next.request); else lost(over); // another manager has decided
     }, EVERY_MS);
     paint(request);
   }
 
   function paint(request) {
     const key = body.contains(document.activeElement) ? document.activeElement.dataset.focusKey : null;
-    replace(body, answers(request, { onDone: () => { dialog.close({ force: true }); reload(); } }));
+    replace(body, answers(request, { onDone: finish }));
     if (key) body.querySelector(`[data-focus-key="${CSS.escape(key)}"]`)?.focus({ preventScroll: true });
   }
 }
@@ -113,7 +121,7 @@ async function confirm(request, person, onDone) {
   const done = await confirmDialog({
     title: t("¿Confirmar a {name}?", { name: person.name }), message: t("{shift}. El turno pasa a ser suyo y lo ve en el momento.", { shift: shiftText(request) }),
     points: [person.answer !== "yes" && t("Todavía no contestó en la app: confirmá solo si ya lo hablaron."), t("Las horas que iba a trabajar {name} quedan anotadas aparte.", { name: request.absent_name ?? t("quien falta") }), t("Al resto le avisamos que ya está cubierto.")].filter(Boolean),
-    confirmLabel: t("Confirmar"), busyLabel: t("Confirmando…"), action: () => post(`/cover/${request.id}/confirm`, { employee_id: person.employee_id }),
+    confirmLabel: t("Confirmar"), busyLabel: t("Confirmando…"), action: () => post(`/cover/${request.id}/confirm`, { employee_id: person.employee_id }), onStale: onDone,
   });
   if (!done) return;
   toast(t("Listo: {name} cubre el turno.", { name: person.name }));
@@ -125,7 +133,7 @@ async function cancel(request, comes, onDone) {
   const done = await confirmDialog({
     title: comes ? t("¿{name} viene igual?", { name }) : t("¿Dejar de buscar?"),
     message: comes ? t("El turno sigue siendo suyo y ese día deja de estar bloqueado. A las demás personas les avisamos que ya no hace falta.") : t("El turno queda sin cubrir y {name} sigue como ausente. A las demás personas les avisamos que ya no hace falta.", { name }),
-    confirmLabel: comes ? t("Sí, viene") : t("Dejar de buscar"), cancelLabel: t("Volver"), action: () => post(`/cover/${request.id}/cancel`, { comes_after_all: comes }),
+    confirmLabel: comes ? t("Sí, viene") : t("Dejar de buscar"), cancelLabel: t("Volver"), action: () => post(`/cover/${request.id}/cancel`, { comes_after_all: comes }), onStale: onDone,
   });
   if (!done) return;
   toast(t("Listo, ya no buscamos a nadie."));
@@ -145,7 +153,7 @@ export function coverBoard({ reload }) {
           h("span", { class: "cell-sub" }, list([yes > 0 && tn(yes, "1 persona puede", "{n} personas pueden"), no > 0 && tn(no, "1 no puede", "{n} no pueden"), request.answers.length - yes - no > 0 && t("{n} sin responder", { n: request.answers.length - yes - no })].filter(Boolean)))),
         button(yes > 0 ? t("Elegir quién cubre") : t("Ver respuestas"), { kind: yes > 0 ? "primary" : "plain", "data-focus-key": `cover-${request.id}`, onClick: () => openCoverDialog({ shiftId: request.shift_id, name: request.absent_name ?? t("Alguien"), reload }) }));
     }));
-    if (key) el.querySelector(`[data-focus-key="${CSS.escape(key)}"]`)?.focus({ preventScroll: true });
+    if (key) (el.querySelector(`[data-focus-key="${CSS.escape(key)}"]`) ?? document.querySelector("main h1"))?.focus({ preventScroll: true });
   };
   return { el, show };
 }

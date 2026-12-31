@@ -13,7 +13,8 @@ class Lock(Base):
     note = Column(String, nullable=True)
     lock_reason = Column(SQLEnum(LockReason), default=LockReason.WISH)
     created_at = Column(DateTime, default=utcnow)  # UTC
-    missed_minutes = Column(Integer, nullable=True)  # of the shift that somebody else covered, without its break
+    missed_minutes = Column(Integer, nullable=True)  # that they were going to work, without the break
+    reason_before = Column(SQLEnum(LockReason), nullable=True)  # why they were away before it was noted that they do not come
     
     employee_id = Column(Integer, ForeignKey("employee.id", ondelete="CASCADE"), nullable=False)    
     employee = relationship("Employee", back_populates="locks")

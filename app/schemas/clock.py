@@ -31,6 +31,8 @@ class ClockSettingsOut(BaseModel):
     networks: List[str]
     your_network: Optional[str]  # the one of whoever asks, if it can be used
 
+MAX_BREAKS = 50
+
 class BreakIn(BaseModel):
     started_at: LocalMoment
     ended_at: LocalMoment
@@ -43,18 +45,18 @@ class TimeEntryCreate(BaseModel):
     employee_id: Id
     started_at: LocalMoment
     ended_at: LocalMoment
-    breaks: Annotated[List[BreakIn], Field(max_length=20)] = []
+    breaks: Annotated[List[BreakIn], Field(max_length=MAX_BREAKS)] = []
     note: Optional[Note] = None
 
 class TimeEntryUpdate(BaseModel):
     version: int
     started_at: Optional[LocalMoment] = None
     ended_at: Optional[LocalMoment] = None
-    breaks: Optional[Annotated[List[BreakIn], Field(max_length=20)]] = None
+    breaks: Optional[Annotated[List[BreakIn], Field(max_length=MAX_BREAKS)]] = None
     note: Optional[Note] = None
     review: Optional[Literal["fine", "rejected"]] = None
 
-class TimeEntryOut(BaseModel):
+class OwnTimeEntry(BaseModel):
     """In local time. The minutes are of work, without the breaks."""
     id: int
     employee_id: int
@@ -72,7 +74,9 @@ class TimeEntryOut(BaseModel):
     start_proof: str
     end_proof: Optional[str]
     review: str
-    note: Optional[str]
+
+class TimeEntryOut(OwnTimeEntry):
+    note: Optional[str]  # what a manager wrote for themselves
 
 class Missed(BaseModel):
     employee_id: int
@@ -96,5 +100,7 @@ class OwnClock(BaseModel):
     by_location: bool
     by_network: bool
     now: datetime  # local
-    entry: Optional[TimeEntryOut]
+    entry: Optional[OwnTimeEntry]
     shift: Optional[StartingShift]
+    is_early: bool = False  # they do work today, but later
+    has_to_be_approved: bool = False  # what has just been finished

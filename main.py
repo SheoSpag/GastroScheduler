@@ -60,10 +60,10 @@ async def database_unavailable_handler(request: Request, exc: Exception):
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     logs.configure(settings.json_logs)
-    thread = worker.start() if settings.run_worker else None
+    threads = worker.start() if settings.run_worker else []
     yield
-    if thread:
-        worker.stop(thread)
+    if threads:
+        worker.stop(threads)
 
 
 def create_app() -> FastAPI:

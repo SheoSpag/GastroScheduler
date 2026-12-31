@@ -7,8 +7,13 @@ import { iconButton } from "./ui.js";
 
 const compare = (a, b) => (typeof a === "string" || typeof b === "string" ? compareText(a, b) : (a ?? -Infinity) - (b ?? -Infinity));
 
-/** Words go from A to Z and quantities from less to more. */
-const wayName = (column, rows, descending) => (rows.some((row) => typeof column.sort(row) === "string") ? (descending ? t("de la Z a la A") : t("de la A a la Z")) : descending ? t("de mayor a menor") : t("de menor a mayor"));
+/** Words go from A to Z, dates from the oldest and quantities from less to more. */
+function wayName(column, rows, descending) {
+  const words = rows.map((row) => column.sort(row)).filter((value) => typeof value === "string");
+  if (words.length === 0) return descending ? t("de mayor a menor") : t("de menor a mayor");
+  if (words.every((word) => /^\d{4}-\d\d-\d\d/.test(word))) return descending ? t("primero lo más nuevo") : t("primero lo más viejo");
+  return descending ? t("de la Z a la A") : t("de la A a la Z");
+}
 
 /**
  * `columns`: {key, label, cell(row), sort(row), num, header, className, hidden (name for screen readers only),
@@ -36,7 +41,7 @@ export function dataTable({ caption, columns, rows, state, count, sizes = [10, 2
         h("table", { class: "list-table" }, h("caption", { class: "sr-only" }, caption),
           h("thead", null, h("tr", null, columns.map((item) => h("th", { scope: "col", class: [item.num && "num", item.extra && "is-extra", item.wide && "is-wide"], "aria-sort": item.sort && item.key === state.sort ? (state.descending ? "descending" : "ascending") : undefined },
             item.hidden ? h("span", { class: "sr-only" }, item.label)
-              : item.sort ? h("button", { type: "button", class: "sort-btn", data: { focusKey: `sort-${item.key}` }, on: { click: () => { Object.assign(state, { descending: item.key === state.sort ? !state.descending : Boolean(item.num), sort: item.key, page: 0 }); draw(`sort-${item.key}`); } } }, item.label, icon("down", 14))
+              : item.sort ? h("button", { type: "button", class: "sort-btn", data: { focusKey: `sort-${item.key}` }, on: { click: () => { Object.assign(state, { descending: item.key === state.sort ? !state.descending : Boolean(item.num), sort: item.key, page: 0 }); draw(`sort-${item.key}`); } } }, item.num ? [icon("down", 14), item.label] : [item.label, icon("down", 14)])
               : item.label)))),
           h("tbody", null, shown.map((row) => h("tr", null, columns.map((item) => item.header
             ? h("th", { scope: "row", class: item.className }, item.cell(row))

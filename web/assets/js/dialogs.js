@@ -128,7 +128,7 @@ export function confirmDialog({ title, message, points = [], confirmLabel, busyL
         } catch (error) {
           if (error.name !== "ApiError") throw error;
           errors.append(notice("bad", error.message));
-          if (isStale(error)) onStale?.();
+          if (isStale(error)) onStale?.(error);
           return;
         } finally {
           busy = false;

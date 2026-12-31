@@ -174,7 +174,7 @@ export function createForm({ fields, layout, submitLabel, busyLabel = t("Guardan
       baseline = snapshot(fields);
     } catch (error) {
       if (error.name !== "ApiError") throw error;
-      if (isStale(error)) onStale?.();
+      if (isStale(error)) onStale?.(error);
       const known = Object.keys(error.fields).filter((name) => fields.some((field) => field.name === name));
       if (known.length > 0 && known.length === Object.keys(error.fields).length) form.showErrors(error.fields);
       else form.showErrors(error.fields, error.message);

@@ -1,6 +1,7 @@
 """What is kept about a person or a company, as plain data (GDPR, articles 15 and 20)."""
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 
+from app.crud.audit import record
 from app.models import (
     Account, Announcement, Area, AuditEntry, Branch, Company, CoverAnswer, CoverRequest, DaySettings, Employee, Lock, Notification, PublishedShift, PushSubscription, Role, ScheduleVersion,
     SetupGuide, Shift, TimeEntry, TimeOffRequest,
@@ -17,36 +18,43 @@ def _row(row, *without):
 def _rows(query, *without):
     return [_row(row, *without) for row in query]
 
-def _time(query):
-    return [{**_row(entry), "breaks": _rows(entry.breaks, "id", "entry_id")} for entry in query.order_by(TimeEntry.id)]
+def _time(query, *without):
+    return [{**_row(entry, *without), "breaks": _rows(entry.breaks, "id", "entry_id")} for entry in query.options(selectinload(TimeEntry.breaks)).order_by(TimeEntry.id)]
 
-def export_employee(db: Session, employee: Employee, by_themselves: bool = False):
+def _cover(request: CoverRequest):
+    return {"date": request.date, "start": request.start_date_time, "end": request.end_date_time, "area": request.area_name}
+
+def export_employee(db: Session, account: Account, employee: Employee, by_themselves: bool = False):
     """
     If they download it themselves, without what the company has not told them yet (drafts and the notes of managers)
     nor their pay and preferences, which the portal never shows. The copy says so, and the manager can give them the complete one.
     """
-    account = employee.account
+    who, account = account, employee.account
     published = db.query(PublishedShift).join(ScheduleVersion).filter(ScheduleVersion.is_current, PublishedShift.employee_id == employee.id)
     data = {
         "employee": _row(employee, *(INTERNAL if by_themselves else [])),
         "roles": [{"role": role.name, "area": role.area.name} for role in employee.roles],
         "account": _row(account) if account else None,
         "published_shifts": _rows(published.order_by(PublishedShift.date), "role_id"),
-        "absences": _rows(db.query(Lock).filter(Lock.employee_id == employee.id).order_by(Lock.locked_date), *(["note"] if by_themselves else [])),
+        "absences": _rows(db.query(Lock).filter(Lock.employee_id == employee.id).order_by(Lock.locked_date), *(["note", "reason_before"] if by_themselves else [])),
         "requests": _rows(db.query(TimeOffRequest).filter(TimeOffRequest.employee_id == employee.id).order_by(TimeOffRequest.id)),
         "notifications": _rows(db.query(Notification).filter(Notification.account_id == account.id).order_by(Notification.id)) if account else [],
     }
-    data["worked_time"] = _time(db.query(TimeEntry).filter(TimeEntry.employee_id == employee.id))
+    data["worked_time"] = _time(db.query(TimeEntry).filter(TimeEntry.employee_id == employee.id), *(["note", "approved_by_id"] if by_themselves else []))
     data["cover_answers"] = [
-        {**_row(answer), "date": request.date, "start": request.start_date_time, "end": request.end_date_time, "area": request.area_name}
+        {**_row(answer), **_cover(request)}
         for answer, request in db.query(CoverAnswer, CoverRequest).join(CoverAnswer.request).filter(CoverAnswer.employee_id == employee.id).order_by(CoverAnswer.id)
     ]
+    data["shifts_not_worked"] = [{**_cover(request), "status": request.status} for request in db.query(CoverRequest).filter(CoverRequest.absent_id == employee.id).order_by(CoverRequest.id)]
+    data["shifts_covered"] = [_cover(request) for request in db.query(CoverRequest).filter(CoverRequest.covered_by_id == employee.id).order_by(CoverRequest.id)]
     data["devices_with_notices"] = _rows(db.query(PushSubscription).filter(PushSubscription.account_id == account.id)) if account else []
     if by_themselves:
         data["not_included"] = "Pay, preferences, drafts and internal notes. The company can give you the complete copy."
     else:
         data["bonuses"] = _rows(employee.bonuses)
         data["shifts"] = _rows(db.query(Shift).filter(Shift.employee_id == employee.id).order_by(Shift.date))
+    record(db, who, "employee.exported", employee.id)
+    db.commit()
     return data
 
 def export_company(db: Session, account: Account):
@@ -56,7 +64,7 @@ def export_company(db: Session, account: Account):
     employees = db.query(Employee.id).filter(Employee.branch_id.in_(branches))
     versions = db.query(ScheduleVersion.id).filter(ScheduleVersion.branch_id.in_(branches))
     company_areas = db.query(Area).filter(Area.id.in_(areas)).order_by(Area.id).all()
-    return {
+    data = {
         "company": _row(db.get(Company, company_id)),
         "accounts": _rows(db.query(Account).filter(Account.company_id == company_id).order_by(Account.id)),
         "branches": _rows(db.query(Branch).filter(Branch.company_id == company_id).order_by(Branch.id)),
@@ -72,9 +80,13 @@ def export_company(db: Session, account: Account):
         "worked_time": _time(db.query(TimeEntry).filter(TimeEntry.branch_id.in_(branches))),
         "cover_requests": [
             {**_row(request), "answers": _rows(request.answers, "id", "request_id")}
-            for request in db.query(CoverRequest).filter(CoverRequest.branch_id.in_(branches)).order_by(CoverRequest.id)
+            for request in db.query(CoverRequest).filter(CoverRequest.branch_id.in_(branches)).options(selectinload(CoverRequest.answers)).order_by(CoverRequest.id)
         ],
         "announcements": _rows(db.query(Announcement).filter(Announcement.branch_id.in_(branches)).order_by(Announcement.id)),
         "setup_guides": _rows(db.query(SetupGuide).filter(SetupGuide.branch_id.in_(branches)).order_by(SetupGuide.branch_id)),
         "activity": _rows(db.query(AuditEntry).filter(AuditEntry.company_id == company_id).order_by(AuditEntry.id)),
     }
+    if account.id:  # the console of the server records it in its own way
+        record(db, account, "company.exported", company_id)
+        db.commit()
+    return data

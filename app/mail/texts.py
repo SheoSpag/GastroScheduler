@@ -54,7 +54,7 @@ TEXTS = {
         ),
         "it": (
             "Scegli una nuova password",
-            "Qualcuno ha chiesto di cambiare la password del tuo account GastroScheduler. Il link funziona una sola volta, per {minutes} minuti.\n\nSe non sei stato tu, ignora questo messaggio: la tua password non cambia.",
+            "Qualcuno ha chiesto di cambiare la password del tuo account GastroScheduler. Il link funziona una sola volta, per {minutes} minuti.\n\nSe non l'hai chiesto tu, ignora questo messaggio: la tua password non cambia.",
             "Scegli una password",
         ),
     },
@@ -135,7 +135,7 @@ TEXTS = {
         ),
         "it": (
             "L'email del tuo account è cambiata",
-            "L'account GastroScheduler che usava questo indirizzo ora ne usa un altro. Se non sei stato tu, avvisa subito chi gestisce la tua azienda.",
+            "L'account GastroScheduler che usava questo indirizzo ora ne usa un altro. Se non l'hai fatto tu, avvisa subito chi gestisce la tua azienda.",
             None,
         ),
     },
@@ -189,7 +189,7 @@ TEXTS = {
         ),
         "it": (
             "La password del tuo account è cambiata",
-            "La password del tuo account GastroScheduler è stata cambiata e tutte le sessioni sono state chiuse. Se non sei stato tu, chiedi una nuova password dalla pagina di accesso.",
+            "La password del tuo account GastroScheduler è stata cambiata e tutte le sessioni sono state chiuse. Se non l'hai fatto tu, chiedi una nuova password dalla pagina di accesso.",
             "Apri GastroScheduler",
         ),
     },
@@ -346,7 +346,7 @@ TEXTS = {
         ),
         "tr": (
             "{day} tarihinde bir vardiyayı üstlenebilir misiniz?",
-            "{company} işletmesinde bir vardiya için birine ihtiyaç var: {area}, {day}, {from_time} - {to_time}. Uygulamayı açıp gelip gelemeyeceğinizi yazın. Evet demek henüz onay değildir: size haber verilecek.",
+            "{company} işletmesinde bir vardiya için birine ihtiyaç var: {area}, {day}, {from_time} - {to_time}. Uygulamayı açıp gelip gelemeyeceğinizi belirtin. Evet demek henüz onay değildir: size haber verilecek.",
             "Cevapla",
         ),
         "it": (
@@ -385,27 +385,27 @@ TEXTS = {
     "cover_closed": {
         "es": (
             "Ya no hace falta cubrir el turno del {day}",
-            "El turno de {area} del {day} de {from_time} a {to_time} en {company} ya está resuelto. No hace falta que vayas. ¡Gracias igual!",
+            "El turno de {area} del {day} de {from_time} a {to_time} en {company} ya no hace falta cubrirlo. No hace falta que vayas. ¡Gracias igual!",
             None,
         ),
         "en": (
             "The shift on {day} no longer needs to be covered",
-            "The {area} shift on {day} from {from_time} to {to_time} at {company} is sorted out. You do not need to come. Thank you anyway!",
+            "The {area} shift on {day} from {from_time} to {to_time} at {company} no longer needs to be covered. You do not need to come. Thank you anyway!",
             None,
         ),
         "de": (
-            "Die Schicht am {day} ist schon geklärt",
-            "Die Schicht {area} am {day} von {from_time} bis {to_time} bei {company} ist geklärt. Du musst nicht kommen. Trotzdem danke!",
+            "Die Schicht am {day} muss nicht mehr übernommen werden",
+            "Die Schicht {area} am {day} von {from_time} bis {to_time} bei {company} muss nicht mehr übernommen werden. Du musst nicht kommen. Trotzdem danke!",
             None,
         ),
         "tr": (
             "{day} tarihli vardiya için artık birine gerek yok",
-            "{company} işletmesindeki {area} vardiyası ({day}, {from_time} - {to_time}) çözüldü. Gelmenize gerek yok. Yine de teşekkürler!",
+            "{company} işletmesindeki {area} vardiyası ({day}, {from_time} - {to_time}) için artık birine gerek yok. Gelmenize gerek yok. Yine de teşekkürler!",
             None,
         ),
         "it": (
             "Il turno del {day} non è più da coprire",
-            "Il turno di {area} del {day} dalle {from_time} alle {to_time} da {company} è sistemato. Non serve che tu venga. Grazie lo stesso!",
+            "Il turno di {area} del {day} dalle {from_time} alle {to_time} da {company} non è più da coprire. Non serve che tu venga. Grazie lo stesso!",
             None,
         ),
     },

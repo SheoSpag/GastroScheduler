@@ -12,7 +12,9 @@ class Absence(BaseModel):
     lock_reason: Optional[LockReason] = LockReason.WISH
     note: Optional[Note] = None
     request_id: Optional[Id] = None  # only to put back one that came from a request
-    missed_minutes: Annotated[Optional[int], Field(ge=0, le=1440)] = None  # and the hours of a shift that somebody else covered
+    # and what was noted when they did not come
+    missed_minutes: Annotated[Optional[int], Field(ge=0, le=1440)] = None
+    reason_before: Optional[LockReason] = None
 
 class AbsenceDay(BaseModel):
     employee_id: Id

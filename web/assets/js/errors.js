@@ -97,6 +97,7 @@ export const EXACT = {
   "You have not started working": t("Todavía no marcaste la entrada."),
   "You are already on a break": t("Ya estás en pausa."),
   "You are not on a break": t("La pausa ya había terminado."),
+  "There are too many breaks in this day": t("Ya hay demasiadas pausas en este día. Avisale a tu encargado."),
   "The time clock is not in use in this branch": t("Esta sucursal no usa el fichaje."),
   "Say first where the branch is, or which its network is": t("Antes de activarlo, guardá dónde está la sucursal o cuál es su red."),
   "A place needs its latitude and its longitude": t("Falta la latitud o la longitud del lugar."),

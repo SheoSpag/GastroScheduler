@@ -8,7 +8,7 @@ from app.schemas.common import Id
 class CoverAsk(BaseModel):
     version: int  # of the shift that was seen
     is_sick: bool  # otherwise, for another reason
-    employee_ids: Annotated[List[Id], Field(min_length=1, max_length=200)]
+    employee_ids: Annotated[List[Id], Field(max_length=200)]  # nobody: it is only noted that they do not come
 
 class CoverConfirm(BaseModel):
     employee_id: Id

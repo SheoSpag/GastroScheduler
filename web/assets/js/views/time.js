@@ -2,14 +2,14 @@
 import { get, patch, post } from "../api.js";
 import { styleAreas, NO_AREA } from "../area-style.js";
 import { download, toCsv } from "../csv.js";
-import { fetchBranch, fetchShifts } from "../data.js";
+import { fetchBranch, fetchShifts, sinceMonday } from "../data.js";
 import { addDays, dateTimeAt, isIsoDate, lastOfMonth, minutesFrom, mondayOf, monthOf, now, shortDate, timeToMinutes, today } from "../dates.js";
 import { confirmDialog, openDialog } from "../dialogs.js";
 import { h, replace } from "../dom.js";
 import { createForm, selectField, textField } from "../forms.js";
-import { byName, duration } from "../format.js";
+import { byName, duration, sentence } from "../format.js";
 import { breakMinutes } from "../hours.js";
-import { number, t, tn } from "../i18n.js";
+import { inside, number, t, tn } from "../i18n.js";
 import { icon } from "../icons.js";
 import { link, rewrite } from "../router.js";
 import { currentBranch, isOwner, store } from "../store.js";
@@ -22,6 +22,8 @@ const LOOK_BACK = 61; // days: what the server gives at a time
 const DAY = 1440;
 const time = (moment) => moment?.slice(11, 16) ?? "";
 const PROOFS = { location: t("Cerca de la sucursal"), network: t("Red del trabajo"), nothing: t("Sin comprobar"), manager: t("La cargó un encargado") };
+/** How the arrival was marked, and the leave if it was another way. */
+const howMarked = (entry) => (!entry.end_proof || entry.end_proof === entry.start_proof ? PROOFS[entry.start_proof] : t("Entrada: {start}. Salida: {end}", { start: inside(PROOFS[entry.start_proof]), end: inside(PROOFS[entry.end_proof]) }));
 const signed = (minutes) => (Math.abs(minutes) < 1 ? t("Igual") : `${minutes > 0 ? "+" : "−"}${duration(Math.abs(minutes))}`);
 const counts = (entry) => entry.review !== "rejected" && entry.minutes !== null;
 const sum = (items, read) => items.reduce((total, item) => total + read(item), 0);
@@ -44,7 +46,7 @@ export function mount(main, { params, signal }) {
   const read = async (abort) => {
     const [from, to] = range();
     const [branch, shifts, period, recent] = await Promise.all([
-      fetchBranch(branchId, abort), fetchShifts(branchId, from, to, abort), get(`/branch/${branchId}/time?from=${from}&to=${to}`, { signal: abort }), get(`/branch/${branchId}/time?from=${addDays(today(), -LOOK_BACK)}&to=${today()}`, { signal: abort }),
+      fetchBranch(branchId, abort, { since: sinceMonday() }), fetchShifts(branchId, from, to, abort), get(`/branch/${branchId}/time?from=${from}&to=${to}`, { signal: abort }), get(`/branch/${branchId}/time?from=${addDays(today(), -LOOK_BACK)}&to=${today()}`, { signal: abort }),
     ]);
     const waiting = new Map([...recent.entries, ...period.entries].filter((entry) => entry.review === "pending" && !entry.is_running).map((entry) => [entry.id, entry]));
     return { ...branch, shifts, ...period, open: [...waiting.values()].sort((a, b) => a.started_at.localeCompare(b.started_at)), running: recent.entries.filter((entry) => entry.is_running), people: new Map([...branch.employees, ...branch.former].map((person) => [person.id, person])), styles: styleAreas(branch.areas), roleOf: new Map(branch.roles.map((role) => [role.id, role])) };
@@ -95,13 +97,15 @@ export function mount(main, { params, signal }) {
           h("div", { class: "actions" }, entry.ended_at ? approve : button(t("Completar"), { kind: "primary", "data-focus-key": `ok-${entry.id}`, onClick: () => openTimeDialog({ data, branchId, entry, reload }) }),
             entry.ended_at && button(t("Corregir"), { "aria-label": t("Corregir la fichada de {name}", { name: nameOf(entry.employee_id) }), onClick: () => openTimeDialog({ data, branchId, entry, reload }) }),
             button(t("No aprobar"), { kind: "quiet-danger", "aria-label": t("No aprobar la fichada de {name}", { name: nameOf(entry.employee_id) }), onClick: async () => {
-              const done = await confirmDialog({ title: t("¿No aprobar esta fichada?"), message: t("{name}, {date}. No suma horas, y esa persona recibe un aviso.", { name: nameOf(entry.employee_id), date: shortDate(entry.date) }), confirmLabel: t("No aprobar"), danger: true, action: () => review(entry, "rejected"), onStale: reload });
+              const done = await confirmDialog({ title: t("¿No aprobar esta fichada?"), message: t("{name}, {date}. No suma horas, y esa persona recibe un aviso.", { name: nameOf(entry.employee_id), date: shortDate(entry.date) }), confirmLabel: t("No aprobar"), danger: true, action: () => review(entry, "rejected"), onStale: () => reload() });
               if (done) { toast(t("Listo, no suma horas.")); reload(); }
             } })));
       })), data.waiting > data.open.length && h("p", { class: "muted small" }, t("Hay más de hace más de dos meses: las ves eligiendo el mes.")));
   }
 
-  const whyWaiting = (entry) => (!entry.ended_at ? t("No marcó la salida.") : [entry.start_proof === "nothing" && t("La entrada, sin comprobar que estaba en la sucursal"), entry.end_proof === "nothing" && t("la salida, sin comprobar"), !entry.planned_start && t("sin turno publicado")].filter(Boolean).join(", ") || t("Hay que revisarla."));
+  /** The same as the server looks at: 12 hours in all, or 3 after the end of the shift. */
+  const isLate = (entry) => minutesFrom(entry.date, entry.ended_at) - minutesFrom(entry.date, entry.started_at) > 12 * 60 || (entry.planned_end && minutesFrom(entry.date, entry.ended_at) - minutesFrom(entry.date, entry.planned_end) > 3 * 60);
+  const whyWaiting = (entry) => (!entry.ended_at ? t("No marcó la salida.") : sentence([entry.start_proof === "nothing" && t("La entrada, sin comprobar que estaba en la sucursal"), entry.end_proof === "nothing" && t("la salida, sin comprobar"), !entry.planned_start && t("sin turno publicado")].filter(Boolean).join(", ")) || (isLate(entry) ? t("Marcó la salida mucho después de lo previsto. Fijate si la hora está bien.") : t("Hay que revisarla.")));
 
   function runningCard() {
     return h("section", { class: "card" }, h("h2", null, t("Trabajando ahora")), h("ul", { class: "now-list" }, data.running.map((entry) => {
@@ -140,7 +144,7 @@ export function mount(main, { params, signal }) {
       { key: "difference", label: t("Diferencia"), num: true, sort: (row) => row.difference, cell: (row) => h("span", { class: Math.abs(row.difference) >= 30 ? "text-warn" : "muted" }, signed(row.difference)) },
       { key: "sick", label: t("Enfermedad"), num: true, sort: (row) => row.sick, cell: (row) => cell(row.sick) },
       { key: "pending", label: t("Por aprobar"), num: true, extra: true, sort: (row) => row.pending, cell: (row) => (row.pending > 0 ? number(row.pending) : h("span", { class: "muted" }, "–")) },
-    ] }), h("p", { class: "muted small" }, t("Lo planificado y lo trabajado van sin las pausas. Lo planificado cuenta los turnos que ya terminaron, y lo trabajado incluye lo que falta aprobar.")));
+    ] }), h("p", { class: "muted small" }, t("Lo planificado y lo trabajado van sin las pausas. Lo planificado cuenta los turnos que ya terminaron, y lo trabajado incluye lo que falta aprobar."), rows.some((row) => row.sick > 0) && ` ${t("La enfermedad cuenta los turnos publicados de esos días, con la pausa si se paga.")}`));
   }
 
   function daysTable() {
@@ -156,7 +160,7 @@ export function mount(main, { params, signal }) {
         { key: "planned", label: t("Planificado"), extra: true, cell: ({ entry }) => (entry?.planned_start ? `${time(entry.planned_start)} – ${time(entry.planned_end)}` : h("span", { class: "muted" }, entry ? t("Sin turno") : "–")) },
         { key: "real", label: t("Trabajado"), cell: ({ entry, item }) => (entry ? h("span", null, `${time(entry.started_at)} – ${time(entry.ended_at) || "…"}`, entry.break_minutes > 0 && h("span", { class: "cell-sub" }, t("{rested} de pausa", { rested: duration(entry.break_minutes) })), entry.missing_break && h("span", { class: "cell-sub text-warn" }, t("Le faltó pausa"))) : item.lock_reason === "sick" ? t("Enfermedad") : t("No vino")) },
         { key: "minutes", label: t("Horas"), num: true, sort: ({ entry, item }) => entry?.minutes ?? item?.minutes ?? 0, cell: ({ entry, item }) => (item ? h("span", { class: "muted" }, duration(item.minutes)) : entry.minutes === null ? "–" : h("strong", { class: entry.review === "rejected" && "is-struck" }, duration(entry.minutes))) },
-        { key: "state", label: t("Estado"), cell: ({ entry }) => entry && h("span", null, entry.is_running ? status("info", t("Trabajando"), "clock") : entry.review === "pending" ? status("warn", t("Por aprobar"), "clock") : entry.review === "rejected" ? status("plain", t("No aprobada"), "close") : status("good", t("Bien"), "check"), h("span", { class: "cell-sub" }, PROOFS[entry.start_proof]), entry.note && h("span", { class: "cell-sub" }, entry.note)) },
+        { key: "state", label: t("Estado"), cell: ({ entry }) => entry && h("span", null, entry.is_running ? status("info", t("Trabajando"), "clock") : entry.review === "pending" ? status("warn", t("Por aprobar"), "clock") : entry.review === "rejected" ? status("plain", t("No aprobada"), "close") : entry.missing_break ? status("warn", t("Revisar"), "alert") : status("good", t("Bien"), "check"), h("span", { class: "cell-sub" }, howMarked(entry)), entry.note && h("span", { class: "cell-sub" }, entry.note)) },
         { key: "edit", label: t("Acciones"), hidden: true, className: "row-actions", cell: ({ id, entry }) => entry && iconButton(t("Corregir las horas de {name}, {date}", { name: nameOf(id), date: shortDate(entry.date) }), "edit", () => openTimeDialog({ data, branchId, entry, reload }), { "data-focus-key": `edit-${entry.id}` }) },
       ] }));
   }
@@ -166,7 +170,7 @@ export function mount(main, { params, signal }) {
     const rows = [[t("Fecha"), t("Persona"), t("Entrada planificada"), t("Salida planificada"), t("Entrada"), t("Salida"), t("Pausa (min)"), t("Horas"), t("Tipo"), t("Estado"), t("Cómo se marcó"), t("Nota")]];
     const all = [...data.entries.map((entry) => ({ order: entry.started_at, entry })), ...data.missed.map((item) => ({ order: item.date, item }))].sort((a, b) => a.order.localeCompare(b.order));
     for (const { entry, item } of all) {
-      rows.push(entry ? [entry.date, nameOf(entry.employee_id), time(entry.planned_start), time(entry.planned_end), time(entry.started_at), time(entry.ended_at), entry.break_minutes, entry.minutes === null ? "" : entry.minutes / 60, t("Trabajo"), entry.is_running ? t("Trabajando") : { fine: t("Bien"), pending: t("Por aprobar"), rejected: t("No aprobada") }[entry.review], PROOFS[entry.start_proof], entry.note ?? ""]
+      rows.push(entry ? [entry.date, nameOf(entry.employee_id), time(entry.planned_start), time(entry.planned_end), time(entry.started_at), time(entry.ended_at), entry.break_minutes, entry.minutes === null ? "" : entry.minutes / 60, t("Trabajo"), entry.is_running ? t("Trabajando") : { fine: t("Bien"), pending: t("Por aprobar"), rejected: t("No aprobada") }[entry.review], howMarked(entry), entry.note ?? ""]
         : [item.date, nameOf(item.employee_id), "", "", "", "", "", item.minutes / 60, item.lock_reason === "sick" ? t("Enfermedad") : t("No vino"), "", "", ""]);
     }
     download(`${t("horas")}-${from}-${to}.csv`, toCsv(rows));
@@ -219,7 +223,8 @@ function openTimeDialog({ data, branchId, entry, reload }) {
   };
 
   const form = createForm({
-    fields: [...(entry ? [] : [person]), date, from, to, breaks, note], foot: "dialog-foot", submitLabel: entry ? t("Guardar") : t("Agregar horas"), onStale: reload,
+    fields: [...(entry ? [] : [person]), date, from, to, breaks, note], foot: "dialog-foot", submitLabel: entry ? t("Guardar") : t("Agregar horas"),
+    onStale: (error) => { dialog.close({ force: true }); toast(error.message, "bad"); reload(); },
     layout: [entry && h("p", null, h("strong", null, data.people.get(entry.employee_id)?.name), entry.planned_start && h("span", { class: "cell-sub" }, t("Turno de {from} a {to}", { from: time(entry.planned_start), to: time(entry.planned_end) }))), !entry && person.el, date.el, h("div", { class: "field-row" }, from.el, to.el), breaks.el, note.el,
       h("p", { class: "muted small" }, entry ? t("Si cambiás la hora, esa persona recibe un aviso.") : t("Esa persona recibe un aviso y las ve en su app."))],
     validate: (values) => ({

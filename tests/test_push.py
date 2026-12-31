@@ -95,12 +95,21 @@ def test_a_browser_can_read_it_and_knows_who_sends_it(portal, db, posts):
 @pytest.mark.parametrize("endpoint", [
     "http://fcm.googleapis.com/x", "https://localhost/x", "https://169.254.169.254/latest", "https://fcm.googleapis.com.evil.com/x", "https://evil.com/fcm.googleapis.com",
     "https://user@fcm.googleapis.com/x", "https://fcm.googleapis.com:8443/x", "https://push.apple.com.evil.com/", "file:///etc/passwd", "https://[::1", "",
+    "https://127.0.0.1\\.push.apple.com/x", "https://evil.com\\@web.push.apple.com/x", "https://evil.com%2f.push.apple.com/x", "https://evil.com#.push.apple.com/x",
+    "https://evil.com?.push.apple.com/x", "https://evil.com\t.push.apple.com/x", "https://web.push.apple.com /x", "https://web.push.apple.com/x\r\nHost: evil.com", "https://.push.apple.com/x",
+    "HTTPS://web.push.apple.com\n/x", "https://web.push.apple.com", "https://web.push.apple.com/a\\b", "https://évil.push.apple.com/x",
 ])
 def test_it_only_writes_to_the_companies_of_the_browsers(portal, posts, endpoint):
     assert portal.post("/auth/push", json={**Browser().data, "endpoint": endpoint}).status_code == 422
     with pytest.raises(push.Gone):
         push.send(endpoint, "", "", {})
     assert posts.sent == []
+
+@pytest.mark.parametrize("endpoint", [
+    ENDPOINT, "https://fcm.googleapis.com:443/wp/a:b-c_d%3D", "https://updates.push.services.mozilla.com/wpush/v2/gAAA=", "https://web.push.apple.com/QE~x", "https://wns2-par02p.notify.windows.com/w/?token=BQ%2f%3d&x=1",
+])
+def test_the_addresses_that_browsers_give(endpoint):
+    assert push.is_known_service(endpoint)
 
 def test_what_is_not_a_key(portal, posts):
     for wrong in ({"public_key": "abc"}, {"public_key": "B" * 87}, {"secret": "abc"}):

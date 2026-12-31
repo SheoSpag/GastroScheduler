@@ -19,13 +19,14 @@ function first() {
 
 let lang = first();
 let texts = {};
+let missing = null; // the language whose file did not arrive
 export const language = () => lang;
 export const locale = () => LOCALES[lang];
 
 /** Before anything else is loaded. Without its file, the application still works in Spanish. */
 export async function loadLanguage() {
   if (lang !== "es") {
-    try { texts = (await import(`./lang/${lang}.js`)).default; } catch { lang = "es"; }
+    try { texts = (await import(`./lang/${lang}.js`)).default; } catch { missing = lang; lang = "es"; }
   }
   document.documentElement.lang = lang === "es" ? "es-AR" : lang;
 }
@@ -33,9 +34,10 @@ export async function loadLanguage() {
 /**
  * Opens the page again in that language, unless it is already the one. It answers whether the page is going away: then
  * nothing else should be done. `chosen`: somebody has just asked for it here, so it counts more than the one of the account.
+ * `own`: it is only the one of the account. If its file did not arrive, opening the page again and again would not help.
  */
-export function useLanguage(code, { chosen = false } = {}) {
-  if (!known(code)) return false;
+export function useLanguage(code, { chosen = false, own = false } = {}) {
+  if (!known(code) || (own && code === missing)) return false;
   try {
     if (chosen) sessionStorage.setItem(CHOSEN, code);
     if (code === lang) return false;

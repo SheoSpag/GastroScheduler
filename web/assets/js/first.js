@@ -74,7 +74,8 @@
   };
 
   const saved = read();
-  screen = location.hash;
+  // The link of an invitation is a key: it is not written down.
+  screen = /[?&]token=/.test(location.hash) ? null : location.hash;
   timer = setTimeout(finish, LISTEN);
   // What comes after somebody touches something belongs to another screen.
   for (const name of ["pointerdown", "keydown"]) addEventListener(name, finish, { once: true, capture: true });

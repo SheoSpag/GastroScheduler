@@ -56,11 +56,25 @@ async function loadScreens(me) {
   try {
     screens = await (planning ? import("./views/for-managers.js") : import("./views/for-employees.js"));
   } catch {
+    // With connection, these files are of a newer version than the ones that this page opened with.
+    if (await get("/auth/config").then(() => true, () => false) && reloadOnce()) await new Promise(() => {});
     throw new ApiError(0, null); // the connection was lost in the middle
   }
+  try { sessionStorage.removeItem(RELOADED); } catch { /* private mode */ }
+}
+const RELOADED = "gs-reloaded";
+function reloadOnce() {
+  try {
+    if (sessionStorage.getItem(RELOADED)) return false;
+    sessionStorage.setItem(RELOADED, "1");
+    if (!sessionStorage.getItem(RELOADED)) return false;
+  } catch { return false; } // private mode: it would never end
+  location.reload();
+  return true;
 }
 /** The screen first: the bell uses what that one has read. */
-const pulseAfter = () => setTimeout(() => screens?.refreshPulse?.(), 60);
+let pulseTimer = 0;
+const pulseAfter = () => { clearTimeout(pulseTimer); pulseTimer = setTimeout(() => screens?.refreshPulse?.(), 60); };
 
 /** The owner of a company that has nothing yet starts with the guide. */
 const home = () => (isEmployee() ? "/mis-turnos" : isOwner() && store.branches.length === 0 ? "/guia" : "/panel");
@@ -89,12 +103,17 @@ export function updateBranches(branches) {
 export async function enter(me, asked = null) {
   const chosen = takeChosen();
   if (chosen && chosen !== me.language) me = await patch("/auth/preferences", { language: chosen }).catch(() => me);
-  if (useLanguage(me.language)) await new Promise(() => {});
+  if (useLanguage(me.language, { own: true })) await new Promise(() => {});
   startSession(me);
   resumePush().catch(() => {}); // it is tried again the next time
   const readBranches = async () => (me.must_change_password ? null : (me.role !== "employee" && await asked) || fetchBranches(me));
-  const [branches] = await Promise.all([readBranches(), loadScreens(me)]);
-  if (branches) updateBranches(branches);
+  try {
+    const [branches] = await Promise.all([readBranches(), loadScreens(me)]);
+    if (branches) updateBranches(branches);
+  } catch (error) {
+    clearSession(); // without its screens nobody is in
+    throw error;
+  }
 }
 
 /** Mounts the current screen again from scratch. */
@@ -131,7 +150,7 @@ async function compareSession() {
     setLeaveGuard(null);
     closeAllDialogs();
     if (me.id !== before.id) clearSession();
-    if (me.id !== before.id && useLanguage(me.language)) return;
+    if (me.id !== before.id && useLanguage(me.language, { own: true })) return;
     startSession(me);
     setBranches(branches);
     frame = null;

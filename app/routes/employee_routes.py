@@ -71,4 +71,4 @@ def remove_employee_access(employee_id: PathId, account: CurrentAccount, db: DB)
 @router.get("/{employee_id}/export")
 def export_employee(employee_id: PathId, account: CurrentAccount, db: DB):
     """What is kept about one person, for when they ask for it."""
-    return export(db, employees.get_employee(db, account, employee_id))
+    return export(db, account, employees.get_employee(db, account, employee_id))

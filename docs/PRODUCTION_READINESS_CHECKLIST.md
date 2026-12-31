@@ -4,7 +4,7 @@
 
 **The software is ready for an assisted pilot with one restaurant. The operation is not until the section [Before the first customer](#before-the-first-customer) is complete.** It is not a *production candidate*, because it has never been installed on a real server, and it cannot be called *production verified* without that.
 
-Last review: 30 December 2026, branch `mejoras-revision-1`.
+Last review: 31 December 2026, branch `mejoras-revision-2`.
 
 ## The acceptance criteria
 
@@ -12,7 +12,7 @@ Last review: 30 December 2026, branch `mejoras-revision-1`.
 |---|---|---|
 | **Technical** | | |
 | No P0 or P1 open in the code | ✔ verified | [audit](PRODUCTION_AUDIT.md) |
-| Critical tests pass | ✔ verified | [772 of 772](TESTING_REPORT.md) |
+| Critical tests pass | ✔ verified | [918 of 918](TESTING_REPORT.md) |
 | What existed still works | ✔ verified | the 383 earlier tests, and the scenario on three browsers |
 | Migrations | ✔ verified | on PostgreSQL 17, also from an old database and going back one version |
 | Reproducible builds | ◐ not verified outside | versions with hashes and images by digest. The image has never been built |
@@ -29,7 +29,10 @@ Last review: 30 December 2026, branch `mejoras-revision-1`.
 | Managers plan, correct and publish | ✔ verified | end to end |
 | Employees see their shifts on a phone | ✔ verified | end to end; not on a real iPhone |
 | The assistant of the guide | ◐ not verified outside | tried with a simulated Claude and with the real one, with invented restaurants, not with real owners. Without a key it is switched off and the guide works the same |
-| Notices | ◐ not verified outside | tried with a simulated mail server, not with a real provider |
+| Notices by email and on the telephone | ◐ not verified outside | tried with a simulated mail server and simulated notices, not with a real provider nor a real telephone |
+| Time clock by place or network | ◐ not verified outside | end to end with an invented place. A real telephone needs HTTPS |
+| Covering an absence | ✔ verified | end to end |
+| Five languages | ◐ not verified outside | no text is missing nor breaks a screen. No native speaker has read them |
 | **Commercial** | | |
 | How to start with a customer | ✔ written | [business](SAAS_READINESS.md) |
 | Subscription | ✔ verified, by console | trial, active, past due, cancelled, expired, suspended |
@@ -65,13 +68,14 @@ Last review: 30 December 2026, branch `mejoras-revision-1`.
 - [ ] Restore from the off-site copy, with the stored private key, on an **empty new server** — date, and how long it took:
 - [ ] A real email arrives in three different providers — date:
 - [ ] The monitors warn when it is stopped — date:
-- [ ] The portal on a real iPhone and a real Android — date:
+- [ ] The portal on a real iPhone and a real Android: marking the hours at the door and outside, and a notice that arrives with the screen locked (on an iPhone, after adding it to the home screen) — date:
 
 **With the restaurant, before signing**
 
 - [ ] Nobody works two shifts on the same day, or it is built first
-- [ ] The managers read Spanish
-- [ ] They know that it is not a record of hours, nor guarantees that a week is legal
+- [ ] Somebody of the team has read the application in each language that they are going to use
+- [ ] They know that it does not guarantee that a week is legal, nor that the record of hours is enough for the law ([what to ask](GDPR_AND_LEGAL_READINESS.md#the-time-clock-the-notices-on-the-phone-and-covering-absences))
+- [ ] If there is a works council, it has agreed to the time clock before it is turned on
 - [ ] They know that up to 24 h can be lost
 - [ ] A week that they already worked was planned, and they would have used it
 
@@ -82,7 +86,6 @@ Last review: 30 December 2026, branch `mejoras-revision-1`.
 - [ ] Second factor for owners
 - [ ] Payments
 - [ ] Test by an external company
-- [ ] Interface of managers in German, if they are the customers
 
 ## By stage of the work
 

@@ -55,8 +55,8 @@ class Account(Base):
 
     @property
     def clock_enabled(self) -> bool:
-        """Whether they mark when they start and finish."""
-        return bool(self.employee and self.employee.branch.clock_enabled)
+        """Whether they mark when they start and finish. If it is turned off halfway, whoever is working can still leave."""
+        return bool(self.employee and (self.employee.branch.clock_enabled or self.employee.is_working))
 
     @property
     def has_email(self) -> bool:

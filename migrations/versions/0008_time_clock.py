@@ -8,6 +8,7 @@ Revises: 0007
 """
 from alembic import op
 import sqlalchemy as sa
+from sqlalchemy.dialects import postgresql
 
 revision = "0008"
 down_revision = "0007"
@@ -30,6 +31,7 @@ def upgrade():
     op.add_column("branch", sa.Column("clock_networks", sa.JSON))
     op.create_check_constraint("ck_branch_clock", "branch", "clock_radius BETWEEN 25 AND 1000 AND (latitude IS NULL) = (longitude IS NULL)")
     op.add_column("lock", sa.Column("missed_minutes", sa.Integer))
+    op.add_column("lock", sa.Column("reason_before", postgresql.ENUM(name="lockreason", create_type=False)))
 
     op.create_table(
         "time_entry",
@@ -94,6 +96,7 @@ def upgrade():
         _id(),
         sa.Column("answer", sa.String),
         sa.Column("answered_at", sa.DateTime),
+        sa.Column("is_told", sa.Boolean, nullable=False, server_default=sa.false()),
         _to("cover_request", "request_id", "CASCADE", nullable=False),
         _to("employee", "employee_id", "CASCADE", nullable=False),
         sa.UniqueConstraint("request_id", "employee_id", name="cover_answer_request_id_employee_id_key"),
@@ -128,6 +131,7 @@ def upgrade():
 def downgrade():
     for table in ("push", "push_subscription", "cover_answer", "cover_request", "time_break", "time_entry"):
         op.drop_table(table)
+    op.drop_column("lock", "reason_before")
     op.drop_column("lock", "missed_minutes")
     op.drop_constraint("ck_branch_clock", "branch")
     for column in ("clock_networks", "clock_radius", "longitude", "latitude", "clock_enabled"):

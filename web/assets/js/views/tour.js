@@ -1,7 +1,7 @@
 // The short tour over the real screens, after setting up a branch or for whoever has just been invited to run one.
 // A card says what to do here and goes on to the next screen. Everything that it does not talk about is out of focus.
 import { post } from "../api.js";
-import { fetchBranch } from "../data.js";
+import { fetchBranch, sinceMonday } from "../data.js";
 import { addDays, mondayOf, today } from "../dates.js";
 import { h, replace } from "../dom.js";
 import { list } from "../format.js";
@@ -21,7 +21,7 @@ const people = (data) => data?.employees.filter((person) => person.role_ids.leng
 
 /** `target`: what it points at on that screen. `ready`: before it, going on is the second option. */
 const STEPS = [
-  { path: "/panel", title: (data) => (data?.areas.length ? t("Listo: así quedó tu sucursal") : t("Un recorrido corto")), text: (data) => [
+  { path: "/panel", title: (data) => (data?.areas.length ? t("Listo: tu sucursal ya está armada") : t("Un recorrido corto")), text: (data) => [
     data?.areas.length > 0 && t("{rea} ({areas}) y {puesto}.", { rea: tn(data.areas.length, "{n} área", "{n} áreas"), areas: list(data.areas.map((area) => area.name)), puesto: tn(data.roles.length, "{n} puesto", "{n} puestos") }), t("En tres pantallas te mostramos dónde se cambia y cómo sale la primera semana.")].filter(Boolean).join(" ") },
   { path: "/ajustes", params: { seccion: "horarios" }, target: ".settings-nav", title: () => t("Dónde se cambia todo"), text: () => t("Acá están el horario, las áreas con sus puestos y las reglas de los turnos. Cuánta gente hace falta a cada hora se cambia en Planificador.") },
   { path: "/equipo", target: '[data-focus-key="add"]', title: (data) => (people(data) > 0 ? tn(people(data), "Ya tenés {n} persona", "Ya tenés {n} personas") : t("Sumá a la primera persona")),
@@ -40,6 +40,7 @@ let watcher = null;
 let marked = null;
 let timer = 0;
 let veil = null; // {el, hole, changing, frame}
+let returning = false; // the tour itself changed the screen: whoever uses the keyboard goes on from the card
 
 const read = () => { try { return Math.min(STEPS.length - 1, Math.max(0, Number(localStorage.getItem(KEY())) || 0)); } catch { return 0; } };
 const keep = (step) => { try { if (step === null) localStorage.removeItem(KEY()); else localStorage.setItem(KEY(), String(step)); } catch { /* private mode: it starts again */ } };
@@ -145,8 +146,12 @@ function mark() {
 /** After each change of screen. */
 export function showTour() {
   if (!isActive()) return removeTour();
-  if (!card) step = read();
+  const isNew = !card;
+  if (isNew) step = read();
   draw();
+  const focused = document.activeElement;
+  if (returning || (isNew && (!focused || focused === document.body || focused.tagName === "H1"))) card.focus({ preventScroll: true });
+  returning = false;
   mark();
   showVeil();
   refresh();
@@ -162,7 +167,7 @@ export function tourWrote() {
 async function refresh() {
   const branchId = store.branchId;
   try {
-    const next = await fetchBranch(branchId);
+    const next = await fetchBranch(branchId, undefined, { since: sinceMonday() });
     if (!card || store.branchId !== branchId) return;
     data = next;
     draw();
@@ -178,8 +183,23 @@ function go(next) {
   const to = { ...paramsOf(STEPS[step]), sucursal: store.branches.length > 1 ? store.branchId : null };
   draw();
   card.focus({ preventScroll: true });
-  if (parseHash().path === path) mark(); else navigate(path, to);
+  if (parseHash().path === path) return mark();
+  returning = true;
+  navigate(path, to);
 }
+
+/** Until the next time that the application is opened. */
+function close() {
+  const inside = card?.contains(document.activeElement);
+  hidden = true;
+  removeTour();
+  if (inside) document.querySelector("main h1")?.focus({ preventScroll: true });
+}
+document.addEventListener("keydown", (event) => {
+  if (!card || event.key !== "Escape" || event.defaultPrevented || event.isComposing || document.querySelector("dialog[open]") || event.target.closest?.("input, textarea, select")) return;
+  event.preventDefault();
+  close();
+});
 
 async function finish() {
   try {
@@ -207,10 +227,10 @@ function draw() {
     document.documentElement.classList.add("has-tour");
   } else if (!card.isConnected) document.getElementById("app").append(card);
   replace(card,
-    h("div", { class: "tour-head" }, h("p", { class: "muted small" }, t("Recorrido, {step} de {n}", { step: step + 1, n: STEPS.length })), iconButton(t("Cerrar por ahora: sigue la próxima vez que entres"), "close", () => { hidden = true; removeTour(); })),
+    h("div", { class: "tour-head" }, h("p", { class: "muted small" }, t("Recorrido, {step} de {n}", { step: step + 1, n: STEPS.length })), iconButton(t("Cerrar por ahora: sigue la próxima vez que entres"), "close", close)),
     h("h2", null, now.title(data)), h("p", { "aria-live": "polite" }, now.text(data)),
     h("div", { class: "actions" },
-      !here ? h("a", { class: "btn btn-primary", href: link(now.path, paramsOf(now)), data: { focusKey: "tour-here" } }, t("Ir a esa pantalla")) : [
+      !here ? h("a", { class: "btn btn-primary", href: link(now.path, paramsOf(now)), data: { focusKey: "tour-here" }, on: { click: () => { returning = true; } } }, t("Ir a esa pantalla")) : [
         now.run && button(now.action(data), { kind: ready ? "plain" : "primary", "data-focus-key": "tour-do", onClick: now.run }),
         !last && button(ready ? t("Siguiente") : t("Más tarde"), { kind: ready ? "primary" : "plain", "data-focus-key": "tour-next", onClick: () => go(step + 1) }),
         last && button(t("Terminar"), { kind: "primary", "data-focus-key": "tour-end", onClick: finish })],

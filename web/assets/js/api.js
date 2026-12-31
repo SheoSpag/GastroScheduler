@@ -14,7 +14,7 @@ export class ApiError extends Error {
 }
 
 /** Somebody else deleted or changed it: what is on screen is old. */
-export const isStale = (error) => error.status === 404 || /^Someone else has just changed this|^The request was already answered/.test(error.code);
+export const isStale = (error) => error.status === 404 || /^Someone else has just changed this|^The request was already answered|^This shift no longer needs to be covered/.test(error.code);
 
 export const isAbort = (error) => error?.name === "AbortError";
 
@@ -42,7 +42,7 @@ export async function request(method, path, { body, signal, quiet401 = false, si
     response ??= await fetch(path, { method, headers, signal, credentials: "same-origin", cache: "no-store", body: body === undefined ? undefined : JSON.stringify(body) });
     const text = response.status === 204 ? "" : await response.text();
     if (text) {
-      try { data = JSON.parse(text); } catch { data = null; }
+      try { data = JSON.parse(text); } catch { data = undefined; }
     }
   } catch (error) {
     if (isAbort(error)) throw error;
@@ -53,9 +53,11 @@ export async function request(method, path, { body, signal, quiet401 = false, si
 
   if (response.ok) {
     if (changes && !path.startsWith("/auth/")) listeners.written();
+    // Half an answer, or the page of a network that asks to sign in first: it is not what was asked for.
+    if (data === undefined) throw new ApiError(0, null);
     return data;
   }
-  const error = new ApiError(response.status, data, response.headers.get("Retry-After"));
+  const error = new ApiError(response.status, data ?? null, response.headers.get("Retry-After"));
   if (response.status === 401 && !quiet401) listeners.unauthorized();
   if (response.status === 403 && error.code === "You must change your password first") listeners.passwordChange();
   // The branch was deleted, the manager was moved, or another tab entered with another account.

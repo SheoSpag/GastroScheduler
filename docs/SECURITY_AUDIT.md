@@ -32,7 +32,7 @@ Two independent audits: one of the code as it was, and one of the new version, w
 | Formulas in the CSV (12) | harmless |
 | Bodies over 1 MB, very deep JSON, enormous numbers, `NaN`, paths with `..` | clean 4xx |
 | False `X-Forwarded-For`, unknown `Host` | ignored, refused |
-| A computer that several people use | nothing on the screen nor in the browser after logging out |
+| A computer that several people use | nothing on the screen after logging out, and nothing in the browser about the team or the shifts. Preferences and the language stay ([list](../web/README.md#what-stays-in-the-browser)) |
 | Packages | `pip-audit`: no known vulnerabilities. It is repeated in every change and every week |
 
 ## OWASP Top 10 (2021)

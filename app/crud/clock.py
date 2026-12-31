@@ -19,7 +19,7 @@ from app.db.errors import commit_unique
 from app.exceptions.customError import CustomError
 from app.models import Account, Branch, Employee, Lock, PublishedShift, ScheduleVersion, TimeBreak, TimeEntry
 from app.models.clock import BY_MANAGER, FINE, LOCATION, NETWORK, NOTHING, PENDING, REJECTED
-from app.schemas.clock import ClockSettings, Position, TimeEntryCreate, TimeEntryUpdate
+from app.schemas.clock import MAX_BREAKS, ClockSettings, Position, TimeEntryCreate, TimeEntryUpdate
 from app.utils.clock import now as local_now, to_local, to_utc, utcnow
 from app.utils.shift_rules import break_minutes
 
@@ -30,6 +30,8 @@ WORST_ACCURACY = 200
 EARLY = timedelta(hours=2)  # how long before a shift somebody can start it
 FORGOTTEN = timedelta(hours=16)  # nobody works this long: they left without saying it
 MAX_ENTRY = timedelta(hours=24)
+LATE, LONG = timedelta(hours=3), timedelta(hours=12)  # after the end of the shift, or in all: they may have forgotten to say it
+REAL_BREAK = 15  # minutes. A shorter one is not a break for the law (in Germany, ArbZG 4)
 MAX_AHEAD = timedelta(minutes=5)
 
 RUNNING = "You have already started working"
@@ -119,6 +121,12 @@ def _next_shift(db: Session, account: Account):
         PublishedShift.start_date_time <= moment + EARLY, PublishedShift.end_date_time > moment,
     ).order_by(PublishedShift.start_date_time).first()
 
+def _works_later_today(db: Session, account: Account) -> bool:
+    moment = local_now(account.company)
+    return db.query(PublishedShift).join(PublishedShift.version).filter(
+        ScheduleVersion.is_current, PublishedShift.employee_id == account.employee_id, PublishedShift.date == moment.date(), PublishedShift.start_date_time > moment,
+    ).first() is not None
+
 def _open_entry(db: Session, account: Account):
     """The one that is running, without those that were forgotten. The row of the employee must be locked."""
     entry = _running(db, account.employee_id)
@@ -129,15 +137,17 @@ def _open_entry(db: Session, account: Account):
     return entry
 
 def get_own_clock(db: Session, account: Account):
-    branch = account.employee.branch
     entry = _running(db, account.employee_id)
     if entry and entry.started_at < utcnow() - FORGOTTEN:
         entry = None
+    branch = entry.branch if entry else account.employee.branch  # whoever changes branch halfway leaves where they started
     shift = None if entry else _next_shift(db, account)
+    is_early = not entry and not shift and _works_later_today(db, account)
     return {
         "enabled": branch.clock_enabled, "by_location": branch.latitude is not None, "by_network": bool(branch.clock_networks), "now": local_now(account.company),
         "entry": entry and describe(entry, account.company),
         "shift": shift and {"start_date_time": shift.start_date_time, "end_date_time": shift.end_date_time, "area": shift.area_name, "role": shift.role_name},
+        "is_early": is_early,
     }
 
 def _with_the_clock(db: Session, account: Account):
@@ -177,6 +187,8 @@ def start_break(db: Session, account: Account):
     entry = _own_running(db, account)
     if entry.breaks and entry.breaks[-1].ended_at is None:
         raise CustomError(status.HTTP_409_CONFLICT, "You are already on a break")
+    if len(entry.breaks) >= MAX_BREAKS:
+        raise CustomError(status.HTTP_409_CONFLICT, "There are too many breaks in this day")
     entry.breaks.append(TimeBreak(started_at=utcnow()))
     return _changed(db, account, entry, "time.break_started")
 
@@ -193,9 +205,10 @@ def end_work(db: Session, account: Account, position: Position, address: str):
     entry.ended_at, entry.is_running, entry.end_proof = utcnow(), False, proof
     if entry.breaks and entry.breaks[-1].ended_at is None:
         entry.breaks[-1].ended_at = entry.ended_at
-    if proof == NOTHING:
+    is_odd = entry.ended_at - entry.started_at > LONG or (entry.planned_end and to_local(account.company, entry.ended_at) > entry.planned_end + LATE)
+    if proof == NOTHING or is_odd or _overlaps(db, entry):
         entry.review = PENDING
-    return _changed(db, account, entry, "time.ended")
+    return {**_changed(db, account, entry, "time.ended"), "has_to_be_approved": entry.review == PENDING}
 
 def _changed(db: Session, account: Account, entry: TimeEntry, action: str):
     entry.version += 1
@@ -222,11 +235,12 @@ def describe(entry: TimeEntry, company):
     breaks = [{"started_at": to_local(company, item.started_at), "ended_at": item.ended_at and to_local(company, item.ended_at)} for item in entry.breaks]
     rested = sum(((item.ended_at - item.started_at) for item in entry.breaks if item.ended_at), timedelta())
     present = _minutes(entry.ended_at - entry.started_at) if entry.ended_at else None
+    real_breaks = sum(length for item in entry.breaks if item.ended_at and (length := _minutes(item.ended_at - item.started_at)) >= REAL_BREAK)
     return {
         "id": entry.id, "employee_id": entry.employee_id, "date": entry.date, "version": entry.version, "is_running": entry.is_running,
         "started_at": to_local(company, entry.started_at), "ended_at": entry.ended_at and to_local(company, entry.ended_at), "breaks": breaks,
         "minutes": present and max(0, present - _minutes(rested)), "break_minutes": _minutes(rested),
-        "missing_break": present is not None and _minutes(rested) < break_minutes(present, entry.employee.is_minor),
+        "missing_break": present is not None and real_breaks < break_minutes(present, entry.employee.is_minor),
         "planned_start": entry.planned_start, "planned_end": entry.planned_end, "start_proof": entry.start_proof, "end_proof": entry.end_proof,
         "review": entry.review, "note": entry.note,
     }
@@ -274,16 +288,27 @@ def _set_times(company, entry: TimeEntry, start: datetime | None, end: datetime 
             raise CustomError(status.HTTP_422_UNPROCESSABLE_CONTENT, "Breaks must be inside the time worked, one after another")
         before = item.ended_at or latest
 
-def _check_free(db: Session, entry: TimeEntry):
+def _overlaps(db: Session, entry: TimeEntry) -> bool:
     """Nobody is twice at work at the same time."""
     others = db.query(TimeEntry).filter(TimeEntry.employee_id == entry.employee_id, TimeEntry.id != entry.id, TimeEntry.review != REJECTED)
     others = others.filter(TimeEntry.started_at < (entry.ended_at or utcnow()), TimeEntry.started_at > entry.started_at - MAX_ENTRY)
-    if any((other.ended_at or (utcnow() if other.is_running else other.started_at)) > entry.started_at for other in others):
+    return any((other.ended_at or (utcnow() if other.is_running else other.started_at)) > entry.started_at for other in others)
+
+def _check_free(db: Session, entry: TimeEntry):
+    if _overlaps(db, entry):
         raise CustomError(status.HTTP_409_CONFLICT, "That person already has hours saved at that time")
 
 def _in_audit(company, entry: TimeEntry):
     times = {"start": to_local(company, entry.started_at).isoformat(timespec="minutes"), "end": entry.ended_at and to_local(company, entry.ended_at).isoformat(timespec="minutes")}
     return {**times, "breaks": _minutes(sum(((item.ended_at - item.started_at) for item in entry.breaks if item.ended_at), timedelta())), "review": entry.review}
+
+def _set_plan(db: Session, entry: TimeEntry, start: datetime, end: datetime):
+    """What they were going to work then. In local time."""
+    shift = db.query(PublishedShift).join(PublishedShift.version).filter(
+        ScheduleVersion.is_current, PublishedShift.employee_id == entry.employee_id, PublishedShift.start_date_time < end, PublishedShift.end_date_time > start,
+    ).order_by(PublishedShift.start_date_time).first()
+    entry.date = shift.date if shift else start.date()
+    entry.planned_start, entry.planned_end = shift and shift.start_date_time, shift and shift.end_date_time
 
 def create_time(db: Session, account: Account, branch_id: int, data: TimeEntryCreate):
     """For who could not mark it. It is approved, because a manager writes it."""
@@ -293,14 +318,10 @@ def create_time(db: Session, account: Account, branch_id: int, data: TimeEntryCr
         raise CustomError(status.HTTP_409_CONFLICT, "The employee is of another branch")
     lock_row(db, employee)
     entry = TimeEntry(
-        employee_id=employee.id, branch_id=branch_id, date=data.started_at.date(), is_running=False, start_proof=BY_MANAGER,
+        employee_id=employee.id, branch_id=branch_id, is_running=False, start_proof=BY_MANAGER,
         review=FINE, approved_at=utcnow(), approved_by_id=account.id, note=data.note or None,
     )
-    shift = db.query(PublishedShift).join(PublishedShift.version).filter(
-        ScheduleVersion.is_current, PublishedShift.employee_id == employee.id, PublishedShift.start_date_time < data.ended_at, PublishedShift.end_date_time > data.started_at,
-    ).order_by(PublishedShift.start_date_time).first()
-    if shift:
-        entry.date, entry.planned_start, entry.planned_end = shift.date, shift.start_date_time, shift.end_date_time
+    _set_plan(db, entry, data.started_at, data.ended_at)
     _set_times(account.company, entry, data.started_at, data.ended_at, data.breaks)
     _check_free(db, entry)
     entry.employee = employee
@@ -312,32 +333,37 @@ def create_time(db: Session, account: Account, branch_id: int, data: TimeEntryCr
     return describe(entry, account.company)
 
 def update_time(db: Session, account: Account, entry_id: int, data: TimeEntryUpdate):
-    """Correcting it, approving it or rejecting it. The person is told if what they had marked changes."""
+    """
+    Correcting it, approving it or rejecting it. Whoever writes the hours approves them; a note alone decides
+    nothing. The person is told if what they had marked changes, or if it stops counting or counts again.
+    """
     entry = get_visible(db, account, TimeEntry, entry_id)
     lock_row(db, entry.employee)
     entry = lock_row(db, entry)
     if data.version != entry.version:
         raise CustomError(status.HTTP_409_CONFLICT, "Someone else has just changed this. Reload and try again")
     before = _in_audit(account.company, entry)
-    changes = data.model_fields_set
-    if "note" in changes:
+    if "note" in data.model_fields_set:
         entry.note = data.note or None
-    if data.started_at or data.ended_at or data.breaks is not None:
+    has_times = bool(data.started_at or data.ended_at or data.breaks is not None)
+    if has_times:
+        day = to_local(account.company, entry.started_at).date()
         _set_times(account.company, entry, data.started_at, data.ended_at, data.breaks)
+        if data.started_at and data.started_at.date() != day:
+            _set_plan(db, entry, data.started_at, to_local(account.company, entry.ended_at or utcnow()))
     if data.review == REJECTED:
         entry.review, entry.is_running = REJECTED, False
-    elif not entry.is_running:
-        if not entry.ended_at:
+    elif data.review or has_times:
+        if not entry.is_running and not entry.ended_at:
             raise CustomError(status.HTTP_422_UNPROCESSABLE_CONTENT, "Say first when that person left")
         _check_free(db, entry)
         entry.review = FINE
-    elif data.review:
-        entry.review = FINE
-    entry.approved_at, entry.approved_by_id = utcnow(), account.id
+    if data.review or has_times:
+        entry.approved_at, entry.approved_by_id = utcnow(), account.id
     entry.version += 1
     after = _in_audit(account.company, entry)
     record(db, account, "time.updated", entry.employee_id, entry_id=entry.id, before=before, after=after)
-    if any(before[key] != after[key] for key in ("start", "end", "breaks")) or (after["review"] == REJECTED != before["review"]):
+    if any(before[key] != after[key] for key in ("start", "end", "breaks")) or (after["review"] == REJECTED) != (before["review"] == REJECTED):
         notify(db, "time_changed", {entry.employee_id: {"date": entry.date.isoformat()}}, by_mail=False)
     db.commit()
     return describe(entry, account.company)

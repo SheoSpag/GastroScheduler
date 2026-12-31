@@ -50,6 +50,8 @@ export function clearSession() {
   store.week = null;
   store.pulse = null;
   store.generations.clear();
+  // Which alerts were seen names people by their number and says something of their hours.
+  try { for (const name of Object.keys(localStorage)) if (name.startsWith("gs-alerts-seen-")) localStorage.removeItem(name); } catch { /* private mode */ }
 }
 
 /** Elements with typed text that must survive the end of the session, each with the function that saves it. */
