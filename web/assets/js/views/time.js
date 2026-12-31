@@ -100,12 +100,20 @@ export function mount(main, { params, signal }) {
               const done = await confirmDialog({ title: t("¿No aprobar esta fichada?"), message: t("{name}, {date}. No suma horas, y esa persona recibe un aviso.", { name: nameOf(entry.employee_id), date: shortDate(entry.date) }), confirmLabel: t("No aprobar"), danger: true, action: () => review(entry, "rejected"), onStale: () => reload() });
               if (done) { toast(t("Listo, no suma horas.")); reload(); }
             } })));
-      })), data.waiting > data.open.length && h("p", { class: "muted small" }, t("Hay más de hace más de dos meses: las ves eligiendo el mes.")));
+      })), data.waiting > data.open.length && h("p", { class: "muted small" }, t("Hay otras de hace más de dos meses: elegí el mes para verlas.")));
   }
 
   /** The same as the server looks at: 12 hours in all, or 3 after the end of the shift. */
   const isLate = (entry) => minutesFrom(entry.date, entry.ended_at) - minutesFrom(entry.date, entry.started_at) > 12 * 60 || (entry.planned_end && minutesFrom(entry.date, entry.ended_at) - minutesFrom(entry.date, entry.planned_end) > 3 * 60);
-  const whyWaiting = (entry) => (!entry.ended_at ? t("No marcó la salida.") : sentence([entry.start_proof === "nothing" && t("La entrada, sin comprobar que estaba en la sucursal"), entry.end_proof === "nothing" && t("la salida, sin comprobar"), !entry.planned_start && t("sin turno publicado")].filter(Boolean).join(", ")) || (isLate(entry) ? t("Marcó la salida mucho después de lo previsto. Fijate si la hora está bien.") : t("Hay que revisarla.")));
+  const whyWaiting = (entry) => {
+    if (!entry.ended_at) return t("No marcó la salida.");
+    const reasons = [entry.start_proof === "nothing" && t("La entrada, sin comprobar que estaba en la sucursal"), entry.end_proof === "nothing" && t("la salida, sin comprobar"), !entry.planned_start && t("a esa hora no tenía un turno publicado")].filter(Boolean).map((reason) => `${sentence(reason)}.`);
+    if (isLate(entry)) reasons.push(t("Marcó la salida mucho después de lo previsto. Fijate si la hora está bien."));
+    return reasons.join(" ") || t("Hay que revisarla.");
+  };
+  /** The shift of that day, also when they arrived so early that it was not of that one. */
+  const plannedFor = (entry) => (entry.planned_start ? [entry.planned_start, entry.planned_end] : data.shifts.filter((shift) => shift.employee_id === entry.employee_id && shift.date === entry.date).map((shift) => [shift.start_date_time, shift.end_date_time])[0]);
+  const stateOf = (entry) => (entry.is_running ? ["info", t("Trabajando"), "clock"] : entry.review === "pending" ? ["warn", t("Por aprobar"), "clock"] : entry.review === "rejected" ? ["plain", t("No aprobada"), "close"] : entry.missing_break ? ["warn", t("Le faltó pausa"), "alert"] : ["good", t("Bien"), "check"]);
 
   function runningCard() {
     return h("section", { class: "card" }, h("h2", null, t("Trabajando ahora")), h("ul", { class: "now-list" }, data.running.map((entry) => {
@@ -157,10 +165,10 @@ export function mount(main, { params, signal }) {
       : dataTable({ caption: t("Horas día por día"), state: tables.dias, count: (n) => tn(n, "{n} día", "{n} días"), rows, columns: [
         { key: "name", label: t("Persona"), header: true, sort: (row) => nameOf(row.id), cell: (row) => who(row.id) },
         { key: "when", label: t("Día"), sort: (row) => row.when, cell: (row) => shortDate(row.date) },
-        { key: "planned", label: t("Planificado"), extra: true, cell: ({ entry }) => (entry?.planned_start ? `${time(entry.planned_start)} – ${time(entry.planned_end)}` : h("span", { class: "muted" }, entry ? t("Sin turno") : "–")) },
-        { key: "real", label: t("Trabajado"), cell: ({ entry, item }) => (entry ? h("span", null, `${time(entry.started_at)} – ${time(entry.ended_at) || "…"}`, entry.break_minutes > 0 && h("span", { class: "cell-sub" }, t("{rested} de pausa", { rested: duration(entry.break_minutes) })), entry.missing_break && h("span", { class: "cell-sub text-warn" }, t("Le faltó pausa"))) : item.lock_reason === "sick" ? t("Enfermedad") : t("No vino")) },
+        { key: "planned", label: t("Planificado"), extra: true, cell: ({ entry }) => (entry && plannedFor(entry) ? plannedFor(entry).map(time).join(" – ") : h("span", { class: "muted" }, entry ? t("Sin turno") : "–")) },
+        { key: "real", label: t("Trabajado"), cell: ({ entry, item }) => (entry ? h("span", null, `${time(entry.started_at)} – ${time(entry.ended_at) || "…"}`, entry.break_minutes > 0 && h("span", { class: "cell-sub" }, t("{rested} de pausa", { rested: duration(entry.break_minutes) })), entry.missing_break && entry.review === "pending" && h("span", { class: "cell-sub text-warn" }, t("Le faltó pausa"))) : item.lock_reason === "sick" ? t("Enfermedad") : t("No vino")) },
         { key: "minutes", label: t("Horas"), num: true, sort: ({ entry, item }) => entry?.minutes ?? item?.minutes ?? 0, cell: ({ entry, item }) => (item ? h("span", { class: "muted" }, duration(item.minutes)) : entry.minutes === null ? "–" : h("strong", { class: entry.review === "rejected" && "is-struck" }, duration(entry.minutes))) },
-        { key: "state", label: t("Estado"), cell: ({ entry }) => entry && h("span", null, entry.is_running ? status("info", t("Trabajando"), "clock") : entry.review === "pending" ? status("warn", t("Por aprobar"), "clock") : entry.review === "rejected" ? status("plain", t("No aprobada"), "close") : entry.missing_break ? status("warn", t("Revisar"), "alert") : status("good", t("Bien"), "check"), h("span", { class: "cell-sub" }, howMarked(entry)), entry.note && h("span", { class: "cell-sub" }, entry.note)) },
+        { key: "state", label: t("Estado"), cell: ({ entry }) => entry && h("span", null, status(...stateOf(entry)), h("span", { class: "cell-sub" }, howMarked(entry)), entry.note && h("span", { class: "cell-sub" }, entry.note)) },
         { key: "edit", label: t("Acciones"), hidden: true, className: "row-actions", cell: ({ id, entry }) => entry && iconButton(t("Corregir las horas de {name}, {date}", { name: nameOf(id), date: shortDate(entry.date) }), "edit", () => openTimeDialog({ data, branchId, entry, reload }), { "data-focus-key": `edit-${entry.id}` }) },
       ] }));
   }
@@ -170,7 +178,7 @@ export function mount(main, { params, signal }) {
     const rows = [[t("Fecha"), t("Persona"), t("Entrada planificada"), t("Salida planificada"), t("Entrada"), t("Salida"), t("Pausa (min)"), t("Horas"), t("Tipo"), t("Estado"), t("Cómo se marcó"), t("Nota")]];
     const all = [...data.entries.map((entry) => ({ order: entry.started_at, entry })), ...data.missed.map((item) => ({ order: item.date, item }))].sort((a, b) => a.order.localeCompare(b.order));
     for (const { entry, item } of all) {
-      rows.push(entry ? [entry.date, nameOf(entry.employee_id), time(entry.planned_start), time(entry.planned_end), time(entry.started_at), time(entry.ended_at), entry.break_minutes, entry.minutes === null ? "" : entry.minutes / 60, t("Trabajo"), entry.is_running ? t("Trabajando") : { fine: t("Bien"), pending: t("Por aprobar"), rejected: t("No aprobada") }[entry.review], howMarked(entry), entry.note ?? ""]
+      rows.push(entry ? [entry.date, nameOf(entry.employee_id), ...(plannedFor(entry) ?? [null, null]).map(time), time(entry.started_at), time(entry.ended_at), entry.break_minutes, counts(entry) ? entry.minutes / 60 : "", t("Trabajo"), entry.review === "pending" && entry.missing_break ? `${t("Por aprobar")}. ${t("Le faltó pausa")}` : stateOf(entry)[1], howMarked(entry), entry.note ?? ""]
         : [item.date, nameOf(item.employee_id), "", "", "", "", "", item.minutes / 60, item.lock_reason === "sick" ? t("Enfermedad") : t("No vino"), "", "", ""]);
     }
     download(`${t("horas")}-${from}-${to}.csv`, toCsv(rows));
@@ -188,7 +196,7 @@ function openTimeDialog({ data, branchId, entry, reload }) {
   const date = textField({ name: "date", label: t("Día"), type: "date", value: entry ? entry.started_at.slice(0, 10) : today(), max: today() });
   const from = textField({ name: "started_at", label: t("Entrada"), type: "time", value: time(entry?.started_at) });
   const to = textField({ name: "ended_at", label: t("Salida"), type: "time", value: time(entry?.ended_at), optional: entry?.is_running });
-  const note = textField({ name: "note", label: t("Nota"), optional: true, value: entry?.note ?? "", maxlength: 500, hint: t("La lee solo quien puede ver esta pantalla.") });
+  const note = textField({ name: "note", label: t("Nota"), optional: true, value: entry?.note ?? "", maxlength: 500, hint: t("Esa persona no la ve en la app, pero tiene derecho a pedir una copia.") });
 
   const finished = (entry?.breaks ?? []).filter((item) => item.ended_at);
   const list = h("div", { class: "stack" });
@@ -217,7 +225,7 @@ function openTimeDialog({ data, branchId, entry, reload }) {
     const end = values.ended_at ? after(start, values.ended_at) : null;
     return {
       started_at: dateTimeAt(values.date, start), ended_at: end === null ? null : dateTimeAt(values.date, end),
-      breaks: values.breaks.map(([a, b]) => { const first = after(start, a); return { started_at: dateTimeAt(values.date, first), ended_at: dateTimeAt(values.date, after(first, b)) }; }),
+      breaks: values.breaks.map(([a, b]) => { const first = after(start, a); return { started_at: dateTimeAt(values.date, first), ended_at: dateTimeAt(values.date, after(first, b)) }; }).sort((a, b) => a.started_at.localeCompare(b.started_at)),
       note: values.note.trim() || null,
     };
   };

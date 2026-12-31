@@ -3,7 +3,7 @@ from sqlalchemy.orm import Session
 
 from app.auth.scope import forbidden, get_visible, lock_branch, lock_row, visible
 from app.crud.account import end_sessions
-from app.crud.audit import forget_person, record
+from app.crud.audit import forget_people, record
 from app.crud.limits import MAX_EMPLOYEES, check_room
 from app.db.errors import commit_unique
 from app.exceptions.customError import CustomError
@@ -163,7 +163,7 @@ def delete_employee(db: Session, account: Account, employee_id: int):
 
     lost = db.query(Shift.id).filter(Shift.employee_id == employee_id).count()
     db.delete(searched_employee)
-    forget_person(db, account, employee_id)
+    forget_people(db, account, [employee_id])
     record(db, account, "employee.erased", employee_id, branch_id=searched_employee.branch_id, shifts_deleted=lost)
     db.commit()
     return searched_employee

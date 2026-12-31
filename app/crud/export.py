@@ -2,6 +2,7 @@
 from sqlalchemy.orm import Session, selectinload
 
 from app.crud.audit import record
+from app.crud.missed import still_missed
 from app.models import (
     Account, Announcement, Area, AuditEntry, Branch, Company, CoverAnswer, CoverRequest, DaySettings, Employee, Lock, Notification, PublishedShift, PushSubscription, Role, ScheduleVersion,
     SetupGuide, Shift, TimeEntry, TimeOffRequest,
@@ -24,6 +25,12 @@ def _time(query, *without):
 def _cover(request: CoverRequest):
     return {"date": request.date, "start": request.start_date_time, "end": request.end_date_time, "area": request.area_name}
 
+def _absences(db: Session, query, *hidden):
+    """With the hours that they did not work, as they are seen on every screen."""
+    locks = query.all()
+    left = still_missed(db, locks)
+    return [{**_row(lock, *hidden), "missed_minutes": left.get(lock.id)} for lock in locks]
+
 def export_employee(db: Session, account: Account, employee: Employee, by_themselves: bool = False):
     """
     If they download it themselves, without what the company has not told them yet (drafts and the notes of managers)
@@ -36,7 +43,7 @@ def export_employee(db: Session, account: Account, employee: Employee, by_themse
         "roles": [{"role": role.name, "area": role.area.name} for role in employee.roles],
         "account": _row(account) if account else None,
         "published_shifts": _rows(published.order_by(PublishedShift.date), "role_id"),
-        "absences": _rows(db.query(Lock).filter(Lock.employee_id == employee.id).order_by(Lock.locked_date), *(["note", "reason_before"] if by_themselves else [])),
+        "absences": _absences(db, db.query(Lock).filter(Lock.employee_id == employee.id).order_by(Lock.locked_date), *(["note", "reason_before"] if by_themselves else [])),
         "requests": _rows(db.query(TimeOffRequest).filter(TimeOffRequest.employee_id == employee.id).order_by(TimeOffRequest.id)),
         "notifications": _rows(db.query(Notification).filter(Notification.account_id == account.id).order_by(Notification.id)) if account else [],
     }
@@ -72,7 +79,7 @@ def export_company(db: Session, account: Account):
         "areas": [{**_row(area), "peaks": _rows(area.peaks)} for area in company_areas],
         "roles": _rows(db.query(Role).filter(Role.area_id.in_(areas)).order_by(Role.id)),
         "employees": [{**_row(employee), "role_ids": employee.role_ids, "bonuses": _rows(employee.bonuses)} for employee in db.query(Employee).filter(Employee.id.in_(employees)).order_by(Employee.id)],
-        "absences": _rows(db.query(Lock).filter(Lock.employee_id.in_(employees)).order_by(Lock.id)),
+        "absences": _absences(db, db.query(Lock).filter(Lock.employee_id.in_(employees)).order_by(Lock.id)),
         "requests": _rows(db.query(TimeOffRequest).filter(TimeOffRequest.employee_id.in_(employees)).order_by(TimeOffRequest.id)),
         "shifts": _rows(db.query(Shift).filter(Shift.employee_id.in_(employees)).order_by(Shift.id)),
         "schedule_versions": _rows(db.query(ScheduleVersion).filter(ScheduleVersion.id.in_(versions)).order_by(ScheduleVersion.id)),

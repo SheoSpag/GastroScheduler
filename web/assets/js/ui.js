@@ -47,7 +47,7 @@ export function weekPicker(monday, onChange, { withToday = true } = {}) {
       iconButton(t("Semana anterior"), "left", () => onChange(addDays(monday, -7)), { "data-focus-key": "prev" }),
       h("button", { type: "button", class: "week-pick-label", "aria-label": t("Semana del {week_label_long}. Elegir otra", { week_label_long: weekLabelLong(monday) }), data: { focusKey: "pick" }, on: { click: () => { input.value = monday; try { input.showPicker(); } catch { input.focus(); } } } }, icon("calendar", 16), weekLabel(monday), input),
       iconButton(t("Semana siguiente"), "right", () => onChange(addDays(monday, 7)), { "data-focus-key": "next" })),
-    withToday && button(t("Hoy"), { class: monday === current && "is-current", "data-focus-key": "today", "aria-label": t("Ir a la semana actual"), onClick: () => onChange(current) }));
+    withToday && button(t("Hoy"), { class: monday === current && "is-current", "data-focus-key": "today", "aria-label": t("Hoy: ir a la semana actual"), onClick: () => onChange(current) }));
 }
 
 export function monthPicker(month, onChange) {
@@ -57,7 +57,7 @@ export function monthPicker(month, onChange) {
       iconButton(t("Mes anterior"), "left", () => onChange(addMonths(month, -1)), { "data-focus-key": "prev" }),
       h("span", { class: "week-pick-label" }, sentence(monthLabel(month))),
       iconButton(t("Mes siguiente"), "right", () => onChange(addMonths(month, 1)), { "data-focus-key": "next" })),
-    button(t("Hoy"), { class: month === current && "is-current", "data-focus-key": "today", "aria-label": t("Ir al mes actual"), onClick: () => onChange(current) }));
+    button(t("Hoy"), { class: month === current && "is-current", "data-focus-key": "today", "aria-label": t("Hoy: ir al mes actual"), onClick: () => onChange(current) }));
 }
 
 export const cardHead = (title, extra) => h("div", { class: "card-head" }, h("h2", null, title), extra);

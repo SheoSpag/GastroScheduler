@@ -14,7 +14,7 @@ function first() {
   let saved = null;
   try { saved = localStorage.getItem(KEY); } catch { /* private mode */ }
   if (known(saved)) return saved;
-  return (navigator.languages ?? []).map((name) => name.slice(0, 2)).find(known) ?? "es";
+  return (navigator.languages ?? []).map((name) => name.slice(0, 2)).find(known) ?? "en"; // whoever reads none of these may read English
 }
 
 let lang = first();

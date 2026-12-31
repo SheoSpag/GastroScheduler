@@ -79,7 +79,7 @@ const ALWAYS = [
   { title: t("Los días bloqueados se respetan"), text: t("Quien está de vacaciones, con licencia o con un franco pedido no recibe turnos.") },
   { title: t("Cada persona en su puesto"), text: t("Solo trabaja en los puestos que le asignaste.") },
   { title: t("Dentro del horario"), text: t("Ningún turno pasa del horario del área ni del de la sucursal.") },
-  { title: t("La gente que pide cada área"), text: t("Al generar, cada área tiene su mínimo en todo momento. Si no alcanza, no se guarda nada y te mostramos en qué horas falta. Solo management puede quedar sin cubrir.") },
+  { title: t("La gente que pide cada área"), text: t("Al generar, cada área tiene su mínimo en todo momento. Si no alcanza, no se guarda nada y te mostramos en qué horas falta. Lo único que puede faltar es quien está a cargo del turno (management).") },
   { title: t("Las horas del contrato"), text: t("El planificador no pasa las horas de nadie ni agrega turnos de más. A mano podés, y te avisa al publicar.") },
   { title: t("La pausa que marca la ley"), text: t("30 minutos en turnos de más de 6 horas y 45 en los de más de 9. Con 16 o 17 años, 30 desde las 4 horas y media y 60 desde las 6.") },
   { title: t("Quienes tienen 16 o 17 años"), text: t("Trabajan solo entre las 6 y las 22, hasta 8 horas y con 12 de descanso. Sus turnos se cargan a mano.") },

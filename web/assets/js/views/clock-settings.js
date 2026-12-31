@@ -79,7 +79,7 @@ export function clockSection(content, { signal }) {
     drawMap();
     replace(content, h("section", { class: "panel is-narrow" }, form.el),
       h("section", { class: "panel is-narrow" }, h("h2", null, t("Cómo funciona")), h("ul", { class: "points" }, [
-        t("Se puede marcar desde poco antes del turno. Las horas quedan en Horas, junto a las planificadas."),
+        t("Se puede marcar desde dos horas antes del turno. Más temprano, o sin turno, lo tenés que aprobar vos. Las horas quedan en Horas, junto a las planificadas."),
         t("Si no anda ni la ubicación ni la red, la persona pide que le aprueben la hora y vos decidís."),
         t("Vos podés corregir o agregar horas a mano. Queda anotado quién lo hizo."),
         t("La ley alemana pide avisarle al equipo qué datos se guardan y para qué. Contales antes de activarlo."),

@@ -385,7 +385,7 @@ TEXTS = {
     "cover_closed": {
         "es": (
             "Ya no hace falta cubrir el turno del {day}",
-            "El turno de {area} del {day} de {from_time} a {to_time} en {company} ya no hace falta cubrirlo. No hace falta que vayas. ¡Gracias igual!",
+            "Ya no hace falta cubrir el turno de {area} del {day} de {from_time} a {to_time} en {company}. No tenés que ir. ¡Gracias igual!",
             None,
         ),
         "en": (

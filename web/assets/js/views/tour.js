@@ -49,7 +49,9 @@ let step = 0;
 const isActive = () => Boolean(store.me?.tour_pending && !hidden && currentBranch());
 
 /** From the beginning, whether or not it was seen before. */
-export function startTour() {
+let again = false; // it was already seen, and somebody wants to see it once more: it does not come back on its own
+export function startTour({ isAgain = false } = {}) {
+  again = isAgain;
   store.me.tour_pending = true;
   hidden = false;
   step = 0;
@@ -90,7 +92,7 @@ function showVeil() {
   if (veil) return;
   const el = h("div", { class: "tour-veil", "aria-hidden": "true", on: { click: () => card?.focus({ preventScroll: true }) } });
   document.getElementById("app").append(el);
-  veil = { el, key: null, of: null, until: 0, frame: 0 };
+  veil = { el, key: null, of: null, since: 0, frame: 0 };
   const follow = () => {
     if (!veil) return;
     veil.frame = requestAnimationFrame(follow);
@@ -103,10 +105,12 @@ function showVeil() {
     const of = wanted ? marked ?? "all" : null;
     if (of !== veil.of) {
       veil.of = of;
-      veil.until = el.classList.contains("is-on") ? performance.now() + FADE_MS : 0;
+      veil.since = performance.now();
       el.classList.remove("is-on");
     }
-    if (!of || performance.now() < veil.until) return;
+    // The hole only moves when nobody sees it. Asking for the opacity also makes the browser start from it.
+    const isOut = Number(getComputedStyle(el).opacity) < 0.02 || performance.now() - veil.since > 2 * FADE_MS;
+    if (!of || (!isOut && !el.classList.contains("is-on"))) return;
     const hole = of === "all" ? null : holeOf(of.getBoundingClientRect());
     const key = JSON.stringify([hole, innerWidth, innerHeight]);
     if (key !== veil.key) { veil.key = key; el.style.clipPath = cutOut(hole); }
@@ -227,7 +231,7 @@ function draw() {
     document.documentElement.classList.add("has-tour");
   } else if (!card.isConnected) document.getElementById("app").append(card);
   replace(card,
-    h("div", { class: "tour-head" }, h("p", { class: "muted small" }, t("Recorrido, {step} de {n}", { step: step + 1, n: STEPS.length })), iconButton(t("Cerrar por ahora: sigue la próxima vez que entres"), "close", close)),
+    h("div", { class: "tour-head" }, h("p", { class: "muted small" }, t("Recorrido, {step} de {n}", { step: step + 1, n: STEPS.length })), iconButton(again ? t("Cerrar") : t("Cerrar por ahora: sigue la próxima vez que entres"), "close", close)),
     h("h2", null, now.title(data)), h("p", { "aria-live": "polite" }, now.text(data)),
     h("div", { class: "actions" },
       !here ? h("a", { class: "btn btn-primary", href: link(now.path, paramsOf(now)), data: { focusKey: "tour-here" }, on: { click: () => { returning = true; } } }, t("Ir a esa pantalla")) : [

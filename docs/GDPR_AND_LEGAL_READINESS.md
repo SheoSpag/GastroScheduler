@@ -45,10 +45,10 @@ Not collected: date of birth, address, telephone, identity number, bank account,
 |---|---|
 | Access and copy (15, 20) | each employee downloads theirs from the portal; the owner, that of a person or of the whole company |
 | Correction (16) | the manager; each one their email and language |
-| Erasure (17) | deleting a person removes their data, leaves the published shifts without a name, and empties the details of what the record says about them (who did what and when stays). A company, from the console |
+| Erasure (17) | deleting a person, or the branch where they are, removes their data, leaves the published shifts without a name, and empties the details of what the record says about them, their shifts and what they covered (who did what and when stays). A company, from the console |
 | Limited time (5) | `retention_months` deletes shifts, absences, requests and versions every hour. **It comes switched off: the company chooses** |
 | Minimum data (5) | pay and email are optional; employees do not see drafts, pay nor reasons of others |
-| Access of the employee (15) | the copy that they download themselves leaves out their pay and their preferences, and says so. The complete one is downloaded by the manager, who gives it to them |
+| Access of the employee (15) | the copy that they download themselves leaves out their pay and their preferences, and says so. The one that the manager downloads has those too, and gives it to them. Neither has the record of activity nor the versions of a week that were replaced: if somebody asks for them, they have to be looked up |
 | Security (32) | [SECURITY_AUDIT.md](SECURITY_AUDIT.md) |
 | Record of who changes, and of who downloads the data of a person or of the company | *Actividad*, also of what the support does. Looking at a screen is not written down |
 | Links to privacy, imprint and terms | `PRIVACY_URL`, `IMPRINT_URL`, `TERMS_URL`, on the login page |

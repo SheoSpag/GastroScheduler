@@ -263,6 +263,33 @@ def test_no_more_than_fifty_breaks(portal, branch, at):  # noqa: F811
     entry = time_of(branch)["entries"][0]
     assert branch.patch("/time/1", json={"version": entry["version"], "breaks": entry["breaks"]}).status_code == 200
 
+def test_a_break_that_was_the_leave(portal, branch, at):  # noqa: F811
+    portal.post("/me/clock/start", json=NEAR)
+    at(f"{MONDAY}T14:00")
+    entry = portal.post("/me/clock/break").json()["entry"]
+    at(f"{MONDAY}T18:00")
+    fixed = branch.patch(f"/time/{entry['id']}", json={"version": entry["version"], "ended_at": f"{MONDAY}T14:00:00"})
+    assert (fixed.status_code, fixed.json()["breaks"], fixed.json()["minutes"]) == (200, [], 250)
+
+def test_after_leaving_nobody_asks_whether_they_have_arrived(portal, branch, at):  # noqa: F811
+    assert portal.get("/me/clock").json()["last"] is None
+    portal.post("/me/clock/start", json=NEAR)
+    at(f"{MONDAY}T15:50")
+    left = portal.post("/me/clock/end", json=NEAR).json()
+    assert left["shift"] and left["last"] == {"started_at": f"{MONDAY}T09:50:00", "ended_at": f"{MONDAY}T15:50:00"}
+    at(f"{MONDAY}T20:00")
+    assert portal.get("/me/clock").json()["last"]
+    at(f"{MONDAY}T23:59")
+    assert portal.get("/me/clock").json()["last"]
+    at("2027-01-05T06:00")
+    assert portal.get("/me/clock").json()["last"] is None
+
+def test_nobody_starts_a_hundred_times(portal, at):
+    for _ in range(20):
+        assert portal.post("/me/clock/start", json={"ask": True}).status_code == 200
+        assert portal.post("/me/clock/end", json={"ask": True}).status_code == 200
+    assert portal.post("/me/clock/start", json={"ask": True}).json() == {"error": "You have already started many times today"}
+
 def test_whoever_changes_branch_halfway_can_leave(portal, branch, db):  # noqa: F811
     portal.post("/me/clock/start", json=NEAR)
     branch.post("/branch/", json={"address": "Street 2", "company_id": 1})

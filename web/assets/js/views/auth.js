@@ -25,7 +25,7 @@ function layout(main, title, lead, choose, ...content) {
 
 const languages = () => h("div", { class: "auth-langs", role: "group", "aria-label": t("Idioma") }, LANGUAGES.map(([code, name]) => h("button", {
   type: "button", lang: code, "aria-pressed": code === language(), data: { focusKey: `lang-${code}` },
-  on: { click: () => { keepToken(); useLanguage(code, { chosen: true }); } },
+  on: { click: () => { keepToken(); keepEmail(); useLanguage(code, { chosen: true }); } },
 }, name)));
 
 /** The token of a link, while its screen is open: the page has to have it again if it opens in another language. */
@@ -33,6 +33,16 @@ const TOKEN = "gs-link";
 let kept = null;
 function keepToken() {
   if (kept) try { sessionStorage.setItem(TOKEN, JSON.stringify(kept)); } catch { /* private mode: the language cannot be changed either */ }
+}
+
+/** What was typed to get in, only while the page opens in another language. */
+const TYPED = "gs-typed-email";
+function keepEmail() {
+  const typed = document.querySelector('.auth-box input[name="email"]')?.value;
+  if (typed) try { sessionStorage.setItem(TYPED, typed); } catch { /* private mode */ }
+}
+function takeEmail() {
+  try { const typed = sessionStorage.getItem(TYPED) ?? ""; sessionStorage.removeItem(TYPED); return typed; } catch { return ""; }
 }
 
 /** Privacy, imprint and terms, if whoever runs the server has published them. */
@@ -70,7 +80,7 @@ export function login(main) {
   const { params } = parseHash();
   const extra = h("div", { "aria-live": "polite" });
   const form = createForm({
-    fields: [loginField(), textField({ name: "password", label: t("Contraseña"), type: "password", autocomplete: "current-password" })],
+    fields: [loginField(takeEmail()), textField({ name: "password", label: t("Contraseña"), type: "password", autocomplete: "current-password" })],
     submitLabel: t("Entrar"), busyLabel: t("Entrando…"),
     validate: (values) => ({ email: required(values.email, t("Escribí tu correo o tu usuario.")), password: required(values.password) }),
     async onSubmit(values) {

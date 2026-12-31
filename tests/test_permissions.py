@@ -86,6 +86,7 @@ REQUESTS = {
     ("GET", "/branch/{branch_id}/news"): (None, 200, 200),
     # The only shift ended long ago: see test_cover.py
     ("GET", "/shift/{shift_id}/cover"): (None, 200, 200),
+    ("DELETE", "/shift/{shift_id}/cover"): (None, 409, 409),
     ("POST", "/shift/{shift_id}/cover"): ({"version": 1, "is_sick": True, "employee_ids": [1]}, 409, 409),
     ("POST", "/cover/{cover_id}/confirm"): ({"employee_id": 1}, 409, 409),
     ("POST", "/cover/{cover_id}/cancel"): ({}, 409, 409),

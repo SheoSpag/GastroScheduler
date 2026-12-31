@@ -1,6 +1,6 @@
 // What an employee opens the application for: when they work next, and their week or their month.
 import { get } from "../api.js";
-import { addDays, addMonths, clock, dayNumber, isIsoDate, lastOfMonth, minutesFrom, mondayOf, monthOf, monthOfWeek, momentParts, now, today, weekDays, weekday } from "../dates.js";
+import { addDays, addMonths, clock, dayNumber, isIsoDate, lastOfMonth, minutesFrom, mondayOf, monthOf, monthOfWeek, momentParts, now, today, weekDays, weekLabel, weekday } from "../dates.js";
 import { h, replace } from "../dom.js";
 import { day, number, shortDay, t } from "../i18n.js";
 import { icon } from "../icons.js";
@@ -99,7 +99,7 @@ export function mount(main, { params, signal }) {
     const isMonth = view === "mes";
     const month = monthOfWeek(monday);
     const move = (n) => go({ monday: isMonth ? mondayOf(`${addMonths(month, n)}-04`) : addDays(monday, 7 * n) });
-    const label = isMonth ? upper(day(`${month}-01`, { month: "long", year: "numeric" })) : `${day(monday, { day: "numeric", month: "short" })} – ${day(addDays(monday, 6), { day: "numeric", month: "short", year: "numeric" })}`;
+    const label = isMonth ? upper(day(`${month}-01`, { month: "long", year: "numeric" })) : weekLabel(monday);
     replace(tools, segmented(t("Vista"), [{ id: "semana", label: t("Semana") }, { id: "mes", label: t("Mes") }], view, (id) => go({ view: id })),
       h("div", { class: "week-pick", role: "group", "aria-label": isMonth ? t("Mes") : t("Semana") },
         iconButton(isMonth ? t("Mes anterior") : t("Semana anterior"), "left", () => move(-1), { "data-focus-key": "prev" }),

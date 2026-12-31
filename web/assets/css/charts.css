@@ -25,7 +25,7 @@
 .chart-tip i { width: 0.75rem; height: 3px; border-radius: 2px; background: var(--c); }
 .chart-tip i.is-soft { background: var(--control); }
 .chart-tip strong { min-width: 3.2rem; }
-.chart-table > summary { width: fit-content; font-size: 0.8125rem; color: var(--link); cursor: pointer; }
+.chart-table > summary { width: fit-content; padding-block: 0.25rem; font-size: 0.8125rem; color: var(--link); cursor: pointer; }
 .chart-table-scroll { max-height: 18rem; margin-top: 0.4rem; overflow: auto; }
 
 /* Hours per person, against the contract */

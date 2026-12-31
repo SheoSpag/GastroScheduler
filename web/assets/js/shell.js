@@ -155,7 +155,7 @@ const helpItems = () => [
     t("Publicá la semana: quien tiene acceso a la app recibe un aviso y ve sus turnos. Para el resto, copiá el mensaje para el grupo o imprimí la hoja."),
     t("Si después alguien no viene, abrí su turno y elegí “No viene”: la app le pregunta a quienes pueden cubrirlo."),
   ], true) },
-  currentBranch() && { label: t("Recorrido por la app"), icon: "right", run: () => { startTour(); if (parseHash().path === "/panel") showTour(); else navigate("/panel"); } },
+  currentBranch() && { label: t("Recorrido por la app"), icon: "right", run: () => { startTour({ isAgain: !store.me.tour_pending }); if (parseHash().path === "/panel") showTour(); else navigate("/panel"); } },
   { label: t("Teclado y atajos"), icon: "info", run: () => helpDialog(t("Teclado y atajos"), [
     t("Ctrl + K abre la búsqueda desde cualquier pantalla."),
     t("En la grilla de Turnos, las flechas pasan de celda en celda e Inicio y Fin van a los extremos."),

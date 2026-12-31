@@ -61,7 +61,7 @@ export function coverCards({ signal, onSeen = () => {} }) {
       h("h2", null, icon(item.status === "confirmed" ? "check" : item.status === "closed" ? "info" : "team", 20), title),
       h("p", { class: "cover-when" }, h("strong", null, date), h("span", null, `${item.start_date_time.slice(11, 16)} – ${item.end_date_time.slice(11, 16)}`)),
       h("p", null, [item.role, item.area !== item.role && item.area].filter(Boolean).join(", "), h("span", { class: "cell-sub" }, item.branch)),
-      isOpen && item.answer === "yes" && h("p", { class: "muted" }, t("Todavía no es tu turno: tu encargado elige y te avisa.")),
+      isOpen && item.answer === "yes" && h("p", { class: "muted" }, t("Todavía no está confirmado: tu encargado elige y te avisa.")),
       item.status === "confirmed" && h("p", { class: "muted" }, t("Ya está en tu semana.")),
       item.status === "closed" && h("p", { class: "muted" }, t("Tu encargado ya no busca a nadie para este turno. Gracias por ofrecerte.")),
       isOpen ? h("div", { class: "actions" },

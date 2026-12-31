@@ -49,6 +49,11 @@ def ask_for_cover(shift_id: PathId, data: CoverAsk, account: CurrentAccount, db:
     limit_covers(account.company_id)
     return covers.ask_for_cover(db, account, shift_id, data.version, data.is_sick, data.employee_ids)
 
+@router.delete("/{shift_id}/cover", response_model=CoverOptions)
+def comes_after_all(shift_id: PathId, account: CurrentAccount, db: DB):
+    """It was noted that its person did not come, and they do."""
+    return covers.comes_after_all(db, account, shift_id)
+
 @router.delete("/{shift_id}", response_model=ShiftOut)
 def delete_shift(shift_id: PathId, account: CurrentAccount, db: DB):
     return shifts.delete_shift(db, account, shift_id)

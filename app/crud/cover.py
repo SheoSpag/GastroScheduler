@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session, joinedload, selectinload
 
 from app.auth.scope import get_visible, lock_branch, lock_row, not_found, visible
 from app.crud.audit import record
+from app.crud.missed import told_minutes
 from app.crud.notification import notify, tell
 from app.crud.shift import check_version, find_problems, in_audit, openings_of, validate_shift
 from app.db.errors import commit_unique
@@ -84,6 +85,12 @@ def close_stale(db: Session, branch_ids=None):
         if not _is_live(request, local_now(request.branch.company)):
             _close(db, request, CANCELLED)
 
+def close_of(db: Session, account: Account, employee_id: int, dates):
+    """Whoever was missing on those days is not any more: nobody has to cover them."""
+    for request in db.query(CoverRequest).filter(CoverRequest.status == OPEN, CoverRequest.absent_id == employee_id, CoverRequest.date.in_(dates)).order_by(CoverRequest.id).with_for_update(of=CoverRequest).all():
+        _close(db, request, CANCELLED)
+        record(db, account, "cover.cancelled", request.id, shift_id=request.shift_id)
+
 
 # What a manager does
 
@@ -139,7 +146,7 @@ def get_cover(db: Session, account: Account, shift_id: int):
             **who, "can_be_told": employee.access == "active", "week_hours": round(minutes / 60, 1),
             "contracted_hours": round(weekly_minutes(employee.monthly_hours) / 60, 1), "warning": warning,
         })
-    moment = local_now(account.company)
+    moment, noted = local_now(account.company), _noted(db, shift.employee_id, day)
     current = _loaded(db.query(CoverRequest)).filter(CoverRequest.shift_id == shift.id, CoverRequest.status == OPEN).first()
     return {
         "shift": {
@@ -147,6 +154,7 @@ def get_cover(db: Session, account: Account, shift_id: int):
             "area_name": role.area.name, "role_name": role.name or "", "employee_name": shift.employee.name,
         },
         "is_published": _published(db, branch.id, week_start) is not None,
+        "noted": noted and ("sick" if noted.lock_reason is LockReason.SICK else "other"),
         "request": _describe(current, moment) if current and _is_live(current, moment) else None,
         # First those it costs nothing to ask
         "candidates": sorted(candidates, key=lambda item: (item["warning"] is not None, not item["can_be_told"])), "others": others,
@@ -187,11 +195,12 @@ def ask_for_cover(db: Session, account: Account, shift_id: int, version: int, is
     else:
         if lock.missed_minutes is None and lock.lock_reason != LockReason.SICK:
             lock.reason_before = lock.lock_reason or LockReason.WISH  # to leave it as it was if they come after all
-        if is_sick and lock.lock_reason != LockReason.SICK:
+        if is_sick:
             lock.lock_reason = LockReason.SICK
-            record(db, account, "absence.updated", absent.id, date=shift.date.isoformat())
-    minutes = _minutes(shift.start_date_time, shift.end_date_time)
-    lock.missed_minutes = _counted(account, minutes, absent.is_minor)
+        record(db, account, "absence.updated", absent.id, date=shift.date.isoformat())  # always: only when they are ill would say that they are
+    if lock.missed_minutes is None:
+        told = told_minutes(db, account, [lock]).get((absent.id, shift.date))
+        lock.missed_minutes = told or _counted(account, _minutes(shift.start_date_time, shift.end_date_time), absent.is_minor)
     if not asked:
         commit_unique(db, CHANGED)
         return None
@@ -277,18 +286,37 @@ def _publish_only(db: Session, account: Account, request: CoverRequest, shift: S
 def cancel_cover(db: Session, account: Account, request_id: int, comes_after_all: bool):
     request = _get_open(db, account, request_id)
     _close(db, request, CANCELLED)
-    if comes_after_all:
-        lock = db.query(Lock).filter(Lock.employee_id == request.absent_id, Lock.locked_date == request.date, Lock.missed_minutes.is_not(None)).first()
-        if lock and (lock.request_id or lock.reason_before):
-            # That day was already blocked for another reason, and it still is
-            lock.lock_reason, lock.missed_minutes, lock.reason_before = lock.reason_before or lock.lock_reason, None, None
-            record(db, account, "absence.updated", request.absent_id, date=request.date.isoformat())
-        elif lock:
-            db.delete(lock)
-            record(db, account, "absence.deleted", request.absent_id, date=request.date.isoformat())
+    if comes_after_all and (lock := _noted(db, request.absent_id, request.date)):
+        _take_back(db, account, lock)
     record(db, account, "cover.cancelled", request.id, shift_id=request.shift_id)
     db.commit()
     return _describe(request, local_now(account.company))
+
+def _noted(db: Session, employee_id: int, day):
+    """That they do not come that day."""
+    return db.query(Lock).filter(Lock.employee_id == employee_id, Lock.locked_date == day, Lock.missed_minutes.is_not(None)).first()
+
+def _take_back(db: Session, account: Account, lock: Lock):
+    if lock.request_id or lock.reason_before:
+        # That day was already blocked for another reason, and it still is
+        lock.lock_reason, lock.missed_minutes, lock.reason_before = lock.reason_before or lock.lock_reason, None, None
+        record(db, account, "absence.updated", lock.employee_id, date=lock.locked_date.isoformat())
+    else:
+        db.delete(lock)
+        record(db, account, "absence.deleted", lock.employee_id, date=lock.locked_date.isoformat())
+
+def comes_after_all(db: Session, account: Account, shift_id: int):
+    """The same when nobody was asked, or when they are not being asked any more."""
+    shift = get_visible(db, account, Shift, shift_id)
+    lock_branch(db, shift.role.area.branch_id)
+    lock_row(db, shift)
+    lock = _noted(db, shift.employee_id, shift.date)
+    if not lock:
+        raise CustomError(status.HTTP_409_CONFLICT, CHANGED)
+    close_of(db, account, shift.employee_id, [shift.date])
+    _take_back(db, account, lock)
+    db.commit()
+    return get_cover(db, account, shift_id)
 
 
 # What an employee does. Nothing here takes the id of an employee.

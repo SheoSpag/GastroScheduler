@@ -65,6 +65,7 @@ class ShiftToCover(BaseModel):
 class CoverOptions(BaseModel):
     shift: ShiftToCover
     is_published: bool  # before that nobody knows about the shift
+    noted: Optional[Literal["sick", "other"]]  # it is already known that they do not come
     request: Optional[CoverOut]  # the one that is open
     candidates: List[Candidate]
     others: List[CannotCover]

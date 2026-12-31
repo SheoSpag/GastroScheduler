@@ -95,6 +95,10 @@ class StartingShift(BaseModel):
     area: str
     role: str
 
+class LastEntry(BaseModel):
+    started_at: datetime
+    ended_at: datetime
+
 class OwnClock(BaseModel):
     enabled: bool
     by_location: bool
@@ -103,4 +107,5 @@ class OwnClock(BaseModel):
     entry: Optional[OwnTimeEntry]
     shift: Optional[StartingShift]
     is_early: bool = False  # they do work today, but later
+    last: Optional[LastEntry] = None  # they have already left
     has_to_be_approved: bool = False  # what has just been finished

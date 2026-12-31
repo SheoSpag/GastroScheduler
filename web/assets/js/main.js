@@ -2,7 +2,7 @@
 import { ApiError, get, listAll, onSessionProblem, patch } from "./api.js";
 import { closeAllDialogs, dialogGuard } from "./dialogs.js";
 import { h, replace } from "./dom.js";
-import { t, takeChosen, useLanguage } from "./i18n.js";
+import { language, t, takeChosen, useLanguage } from "./i18n.js";
 import { closeMenu } from "./menu.js";
 import { resumePush } from "./push.js";
 import { forgetRecent } from "./recent.js";
@@ -99,11 +99,17 @@ export function updateBranches(branches) {
   if (store.pulse?.branchId !== store.branchId) pulseAfter();
 }
 
-/** Waits for ever if the page is about to open again in the language of the account: nothing else has to be drawn. */
-export async function enter(me, asked = null) {
-  const chosen = takeChosen();
-  if (chosen && chosen !== me.language) me = await patch("/auth/preferences", { language: chosen }).catch(() => me);
-  if (useLanguage(me.language, { own: true })) await new Promise(() => {});
+/**
+ * Waits for ever if the page is about to open again in the language of the account: nothing else has to be drawn.
+ * `byLink`: a link is open, which may be of another person. It is read in its own language, and what is chosen there
+ * is not for the account that was already in.
+ */
+export async function enter(me, asked = null, { byLink = false } = {}) {
+  if (!byLink) {
+    const chosen = takeChosen();
+    if (chosen && chosen !== me.language) me = await patch("/auth/preferences", { language: chosen }).catch(() => me);
+    if (useLanguage(me.language, { own: true })) await new Promise(() => {});
+  }
   startSession(me);
   resumePush().catch(() => {}); // it is tried again the next time
   const readBranches = async () => (me.must_change_password ? null : (me.role !== "employee" && await asked) || fetchBranches(me));
@@ -218,6 +224,8 @@ async function onRoute({ path, params }) {
     if (!store.me.must_change_password && path === "/cambiar-clave") return void navigate(home());
     if (route?.public && !route.always) return void goToIntended();
     if (route && !route.public && !route.bare && !isForThisAccount(route)) return void navigate(home());
+    // From the link of somebody else, back to the own account
+    if (!route?.always && store.me.language !== language()) { takeChosen(); if (useLanguage(store.me.language, { own: true })) return; }
   }
 
   // Same screen, other week or filter: the view updates itself. A change of branch mounts it again.
@@ -283,8 +291,8 @@ async function boot() {
       get("/auth/me", { quiet401: true }).catch((error) => { if (error instanceof ApiError && error.status === 401) return null; throw error; }),
     ]);
     store.config = config;
-    if (me) await enter(me, asked);
-    else window.gsFirst?.forget(); // the session ended while the app was closed
+    if (me) await enter(me, asked, { byLink: Boolean(ROUTES[parseHash().path]?.always) });
+    else clearSession(); // it ended while the app was closed
   } catch (error) {
     if (error.status !== 401) {
       if (error.name !== "ApiError") throw error;

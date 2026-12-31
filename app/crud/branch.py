@@ -4,7 +4,7 @@ from fastapi import status
 from sqlalchemy.orm import Session, selectinload
 
 from app.auth.scope import get_visible, get_visible_company, lock_branch, visible
-from app.crud.audit import record
+from app.crud.audit import forget_people, record
 from app.crud.limits import MAX_BRANCHES, check_room
 from app.exceptions.customError import CustomError
 from app.models import Account, Area, Branch, DaySettings, Employee, Lock, Role, Shift
@@ -97,6 +97,7 @@ def delete_branch(db: Session, account: Account, branch_id: int):
     lock_branch(db, branch_id)
 
     counts = {model.__tablename__: _inside(db, account, model, branch_id).count() for model in (Employee, Shift)}
+    forget_people(db, account, [employee_id for employee_id, in _inside(db, account, Employee, branch_id).with_entities(Employee.id)])
     db.delete(searched_branch)
     record(db, account, "branch.deleted", branch_id, deleted=counts)
     db.commit()

@@ -62,7 +62,7 @@ export function mount(main, { signal }) {
       h("div", null, h("h3", { class: "sr-only" }, t("Puestos")), roles.length === 0
         ? h("p", { class: "text-warn" }, t("Sin puestos nadie puede trabajar acá."))
         : h("ul", { class: "tags" }, roles.map((role) => h("li", { class: "status" }, role.name, role.is_management && role.name !== "Management" && h("span", { class: "muted" }, t("Management")))))),
-      h("div", { class: "dept-foot" }, status(state.kind, state.share !== undefined && state.share < 1 ? t("{text} ({percent} cubierto)", { text: state.text, percent: percent(state.share) }) : state.text, state.icon), h("a", { href, "aria-label": t("Ver {name}", { name: area.name }) }, t("Ver área"))));
+      h("div", { class: "dept-foot" }, status(state.kind, state.share !== undefined && state.share < 1 ? t("{text} ({percent} cubierto)", { text: state.text, percent: percent(state.share) }) : state.text, state.icon), h("a", { href, "aria-label": t("Ver área: {name}", { name: area.name }) }, t("Ver área"))));
   }
 
   reload(false);

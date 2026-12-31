@@ -1,10 +1,10 @@
 // Somebody does not come: ask the team who can, see what they answer, and choose. The shift passes to whoever covers it.
-import { get, post } from "../api.js";
+import { del, get, post } from "../api.js";
 import { addDays, fullDate, minutesFrom, now, today } from "../dates.js";
 import { confirmDialog, openDialog } from "../dialogs.js";
 import { h, replace } from "../dom.js";
 import { choiceField, createForm } from "../forms.js";
-import { hours, list } from "../format.js";
+import { hours, list, sentence } from "../format.js";
 import { inside, t, tn } from "../i18n.js";
 import { translateMessage } from "../errors.js";
 import { icon } from "../icons.js";
@@ -46,9 +46,22 @@ export function openCoverDialog({ shiftId, name, reload }) {
     ask(options);
   }
 
-  function ask({ shift, candidates, others }) {
-    const reason = choiceField({ name: "reason", legend: t("¿Por qué no viene?"), value: "sick", options: [{ value: "sick", label: t("Por enfermedad") }, { value: "other", label: t("Por otro motivo") }], hint: t("Lo ven solo quienes manejan la sucursal y esa persona, no el resto del equipo. Ese día queda bloqueado, y sus horas se anotan aparte.") });
-    const detail = (item) => [t("Con este turno tendría {hours} de {contract}", { hours: hours(item.week_hours), contract: hours(item.contracted_hours) }), item.warning && inside(translateMessage(item.warning) ?? item.warning), !item.can_be_told && t("no usa la app, hay que llamar")].filter(Boolean).join(", ");
+  const comesAfterAll = async () => {
+    const done = await confirmDialog({ title: t("¿{name} viene igual?", { name }), message: t("El turno sigue siendo suyo y ese día queda como estaba antes."), confirmLabel: t("Sí, viene"), cancelLabel: t("Volver"), action: () => del(`/shift/${shiftId}/cover`), onStale: (error) => lost(error.message) });
+    if (!done) return;
+    toast(t("Listo: el turno sigue siendo de {name}.", { name }));
+    finish();
+  };
+
+  function ask({ shift, noted, candidates, others }) {
+    // It was noted before, here or in the calendar: only somebody to cover it is missing
+    const already = noted && notice("info", h("div", { class: "stack" }, h("p", null, t("Ese día ya está bloqueado y sus horas se anotan aparte. El turno sigue sin cubrir.")), h("div", { class: "actions" }, button(t("Al final viene"), { onClick: comesAfterAll }))), { title: t("Ya está anotado que no viene") });
+    if (noted && candidates.length === 0) {
+      return replace(body, h("p", null, h("strong", null, shiftText(shift))), already, notice("warn", t("Nadie más con ese puesto está libre y descansado para ese turno."), { title: t("No hay a quién preguntarle") }),
+        h("div", { class: "dialog-foot" }, button(t("Cerrar"), { onClick: () => dialog.close() })));
+    }
+    const reason = choiceField({ name: "reason", legend: t("¿Por qué no viene?"), value: noted ?? "", options: [{ value: "sick", label: t("Por enfermedad") }, { value: "other", label: t("Por otro motivo") }], hint: t("Lo ven solo quienes manejan la sucursal y esa persona, no el resto del equipo. Ese día queda bloqueado, y sus horas se anotan aparte.") });
+    const detail = (item) => [t("Con este turno tendría {hours} de {contract}", { hours: hours(item.week_hours), contract: hours(item.contracted_hours) }), item.warning && (translateMessage(item.warning) ?? item.warning), !item.can_be_told && t("no usa la app, hay que llamar")].filter(Boolean).map((part) => sentence(part).replace(/\.$/, "")).join(". "); // "Std." already has its own
     const boxes = candidates.map((item) => ({ item, input: h("input", { type: "checkbox", checked: item.can_be_told && !item.warning }) }));
     const chosen = () => boxes.filter(({ input }) => input.checked).map(({ item }) => item);
     const count = () => { form.submit.querySelector(".btn-label").textContent = label(); };
@@ -60,12 +73,13 @@ export function openCoverDialog({ shiftId, name, reload }) {
     form = createForm({
       fields: [reason], foot: "dialog-foot", submitLabel: candidates.length === 0 ? t("Anotar que no viene") : t("Buscar quién cubra"), busyLabel: candidates.length === 0 ? t("Guardando…") : t("Avisando…"), onStale: (error) => lost(error.message),
       layout: [
-        h("p", null, h("strong", null, shiftText(shift))), reason.el,
+        h("p", null, h("strong", null, shiftText(shift))), already || reason.el,
         candidates.length > 0 ? people : notice("warn", t("Nadie más con ese puesto está libre y descansado para ese turno."), { title: t("No hay a quién preguntarle") }),
         others.length > 0 && h("details", { class: "fold" }, h("summary", null, tn(others.length, "1 persona con ese puesto no puede", "{n} personas con ese puesto no pueden")),
           h("ul", { class: "plain-list" }, others.map((item) => h("li", { class: "line" }, h("span", { class: "grow" }, item.name, h("span", { class: "cell-sub" }, translateMessage(item.detail) ?? item.detail)))))),
         candidates.length > 0 && notice("info", t("Les llega un aviso que dice el área y el horario. No dice quién falta ni por qué. Quien puede contesta que sí, y vos elegís.")),
       ],
+      validate: (values) => ({ reason: values.reason ? null : t("Elegí por qué no viene.") }),
       async onSubmit(values) {
         const ids = chosen().map((item) => item.employee_id);
         if (ids.length === 0 && candidates.length > 0) return void form.showErrors({}, t("Elegí al menos a una persona."));
@@ -75,6 +89,7 @@ export function openCoverDialog({ shiftId, name, reload }) {
         const told = request.answers.filter((item) => item.was_told).length;
         toast(told > 0 ? tn(told, "Le avisamos a 1 persona.", "Les avisamos a {n} personas.") : t("Quedó anotado. Nadie de los que elegiste usa la app: llamalos vos."));
         follow(request);
+        dialog.el.querySelector("h2").focus({ preventScroll: true });
         reload();
       },
     });

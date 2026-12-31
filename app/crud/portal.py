@@ -5,6 +5,7 @@ from fastapi import status
 from sqlalchemy.orm import Session, joinedload
 
 from app.crud.branch import MAX_SHIFT_DAYS
+from app.crud.missed import still_missed
 from app.exceptions.customError import CustomError
 from app.models import Account, Lock, PublishedShift, ScheduleVersion
 from app.schemas.portal import PreferencesUpdate
@@ -35,7 +36,9 @@ def get_published_weeks(db: Session, account: Account, first: date, last: date):
 
 def get_own_absences(db: Session, account: Account, first: date, last: date):
     query = db.query(Lock).filter(Lock.employee_id == account.employee_id, Lock.locked_date >= first, Lock.locked_date <= last)
-    return query.order_by(Lock.locked_date).limit(400).all()
+    locks = query.order_by(Lock.locked_date).limit(400).all()
+    left = still_missed(db, locks)
+    return [{"locked_date": lock.locked_date, "lock_reason": lock.lock_reason, "missed_minutes": left.get(lock.id)} for lock in locks]
 
 def update_preferences(db: Session, account: Account, data: PreferencesUpdate):
     for key, value in data.model_dump(exclude_unset=True, exclude_none=True).items():

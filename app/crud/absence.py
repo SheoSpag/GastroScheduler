@@ -7,10 +7,11 @@ from sqlalchemy.orm import Session
 
 from app.auth.scope import get_visible, lock_branch, not_found, visible
 from app.crud.audit import record
+from app.crud.cover import close_of
+from app.crud.missed import note_missed, set_reason
 from app.db.errors import commit_unique
 from app.exceptions.customError import CustomError
-from app.models import Account, Branch, Employee, Lock, PublishedShift, ScheduleVersion, Shift, TimeOffRequest
-from app.models.lock_reason import LockReason
+from app.models import Account, Branch, Employee, Lock, Shift, TimeOffRequest
 from app.models.request import APPROVED
 from app.schemas.absence import AbsencesUpdate
 
@@ -28,25 +29,6 @@ def _check_requests(db: Session, account: Account, days):
             request = requests.get(day.absence.request_id)
             if not request or request.employee_id != day.employee_id or not request.first_date <= day.date <= request.last_date:
                 raise CustomError(status.HTTP_409_CONFLICT, CHANGED)
-
-def note_missed(db: Session, account: Account, locks):
-    """
-    Whoever is ill keeps the hours that they had been told they would work: they are paid as if they had. It is
-    counted only once, when it is known that they are ill, because later that shift is given to somebody else.
-    """
-    sick = [lock for lock in locks if lock.lock_reason is LockReason.SICK and lock.missed_minutes is None]
-    if not sick:
-        return
-    dates = [lock.locked_date for lock in sick]
-    shifts = db.query(PublishedShift).join(PublishedShift.version).filter(
-        ScheduleVersion.is_current, PublishedShift.employee_id.in_({lock.employee_id for lock in sick}), PublishedShift.date.between(min(dates), max(dates)),
-    )
-    minutes = defaultdict(int)
-    for shift in shifts:
-        length = round((shift.end_date_time - shift.start_date_time).total_seconds() / 60)
-        minutes[shift.employee_id, shift.date] += length - (0 if account.company.breaks_paid else shift.break_minutes)
-    for lock in sick:
-        lock.missed_minutes = minutes.get((lock.employee_id, lock.locked_date))
 
 def set_absences(db: Session, account: Account, branch_id: int, update: AbsencesUpdate):
     """
@@ -84,21 +66,26 @@ def set_absences(db: Session, account: Account, branch_id: int, update: Absences
     for day in update.days:
         if day.absence:
             new, old = day.absence, before.get((day.employee_id, day.date))
-            made[day.employee_id, day.date] = Lock(
-                employee_id=day.employee_id, locked_date=day.date, note=new.note, request_id=new.request_id,
-                missed_minutes=new.missed_minutes if new.missed_minutes is not None else old and old["missed_minutes"],  # changing why does not change how much
-                reason_before=new.reason_before or (old and old["reason_before"]),
-                lock_reason=new.lock_reason or null(),  # some old ones have none, and a plain None would be given the default
-            )
+            lock = Lock(employee_id=day.employee_id, locked_date=day.date)
+            if old and "missed_minutes" not in new.model_fields_set:
+                lock.lock_reason, lock.missed_minutes, lock.reason_before = old["lock_reason"], old["missed_minutes"], old["reason_before"]
+                set_reason(lock, new.lock_reason)
+            else:  # to put it back as it was, or a new one
+                lock.missed_minutes, lock.reason_before = new.missed_minutes, new.reason_before
+            lock.note, lock.request_id = new.note, new.request_id
+            lock.lock_reason = new.lock_reason or null()  # some old ones have none, and a plain None would be given the default
+            made[day.employee_id, day.date] = lock
     note_missed(db, account, made.values())
     db.add_all(made.values())
 
     actions = defaultdict(list)
     for key in sorted(before.keys() | made.keys()):
         action = "updated" if key in before and key in made else "created" if key in made else "deleted"
-        actions[action, key[0]].append(key[1].isoformat())
+        actions[action, key[0]].append(key[1])
     for (action, employee_id), changed in actions.items():
-        record(db, account, f"absence.{action}", employee_id, dates=changed)
+        if action == "deleted":
+            close_of(db, account, employee_id, changed)
+        record(db, account, f"absence.{action}", employee_id, dates=[day.isoformat() for day in changed])
     commit_unique(db, CHANGED)
     return {"undo": {
         "days": [{"employee_id": day.employee_id, "date": day.date, "seen": day.absence and made[day.employee_id, day.date].id, "absence": before.get((day.employee_id, day.date))} for day in update.days],

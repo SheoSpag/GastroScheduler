@@ -24,7 +24,7 @@ const SECTIONS = [
   { id: "sucursales", label: t("Sucursales"), icon: "home", owner: true, title: t("Sucursales"), lead: t("Cada una tiene su equipo, sus áreas, sus horarios y su semana."), draw: branchesSection },
   { id: "horarios", label: t("Horarios"), icon: "clock", branch: true, title: t("Horario semanal"), lead: t("Cuándo está abierta la sucursal. Las áreas y los turnos no pasan de estas horas."), draw: hoursSection },
   { id: "areas", label: t("Áreas y puestos"), icon: "areas", branch: true, title: t("Áreas y puestos"), lead: t("Cuánta gente necesita cada área y qué puestos tiene."), draw: areasSection },
-  { id: "reglas", label: t("Reglas de turnos"), icon: "rules", title: t("Reglas de turnos"), lead: t("Contestá estas preguntas una vez: la app cuida que cada turno las cumpla, en todas las sucursales."), draw: rulesSection },
+  { id: "reglas", label: t("Reglas de turnos"), icon: "rules", title: t("Reglas de turnos"), lead: t("Contestá estas preguntas una vez. Valen para todas las sucursales, y debajo de cada una dice qué hace la app con tu respuesta."), draw: rulesSection },
   { id: "fichaje", label: t("Fichaje"), icon: "place", branch: true, title: t("Fichaje"), lead: t("Tu equipo marca desde el teléfono cuándo entra, descansa y sale, solo si está en la sucursal."), draw: clockSection },
   { id: "mensajes", label: t("Mensajes al equipo"), icon: "team", branch: true, title: t("Mensajes al equipo"), lead: t("Los leen en su teléfono quienes tienen acceso a la app."), draw: announcementsSection },
   { id: "avisos", label: t("Avisos"), icon: "bell", title: t("Avisos"), lead: t("Qué querés ver en la campana y en el panel. Se guarda en este dispositivo."), draw: alertsSection },
@@ -84,7 +84,7 @@ function guideSection(content) {
   const row = (title, text, action) => h("li", { class: "integration" }, h("div", null, h("strong", null, title), h("p", { class: "muted" }, text)), action);
   replace(content, h("section", { class: "panel" }, h("ul", { class: "plain-list" },
     isOwner() && row(t("Guía inicial"), t("Pregunta cómo funciona la sucursal y carga lo que falta. Nunca cambia ni repite lo que ya existe."), linkButton(t("Abrir la guía"), link("/guia", { sucursal: store.branches.length > 1 ? store.branchId : null }))),
-    row(t("Recorrido por la app"), t("Cuatro pantallas: qué hay cargado, dónde se cambia, cómo sumar a alguien y cómo generar una semana."), button(t("Ver el recorrido"), { onClick: () => { startTour(); navigate("/panel"); } })))));
+    row(t("Recorrido por la app"), t("Cuatro pantallas: qué hay cargado, dónde se cambia, cómo sumar a alguien y cómo generar una semana."), button(t("Ver el recorrido"), { onClick: () => { startTour({ isAgain: !store.me.tour_pending }); navigate("/panel"); } })))));
 }
 
 function alertsSection(content) {

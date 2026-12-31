@@ -520,6 +520,11 @@ class Restaurant:
         invitation = owner.get_by_role("textbox", name="Enlace de invitación").input_value()
         self.done("Employees are invited, with and without email", owner)
         owner.locator("dialog").get_by_role("button", name="Listo").click()
+        # Whoever looks at the link of somebody else reads it in that language, and goes back to their own
+        owner.goto(invitation)
+        expect(owner.get_by_role("heading", name="Hallo Jonas")).to_be_visible()
+        self.go(owner, "/equipo")
+        expect(owner.get_by_role("heading", name="Equipo", exact=True)).to_be_visible()
 
         phone = {"viewport": {"width": 390, "height": 844}, "device_scale_factor": 2, "has_touch": True}
         first = self.page("Lucía", **phone)
@@ -943,7 +948,7 @@ class Restaurant:
         employee.get_by_role("button", name="Marcar salida").click()
         employee.locator("dialog").get_by_role("button", name="Marcar salida").click()
         employee.get_by_role("button", name="Pedir aprobación").click()
-        expect(employee.get_by_role("heading", name="¿Ya llegaste?")).to_be_visible()
+        expect(employee.get_by_role("heading", name="Ya marcaste la salida")).to_be_visible()
         self.go(manager, "/horas")
         expect(manager.get_by_role("heading", name="1 fichada espera tu aprobación")).to_be_visible()
         manager.get_by_role("button", name="Aprobar la fichada de Lucía Fernández", exact=True).click()
@@ -963,7 +968,11 @@ class Restaurant:
         box = manager.locator("dialog").last
         expect(box.get_by_role("heading", name="Marco Rossi no viene")).to_be_visible()
         expect(box.get_by_label(re.compile("^Lucía Fernández"))).to_be_checked()
-        box.get_by_role("button", name=re.compile("^Preguntarle a 1 persona")).click()
+        send = box.get_by_role("button", name=re.compile("^Preguntarle a 1 persona"))
+        send.click()
+        expect(box.get_by_text("Elegí por qué no viene.")).to_be_visible()  # nobody is ill by default
+        box.get_by_label("Por enfermedad").check()
+        send.click()
         expect(box.get_by_text("Todavía nadie dijo que puede.")).to_be_visible()
 
         self.go(employee, "/mis-turnos")
@@ -1051,6 +1060,7 @@ class Restaurant:
 
         # Both say yes; whoever is not chosen is told
         away(made[0])
+        box.get_by_label("Por enfermedad").check()
         box.get_by_role("button", name=re.compile("^Preguntarles a 2 personas")).click()
         for page, answer in ((one, "Sí, puedo"), (other, "Ja, ich kann")):
             self.go(page, "/mis-turnos")
@@ -1068,6 +1078,7 @@ class Restaurant:
 
         # They come after all: nothing is left of the absence
         away(made[1])
+        box.get_by_label("Por otro motivo").check()
         box.get_by_role("button", name=re.compile("^Preguntar")).click()
         box.get_by_role("button", name="Al final viene").click()
         manager.locator("dialog").last.get_by_role("button", name="Sí, viene").click()
@@ -1077,10 +1088,18 @@ class Restaurant:
         # The only other cook is already working: it is noted, and nobody is asked
         away(made[2])
         expect(box.get_by_text("No hay a quién preguntarle")).to_be_visible()
+        box.get_by_label("Por enfermedad").check()
         box.get_by_role("button", name="Anotar que no viene").click()
         expect(manager.get_by_text("Quedó anotado. El turno sigue sin cubrir.")).to_be_visible()
         locks = {lock["locked_date"]: (lock["lock_reason"], bool(lock["missed_minutes"])) for lock in self.api(manager, "GET", f"/employee/{people['Marco Rossi']}/lock")}
         assert locks[str(days[0])] == ("sick", True), locks
+        # It was a mistake: from the same place
+        away(made[2])
+        expect(box.get_by_text("Ya está anotado que no viene")).to_be_visible()
+        box.get_by_role("button", name="Al final viene").click()
+        manager.locator("dialog").last.get_by_role("button", name="Sí, viene").click()
+        expect(manager.get_by_text("Listo: el turno sigue siendo de Marco Rossi.")).to_be_visible()
+        assert str(days[0]) not in [lock["locked_date"] for lock in self.api(manager, "GET", f"/employee/{people['Marco Rossi']}/lock") or []]
 
     def neighbour(self, manager, employee, branch, people, shift):
         """Another company at the same time: nothing of the first one can be reached from it."""

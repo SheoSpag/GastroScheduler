@@ -14,6 +14,7 @@ from app.auth.scope import get_visible, lock_row, visible
 from app.config import settings
 from app.crud.audit import record
 from app.crud.branch import MAX_SHIFT_DAYS
+from app.crud.missed import still_missed
 from app.crud.notification import notify
 from app.db.errors import commit_unique
 from app.exceptions.customError import CustomError
@@ -33,6 +34,8 @@ MAX_ENTRY = timedelta(hours=24)
 LATE, LONG = timedelta(hours=3), timedelta(hours=12)  # after the end of the shift, or in all: they may have forgotten to say it
 REAL_BREAK = 15  # minutes. A shorter one is not a break for the law (in Germany, ArbZG 4)
 MAX_AHEAD = timedelta(minutes=5)
+MAX_STARTS = 20  # in a day
+JUST_LEFT = timedelta(hours=12)  # how long they are told that they already left, and not asked whether they have arrived
 
 RUNNING = "You have already started working"
 NOT_RUNNING = "You have not started working"
@@ -127,6 +130,10 @@ def _works_later_today(db: Session, account: Account) -> bool:
         ScheduleVersion.is_current, PublishedShift.employee_id == account.employee_id, PublishedShift.date == moment.date(), PublishedShift.start_date_time > moment,
     ).first() is not None
 
+def _just_ended(db: Session, account: Account):
+    ended = db.query(TimeEntry).filter(TimeEntry.employee_id == account.employee_id, TimeEntry.review != REJECTED, TimeEntry.ended_at > utcnow() - JUST_LEFT)
+    return ended.order_by(TimeEntry.ended_at.desc()).first()
+
 def _open_entry(db: Session, account: Account):
     """The one that is running, without those that were forgotten. The row of the employee must be locked."""
     entry = _running(db, account.employee_id)
@@ -143,11 +150,15 @@ def get_own_clock(db: Session, account: Account):
     branch = entry.branch if entry else account.employee.branch  # whoever changes branch halfway leaves where they started
     shift = None if entry else _next_shift(db, account)
     is_early = not entry and not shift and _works_later_today(db, account)
+    last = None if entry or is_early else _just_ended(db, account)
+    if last and shift and shift.start_date_time != last.planned_start:
+        last = None  # this is another shift
     return {
         "enabled": branch.clock_enabled, "by_location": branch.latitude is not None, "by_network": bool(branch.clock_networks), "now": local_now(account.company),
         "entry": entry and describe(entry, account.company),
         "shift": shift and {"start_date_time": shift.start_date_time, "end_date_time": shift.end_date_time, "area": shift.area_name, "role": shift.role_name},
         "is_early": is_early,
+        "last": last and {"started_at": to_local(account.company, last.started_at), "ended_at": to_local(account.company, last.ended_at)},
     }
 
 def _with_the_clock(db: Session, account: Account):
@@ -162,6 +173,8 @@ def start_work(db: Session, account: Account, position: Position, address: str):
     if _open_entry(db, account):
         raise CustomError(status.HTTP_409_CONFLICT, RUNNING)
     branch, shift, moment = account.employee.branch, _next_shift(db, account), utcnow()
+    if db.query(TimeEntry).filter(TimeEntry.employee_id == account.employee_id, TimeEntry.started_at > moment - timedelta(days=1)).count() >= MAX_STARTS:
+        raise CustomError(status.HTTP_409_CONFLICT, "You have already started many times today")
     proof = _proof(branch, position, address)
     entry = TimeEntry(
         employee_id=account.employee_id, branch_id=branch.id, started_at=moment, start_proof=proof,
@@ -257,10 +270,11 @@ def get_branch_time(db: Session, account: Account, branch_id: int, first: date, 
     get_visible(db, account, Branch, branch_id)
     check_range(first, last)
     entries = visible(db, account, TimeEntry).filter(Branch.id == branch_id, TimeEntry.date >= first, TimeEntry.date <= last)
-    missed = visible(db, account, Lock).filter(Branch.id == branch_id, Lock.locked_date >= first, Lock.locked_date <= last, Lock.missed_minutes.is_not(None))
+    missed = visible(db, account, Lock).filter(Branch.id == branch_id, Lock.locked_date >= first, Lock.locked_date <= last, Lock.missed_minutes.is_not(None)).order_by(Lock.locked_date, Lock.id).all()
+    left = still_missed(db, missed)
     return {
         "entries": _described(entries, account.company),
-        "missed": [{"employee_id": lock.employee_id, "date": lock.locked_date, "minutes": lock.missed_minutes, "lock_reason": lock.lock_reason} for lock in missed.order_by(Lock.locked_date)],
+        "missed": [{"employee_id": lock.employee_id, "date": lock.locked_date, "minutes": left[lock.id], "lock_reason": lock.lock_reason} for lock in missed if lock.id in left],
         "waiting": count_waiting(db, account, branch_id),
     }
 
@@ -275,7 +289,10 @@ def _set_times(company, entry: TimeEntry, start: datetime | None, end: datetime 
     if breaks is not None:
         entry.breaks = [TimeBreak(started_at=to_utc(company, item.started_at), ended_at=to_utc(company, item.ended_at)) for item in breaks]
     elif end and entry.breaks and entry.breaks[-1].ended_at is None:
-        entry.breaks[-1].ended_at = max(entry.breaks[-1].started_at, entry.ended_at)
+        if entry.breaks[-1].started_at < entry.ended_at:
+            entry.breaks[-1].ended_at = entry.ended_at
+        else:  # they said that it was a break, and it was their leave
+            entry.breaks.pop()
 
     latest = entry.ended_at or utcnow() + MAX_AHEAD
     if entry.started_at >= latest or latest - entry.started_at > MAX_ENTRY + (MAX_AHEAD if not entry.ended_at else timedelta()):

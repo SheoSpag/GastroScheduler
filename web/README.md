@@ -79,12 +79,12 @@ Besides the cookie of the session, which scripts cannot read. Never a name, an a
 |---|---|---|
 | `gs-theme`, `gs-lang`, `gs-side`, `gs-alerts-off` | theme, language, sidebar, which alerts to show | it is changed |
 | `gs-first` | which addresses the first screen asked for, with ids and dates, to ask for them sooner the next time. Never a link with a key | leaving, or the end of the session |
-| `gs-alerts-seen-*` | which alerts were already seen, with ids of people and how many hours they say | leaving, or the end of the session |
+| `gs-alerts-seen-*` | which alerts were already seen, with ids of people and how many hours they say | leaving, or the next time that it is opened without a session |
 | `gs-branch-*`, `gs-tour-*` | the last branch that was open, the step of the tour | it is overwritten; the tour, when it ends |
-| `gs-covers-seen` | ids of the shifts to cover that were put away | only the last 50 |
-| `gs-push` | that this browser gets the notices of this account | they are turned off, or leaving |
+| `gs-covers-seen` | ids of the shifts to cover that were put away | only the last 50. They say nothing without an account |
+| `gs-push` | the number of the account whose notices this browser gets, to turn them on again when that person comes back. After leaving, none arrives | they are turned off, or somebody else enters |
 
-And in `sessionStorage`, until the tab is closed: `gs-lang-chosen` and `gs-reloaded`, and `gs-link`: the key of the link that was opened, until it is used.
+And in `sessionStorage`, until the tab is closed: `gs-lang-chosen` and `gs-reloaded`, `gs-link`: the key of the link that was opened, until it is used, and `gs-typed-email`: the address that was being typed, only while the page opens in another language.
 
 ## What there is not
 

@@ -7,7 +7,7 @@ What to look at, and what to do when something fails. All the commands are run i
 | Signal | Who sends it | Means |
 |---|---|---|
 | `/health` does not answer, or 503 | your uptime monitor | the site is down, or the database is |
-| `/health` says `"degraded"` | your uptime monitor, if it looks for `"ok"` | emails are not going out |
+| `/health` says `"degraded"` | your uptime monitor, if it looks for `"ok"` | emails are not going out, or the thread of the notices to the telephones is stuck |
 | "error in POST /…" | the application, to `OPS_EMAIL` | an unexpected error. It has the number of the request, never data. At most one of each kind every 15 minutes |
 | No ping, or `/fail` | healthchecks.io or similar | there was no backup |
 

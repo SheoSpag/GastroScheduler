@@ -9,7 +9,7 @@ lock that only one can have.
 """
 import logging
 from datetime import timedelta
-from threading import Event, Thread
+from threading import Event, Thread, current_thread
 from time import monotonic
 
 from sqlalchemy import text
@@ -43,6 +43,11 @@ _stop = Event()
 _threads = {}  # name -> [what wakes it up, when it last finished a round]
 
 
+def _beat():
+    """This thread goes on, however slow what it is waiting for."""
+    if state := _threads.get(current_thread().name):
+        state[1] = monotonic()
+
 def wake():
     for work, _ in list(_threads.values()):
         work.set()
@@ -55,6 +60,7 @@ def deliver_pending():
 def deliver_mails():
     while ids := _take():
         for mail_id in ids:
+            _beat()
             try:
                 _deliver(mail_id)
             except OperationalError:
@@ -115,6 +121,7 @@ def _note_that_it_failed(mail_id: int):
 def deliver_pushes():
     while ids := _take_pushes():
         for push_id in ids:
+            _beat()
             try:
                 _deliver_push(push_id)
             except OperationalError:
@@ -242,7 +249,7 @@ def _run(name: str, deliver, cleans: bool):
         except Exception:
             # The database may be restarting. The next round tries again.
             logger.exception("The background work failed")
-        state[1] = monotonic()
+        _beat()
         work.wait(EVERY)
 
 def start():
