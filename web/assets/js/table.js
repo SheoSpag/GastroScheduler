@@ -1,10 +1,10 @@
 // Table with sortable headings and pages. On a phone every row reads as a card and sorting moves to a list.
 import { h, replace, uid } from "./dom.js";
 import { icon } from "./icons.js";
-import { plural } from "./format.js";
+import { compareText } from "./format.js";
 import { iconButton } from "./ui.js";
 
-const compare = (a, b) => (typeof a === "string" || typeof b === "string" ? String(a ?? "").localeCompare(String(b ?? ""), "es", { sensitivity: "base", numeric: true }) : (a ?? -Infinity) - (b ?? -Infinity));
+const compare = (a, b) => (typeof a === "string" || typeof b === "string" ? compareText(a, b) : (a ?? -Infinity) - (b ?? -Infinity));
 
 /** Words go from A to Z and quantities from less to more. */
 const wayName = (column, rows, descending) => (rows.some((row) => typeof column.sort(row) === "string") ? (descending ? "de la Z a la A" : "de la A a la Z") : descending ? "de mayor a menor" : "de menor a mayor");
@@ -12,9 +12,9 @@ const wayName = (column, rows, descending) => (rows.some((row) => typeof column.
 /**
  * `columns`: {key, label, cell(row), sort(row), num, header, className, hidden (name for screen readers only),
  * extra (repeats something: only with room for it), wide (left out on a tablet: it is one click away)}.
- * `state` = {sort, descending, page, size} belongs to the caller, so that drawing again keeps it.
+ * `count(n)`: how many there are, as "12 turnos". `state` = {sort, descending, page, size} belongs to the caller, so that drawing again keeps it.
  */
-export function dataTable({ caption, columns, rows, state, one, many, sizes = [10, 25, 50, 100] }) {
+export function dataTable({ caption, columns, rows, state, count, sizes = [10, 25, 50, 100] }) {
   const root = h("div");
 
   function draw(focusKey) {
@@ -41,7 +41,7 @@ export function dataTable({ caption, columns, rows, state, one, many, sizes = [1
             ? h("th", { scope: "row", class: item.className }, item.cell(row))
             : h("td", { class: [item.num && "num", item.extra && "is-extra", item.wide && "is-wide", item.className], "data-label": item.hidden ? undefined : item.label }, item.cell(row))))))),
         (pages > 1 || rows.length > sizes[0]) && h("div", { class: "table-foot" },
-          h("span", { role: "status" }, `${first + 1} a ${first + shown.length} de ${plural(sorted.length, one, many)}`),
+          h("span", { role: "status" }, `${first + 1} a ${first + shown.length} de ${count(sorted.length)}`),
           h("div", { class: "pager" },
             h("label", { for: `${sortId}-n` }, "Por página"),
             h("select", { id: `${sortId}-n`, data: { focusKey: "page-size" }, on: { change: (event) => { state.size = Number(event.target.value); state.page = 0; draw("page-size"); } } }, sizes.map((size) => h("option", { value: size, selected: size === state.size }, size))),

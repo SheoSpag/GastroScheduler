@@ -202,6 +202,6 @@ function reviewOf(model) {
   if (closed.length > 0) add("info", `La sucursal cierra el ${list(closed.map((day) => DAYS[day]))}`, "Esos días no se planifican.", link("/ajustes", { seccion: "horarios" }), "Ver horarios");
   const byReason = new Map();
   for (const lock of model.locks.values()) byReason.set(lock.lock_reason, (byReason.get(lock.lock_reason) ?? new Set()).add(lock.employee_id));
-  if (byReason.size > 0) add("info", `${plural(new Set([...model.locks.values()].map((lock) => lock.employee_id)).size, "persona", "personas")} con días bloqueados`, `${sentence([...byReason].map(([reason, people]) => `${(LOCK_TEXT[reason] ?? "Sin motivo").toLowerCase()}: ${list([...people].map((id) => model.employees.get(id)?.name ?? "alguien"))}`).join("; "))}.`, link("/disponibilidad", { mes: model.monday.slice(0, 7) }), "Ver ausencias");
+  if (byReason.size > 0) add("info", `${plural(new Set([...model.locks.values()].map((lock) => lock.employee_id)).size, "persona", "personas")} con días bloqueados`, `${sentence([...byReason].map(([reason, people]) => `${inside(LOCK_TEXT[reason] ?? "Sin motivo")}: ${list([...people].map((id) => model.employees.get(id)?.name ?? "alguien"))}`).join("; "))}.`, link("/disponibilidad", { mes: model.monday.slice(0, 7) }), "Ver ausencias");
   return items;
 }

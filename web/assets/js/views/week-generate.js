@@ -4,7 +4,7 @@ import { post } from "../api.js";
 import { clock, DAYS, minutesFrom, shortDate, weekLabel, weekLabelLong, weekday } from "../dates.js";
 import { confirmDialog } from "../dialogs.js";
 import { h } from "../dom.js";
-import { hours, list, plural, sentence } from "../format.js";
+import { compareText, hours, list, plural, sentence } from "../format.js";
 import { icon } from "../icons.js";
 import { store } from "../store.js";
 import { button, iconButton, linkButton, notice, toast } from "../ui.js";
@@ -152,7 +152,7 @@ function failed(entry, { dismiss, again, reload, model, branchId, monday }) {
 }
 
 function gapPanel(details, close) {
-  const gaps = [...details.gaps].sort((a, b) => a.start.localeCompare(b.start) || a.area.localeCompare(b.area, "es"));
+  const gaps = [...details.gaps].sort((a, b) => a.start.localeCompare(b.start) || compareText(a.area, b.area));
   const nobody = [...new Set(gaps.filter((gap) => gap.employees_who_could_cover === 0).map((gap) => gap.area))];
   return h("section", { class: "gen gen-failed gap-panel", role: "alert" },
     h("div", { class: "gen-text" },

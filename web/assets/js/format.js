@@ -2,12 +2,14 @@ import { language, listOf, locale, number, t } from "./i18n.js";
 
 let moneyFormat;
 let moneyRound;
+let moneyCompact;
 /** The one of the company. Amounts are never converted: this only says which money they are in. */
 export let currencySign = "€";
 export function setCurrency(currency) {
   const format = (options) => new Intl.NumberFormat(locale(), { style: "currency", currency, currencyDisplay: "narrowSymbol", ...options });
   moneyFormat = format();
   moneyRound = format({ maximumFractionDigits: 0 });
+  moneyCompact = format({ notation: "compact", maximumFractionDigits: 1 });
   currencySign = moneyRound.formatToParts(0).find((part) => part.type === "currency").value;
 }
 setCurrency("EUR");
@@ -27,11 +29,11 @@ export const moneyWhole = (value) => moneyRound.format(value);
 export const decimalForInput = (value) => (value === null || value === undefined ? "" : number(value, { maximumFractionDigits: 2, useGrouping: false }));
 /** Rounded down: 99,6 % covered is not "100 %". */
 export const percent = (value) => number(Math.floor(value * 100 + 1e-9) / 100, { style: "percent" });
-/** "$ 1,2 M", "$ 350 mil": for the axis of a chart. */
+/** "$ 1,2 M", "$ 350 mil": for the axis of a chart. Browsers write the thousands of Spanish as "350.000". */
 export function moneyShort(value) {
   if (value < 1e4) return moneyRound.format(value);
-  const amount = value >= 1e6 ? t("{n} M", { n: number(value / 1e6) }) : t("{n} mil", { n: number(Math.round(value / 1e3)) });
-  return `${currencySign} ${amount}`;
+  if (language() !== "es") return moneyCompact.format(value);
+  return `${currencySign} ${value >= 1e6 ? `${number(value / 1e6)} M` : `${number(Math.round(value / 1e3))} mil`}`;
 }
 
 /** Reads "3.500,50", "3500,5", "3500.50" or "3.500", and "3,500.50" in English. Returns NaN if it is not a number. */

@@ -99,7 +99,7 @@ export function mount(main, { signal }) {
       apply(proposal, [d]);
       day = d;
       isProposal = false;
-      toast(`${sentence(DAYS[d])}: propuesta para un día ${LEVELS.find(([value]) => value === level)[1].toLowerCase()}. Falta guardar.`, "good", { label: "Deshacer", run: () => { if (!signal.aborted) restore(d, before); } });
+      toast(`${sentence(DAYS[d])}: propuesta para un día ${inside(LEVELS.find(([value]) => value === level)[1])}. Falta guardar.`, "good", { label: "Deshacer", run: () => { if (!signal.aborted) restore(d, before); } });
     } catch (error) {
       if (error.name !== "ApiError") throw error;
       if (!signal.aborted) toast(error.message, "bad");

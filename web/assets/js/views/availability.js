@@ -163,7 +163,7 @@ export function mount(main, { params, signal }) {
       .filter(({ range }) => (!state.reason || range.reason === state.reason) && (state.when === "" || (state.when === "proximas") === (range.to >= today())));
     if (rows.length === 0) return emptyState({ title: data.locks.length === 0 ? "Todavía no hay ausencias cargadas" : "No hay ausencias con estos filtros", text: "Cargá vacaciones, licencias por enfermedad o un franco pedido para que esos días no reciban turnos.", actions: [button("Cargar ausencia", { onClick: () => add.click() })] });
     const stage = (range) => (range.to < today() ? ["plain", "Terminada"] : range.from <= today() ? ["info", "En curso"] : ["plain", "Próxima"]);
-    return dataTable({ caption: "Ausencias", state: table, one: "ausencia", many: "ausencias", rows, columns: [
+    return dataTable({ caption: "Ausencias", state: table, count: (n) => plural(n, "ausencia", "ausencias"), rows, columns: [
       { key: "name", label: "Persona", header: true, sort: ({ person }) => person.name, cell: ({ person }) => h("span", { class: "person" }, avatar(person.name, toneOf(person), "s"), h("a", { class: "row-link", href: link("/equipo/persona", { id: person.id, ver: "ausencias" }) }, person.name)) },
       { key: "reason", label: "Motivo", sort: ({ range }) => lockText(range.reason), cell: ({ range }) => status(`off-${range.reason ?? "none"}`, lockText(range.reason), range.reason ?? "lock") },
       { key: "from", label: "Días", sort: ({ range }) => range.from, cell: ({ range }) => rangeText(range) },

@@ -23,7 +23,7 @@ from app.schemas.guide import GuideArea, GuideDay, GuideDraft, GuideRules, Guide
 from app.schemas.role import RoleCreate
 from app.utils.clock import utcnow
 from app.utils.demand import MEALS, NORMAL, propose_day
-from app.utils.setup import MANAGEMENT, TEMPLATES, USUAL_HOURS, fold, template_for
+from app.utils.setup import USUAL_HOURS, fold, management, template_for, templates
 from app.utils.shift_rules import MINUTES_PER_DAY, open_intervals
 
 STALE = "Someone else has just changed this. Reload and try again"
@@ -60,17 +60,17 @@ def find(db: Session, account: Account, branch_id: int):
 
 def read_guide(db: Session, account: Account, branch_id: int) -> dict:
     branch = get_visible(db, account, Branch, branch_id)
-    return describe(db, branch, find(db, account, branch_id))
+    return describe(db, branch, find(db, account, branch_id), account.language)
 
-def describe(db: Session, branch: Branch, guide: SetupGuide | None) -> dict:
+def describe(db: Session, branch: Branch, guide: SetupGuide | None, language: str) -> dict:
     has = existing(db, branch)
     draft = GuideDraft.model_validate(guide.draft if guide else {})
     return {
         "status": guide.status if guide else "new", "step": guide.step if guide else None, "version": guide.version if guide else 0,
         "draft": draft, "problems": problems_of(draft, has), "existing": has,
         "templates": [
-            {"name": name, "roles": roles, "minimum_staff": low, "maximum_staff": high, "is_management": name == MANAGEMENT[0]}
-            for name, roles, low, high in (*TEMPLATES, MANAGEMENT)
+            {"name": name, "roles": roles, "minimum_staff": low, "maximum_staff": high, "is_management": manages}
+            for manages, usual in ((False, templates(language)), (True, [management(language)])) for name, roles, low, high in usual
         ],
         "messages": guide.messages if guide else [],
     }
@@ -103,7 +103,7 @@ def preview(db: Session, account: Account, branch_id: int, draft: GuideDraft, co
     """What would be saved, without saving anything."""
     has = existing(db, get_visible(db, account, Branch, branch_id))
     if complete:
-        draft = completed(draft, has, account.company)
+        draft = completed(draft, has, account.company, account.language)
     return {"draft": draft, "problems": problems_of(draft, has), "areas": _demand_of(db, branch_id, draft, has)}
 
 
@@ -193,7 +193,7 @@ def _week(draft: GuideDraft, has: dict) -> list[GuideDay]:
         return week
     return [day.model_copy(update={"mode": "closed" if day.week_day in has["closed"] else "free"}) for day in week]
 
-def completed(draft: GuideDraft, has: dict, company: Company) -> GuideDraft:
+def completed(draft: GuideDraft, has: dict, company: Company, language: str) -> GuideDraft:
     """The same draft without anything missing. What is filled in here is marked, so that nobody takes it for an answer."""
     new = draft.model_copy(deep=True)
     marks = set(new.suggested)
@@ -219,7 +219,7 @@ def completed(draft: GuideDraft, has: dict, company: Company) -> GuideDraft:
         new.days = [days[number] for number in range(7)]
 
     if not has["areas"] and not any(not area.is_management for area in new.areas):
-        for place, (name, *_) in enumerate(TEMPLATES[:2]):
+        for place, (name, *_) in enumerate(templates(language)[:2]):
             area = GuideArea(key=free_key(new), name=name)
             new.areas.insert(place, area)
             marks.add(f"area:{area.key}")
@@ -228,11 +228,11 @@ def completed(draft: GuideDraft, has: dict, company: Company) -> GuideDraft:
             new.has_management = any(area.is_management for area in new.areas)
             marks.add("management")
         if new.has_management and not any(area.is_management for area in new.areas):
-            new.areas.append(GuideArea(key=free_key(new), name=MANAGEMENT[0], is_management=True))
+            new.areas.append(GuideArea(key=free_key(new), name=management(language)[0], is_management=True))
         if not new.has_management:
             new.areas = [area for area in new.areas if not area.is_management]
     for area in new.areas:
-        roles, low, high = (MANAGEMENT[1:]) if area.is_management else template_for(area.name)
+        roles, low, high = management(language)[1:] if area.is_management else template_for(area.name, language)
         if area.minimum_staff is None or area.maximum_staff is None or area.maximum_staff < max(1, area.minimum_staff):
             if area.minimum_staff is None and area.maximum_staff is None:
                 area.minimum_staff, area.maximum_staff = low, high

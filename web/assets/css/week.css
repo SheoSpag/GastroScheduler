@@ -274,7 +274,7 @@ button.hour-row:not(:disabled):hover { background: var(--sunk); }
   .gap-table td:nth-child(2) { text-align: right; }
   .gap-table td:nth-child(4) { text-align: right; }
   .gap-table td:nth-child(5) { grid-column: 1 / -1; color: var(--ink-2); font-size: 0.8125rem; }
-  .gap-table td:nth-child(5)::before { content: "Con el puesto y sin bloqueo: "; }
+  .gap-table td:nth-child(5)::before { content: attr(data-label) ": "; }
 }
 
 /* Shift dialog */

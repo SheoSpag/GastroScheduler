@@ -26,5 +26,5 @@ export function renderList(context, state) {
     { key: "stage", label: "Estado", sort: (item) => stageOf(model, item).text, cell: (item) => { const stage = stageOf(model, item); return h("span", { title: model.problems.get(item.shift.id)?.join("; ") }, status(stage.kind, stage.text, stage.icon)); } },
     { key: "more", label: "Acciones", hidden: true, className: "row-actions", cell: (item) => { const more = iconButton(`Acciones del turno de ${person(item).name}, ${shortDate(item.shift.date)}`, "more", () => shiftMenu(context, item, more), { "aria-haspopup": "menu", "aria-expanded": "false" }); return more; } },
   ];
-  return dataTable({ caption: "Turnos de la semana", columns, rows: model.placed.filter((item) => model.matches(item) && shown.has(item.shift.employee_id)), state, one: "turno", many: "turnos" });
+  return dataTable({ caption: "Turnos de la semana", columns, rows: model.placed.filter((item) => model.matches(item) && shown.has(item.shift.employee_id)), state, count: (n) => plural(n, "turno", "turnos") });
 }

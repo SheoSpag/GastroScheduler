@@ -133,7 +133,7 @@ export function mount(main, { params, signal }) {
     const rows = summaries();
     if (rows.length === 0) return emptyState({ title: t("No hay horas en este período"), text: t("Aparecen cuando el equipo marca, o cuando las cargás vos.") });
     const cell = (minutes) => (minutes === 0 ? h("span", { class: "muted" }, "–") : duration(minutes));
-    return h("div", { class: "stack" }, dataTable({ caption: t("Horas por persona"), state: tables.personas, one: t("persona"), many: t("personas"), rows, columns: [
+    return h("div", { class: "stack" }, dataTable({ caption: t("Horas por persona"), state: tables.personas, count: (n) => plural(n, "persona", "personas"), rows, columns: [
       { key: "name", label: t("Persona"), header: true, sort: (row) => nameOf(row.id), cell: (row) => who(row.id, link("/horas", addressOf({ ...state, tab: "dias", person: row.id }))) },
       { key: "planned", label: t("Planificadas"), num: true, sort: (row) => row.planned, cell: (row) => cell(row.planned) },
       { key: "worked", label: t("Trabajadas"), num: true, sort: (row) => row.worked, cell: (row) => h("strong", null, cell(row.worked)) },
@@ -150,7 +150,7 @@ export function mount(main, { params, signal }) {
     const own = (item) => !state.person || item.employee_id === state.person;
     const rows = [...data.entries.filter(own).map((entry) => ({ id: entry.employee_id, when: entry.started_at, date: entry.date, entry })), ...data.missed.filter(own).map((item) => ({ id: item.employee_id, when: item.date, date: item.date, item }))];
     return h("div", null, h("div", { class: "toolbar" }, pick), rows.length === 0 ? emptyState({ title: t("No hay horas en este período"), text: t("Aparecen cuando el equipo marca, o cuando las cargás vos.") })
-      : dataTable({ caption: t("Horas día por día"), state: tables.dias, one: t("día"), many: t("días"), rows, columns: [
+      : dataTable({ caption: t("Horas día por día"), state: tables.dias, count: (n) => plural(n, "día", "días"), rows, columns: [
         { key: "name", label: t("Persona"), header: true, sort: (row) => nameOf(row.id), cell: (row) => who(row.id) },
         { key: "when", label: t("Día"), sort: (row) => row.when, cell: (row) => shortDate(row.date) },
         { key: "planned", label: t("Planificado"), extra: true, cell: ({ entry }) => (entry?.planned_start ? `${time(entry.planned_start)} – ${time(entry.planned_end)}` : h("span", { class: "muted" }, entry ? t("Sin turno") : "–")) },

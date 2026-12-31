@@ -93,7 +93,7 @@ export function mount(main, { params, signal }) {
         && (!filters.area || roles.some((role) => role.area_id === filters.area)) && (!filters.role || person.role_ids.includes(filters.role))
         && (!filters.state || (filters.state === "sin-puesto" ? person.role_ids.length === 0 : filters.state === "sin-acceso" ? person.access !== "active" : state.get(person.id).id === filters.state));
     });
-    count.textContent = rows.length === everybody.length ? plural(rows.length, inactive ? "inactiva" : "persona", inactive ? "inactivas" : "personas") : `${rows.length} de ${plural(everybody.length, "persona", "personas")}`;
+    count.textContent = rows.length === everybody.length ? (inactive ? plural(rows.length, "inactiva", "inactivas") : plural(rows.length, "persona", "personas")) : `${rows.length} de ${plural(everybody.length, "persona", "personas")}`;
     if (rows.length === 0) return replace(body, emptyState({ title: inactive && everybody.length === 0 ? "No hay personas inactivas" : "Nadie coincide con los filtros", actions: [button("Quitar los filtros", { onClick: () => { search.value = ""; Object.assign(filters, { query: "", area: null, role: null, state: "" }); drawTools(); drawList(); search.focus(); } })] }));
 
     const mainStyle = (person) => data.styles.get(data.roleOf.get(Math.min(...person.role_ids))?.area_id) ?? NO_AREA;
@@ -110,7 +110,7 @@ export function mount(main, { params, signal }) {
       { key: "wage", label: "Paga", num: true, wide: true, sort: (person) => hourBase(person), cell: (person) => (amountOf(person) === null ? h("span", { class: "muted" }, "Sin cargar") : h("span", { class: "nowrap" }, money(amountOf(person)), h("span", { class: "cell-sub" }, isSalaried(person) ? "por mes" : "por hora", person.bonuses.length > 0 && `, ${plural(person.bonuses.length, "bono", "bonos")}`))) },
       { key: "more", label: "Acciones", hidden: true, className: "row-actions", cell: (person) => { const more = iconButton(`Acciones de ${person.name}`, "more", () => menuOf(person, more), { "aria-haspopup": "menu", "aria-expanded": "false" }); return more; } },
     ];
-    replace(body, dataTable({ caption: "Personas del equipo", columns, rows, state: table, one: "persona", many: "personas" }));
+    replace(body, dataTable({ caption: "Personas del equipo", columns, rows, state: table, count: (n) => plural(n, "persona", "personas") }));
     if (key) document.querySelector(`main [data-focus-key="${CSS.escape(key)}"]`)?.focus({ preventScroll: true });
   }
 

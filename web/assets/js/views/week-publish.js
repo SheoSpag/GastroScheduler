@@ -6,7 +6,7 @@ import { confirmDialog, openDialog } from "../dialogs.js";
 import { h, replace } from "../dom.js";
 import { translateMessage } from "../errors.js";
 import { checkField, createForm } from "../forms.js";
-import { hours, plural, sentence } from "../format.js";
+import { compareText, hours, plural, sentence } from "../format.js";
 import { icon } from "../icons.js";
 import { openMenu } from "../menu.js";
 import { button, iconButton, notice, skeleton, toast } from "../ui.js";
@@ -184,7 +184,7 @@ export function createPublisher({ branchId, reload, namesOf, onState = () => {},
   /** The shifts of a version by day: [{date, shifts}] */
   function byDay(shifts) {
     const days = new Map();
-    for (const shift of [...shifts].sort((a, b) => a.start_date_time.localeCompare(b.start_date_time) || nameOf(a.employee_id).localeCompare(nameOf(b.employee_id), "es"))) days.set(shift.date, [...(days.get(shift.date) ?? []), shift]);
+    for (const shift of [...shifts].sort((a, b) => a.start_date_time.localeCompare(b.start_date_time) || compareText(nameOf(a.employee_id), nameOf(b.employee_id)))) days.set(shift.date, [...(days.get(shift.date) ?? []), shift]);
     return [...days].map(([date, own]) => ({ date, shifts: own }));
   }
 

@@ -127,7 +127,7 @@ function problemsOf(model) {
     if (item.end - item.start > longest) add(item, `dura más de ${num(longest / 60)} horas`);
     if (person.is_minor && (item.start < item.day * DAY_MINUTES + 6 * 60 || item.end > item.day * DAY_MINUTES + 22 * 60)) add(item, "con 16 o 17 años solo se puede trabajar entre las 6 y las 22");
     const lock = model.locks.get(`${person.id}/${item.shift.date}`);
-    if (lock) add(item, `tiene el día bloqueado: ${lockText(lock.lock_reason).toLowerCase()}`);
+    if (lock) add(item, `tiene el día bloqueado: ${inside(lockText(lock.lock_reason))}`);
     if (model.isClosed(item.day)) add(item, "la sucursal está cerrada ese día");
     else if (item.areaId && !openings.get(item.areaId)?.some(([start, end]) => start <= item.start && end >= item.end)) add(item, "queda fuera del horario del área");
     if (!person.gone && !person.is_active) add(item, "la persona ya no está activa");

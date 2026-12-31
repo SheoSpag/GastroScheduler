@@ -4,7 +4,7 @@ import { DAYS, fullDate } from "../dates.js";
 import { openDialog } from "../dialogs.js";
 import { h, replace } from "../dom.js";
 import { createForm, selectField } from "../forms.js";
-import { hours, num, sentence } from "../format.js";
+import { compareText, hours, num, sentence } from "../format.js";
 import { paidHours, rulesFor, weeklyHours } from "../hours.js";
 import { avatar, button, notice, toast } from "../ui.js";
 import { undoAction } from "./common.js";
@@ -21,7 +21,7 @@ function obstacle(model, person, gives, takes) {
   const others = model.around.filter((item) => item.shift.employee_id === person.id && item !== gives && item !== takes);
   const rest = rulesFor(person).min_rest_minutes;
   if (!person.is_active) return `${person.name} ya no está activa.`;
-  if (lock) return `${person.name} tiene bloqueado el ${DAYS[takes.day]}: ${lockText(lock.lock_reason).toLowerCase()}.`;
+  if (lock) return `${person.name} tiene bloqueado el ${DAYS[takes.day]}: ${inside(lockText(lock.lock_reason))}.`;
   if (others.some((item) => item.day === takes.day)) return `${person.name} ya tiene otro turno el ${DAYS[takes.day]}.`;
   const near = others.find((item) => takes.start < item.end + rest && item.start < takes.end + rest);
   return near ? `${person.name} no llega a descansar ${num(rest / 60)} horas entre ese turno y el del ${DAYS[(near.day + 7) % 7]}.` : null;
@@ -47,7 +47,7 @@ export function openSwapDialog(context, item, other = null) {
   const detail = h("div", { "aria-live": "polite" });
   let form = null;
 
-  const options = swappable(model, item).sort((a, b) => a.day - b.day || personOf(a).name.localeCompare(personOf(b).name, "es"));
+  const options = swappable(model, item).sort((a, b) => a.day - b.day || compareText(personOf(a).name, personOf(b).name));
   const pick = other ? null : selectField({
     name: "other_id", label: "Por el turno de",
     options: [{ value: "", label: "Elegí un turno" }, ...DAYS.map((_, day) => ({ label: sentence(fullDate(dateOf(model, day))), options: options.filter((option) => option.day === day).map((option) => ({ value: option.shift.id, label: `${personOf(option).name}, ${timeRange(option)}, ${model.roleName(option.shift.role_id)}` })) })).filter((group) => group.options.length > 0)],
@@ -81,7 +81,7 @@ export function openSwapDialog(context, item, other = null) {
       done = await post(`/shift/${first.id}/swap`, { version: first.version, other_id: second.id, other_version: second.version, add_roles: roles });
     } catch (error) {
       if (error.name !== "ApiError") throw error;
-      if (error.details?.employee) error.message = `${error.details.employee}: ${error.message.charAt(0).toLowerCase()}${error.message.slice(1)}`;
+      if (error.details?.employee) error.message = `${error.details.employee}: ${inside(error.message)}`;
       if (!isStale(error)) throw error;
       // What is on this dialog is old: it is seen again from the week.
       dialog.close({ force: true });

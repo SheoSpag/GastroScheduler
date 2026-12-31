@@ -21,7 +21,7 @@ function answerFor(model, item, person, day, copy) {
   const there = (model.byCell.get(`${person.id}/${day}`) ?? []).filter((other) => other.shift.id !== item.shift.id);
   if (!copy && there.length === 1 && person.id !== item.shift.employee_id) return { ok: true, swap: there[0], text: `Intercambiar con ${name}` };
   if (model.isClosed(day)) return { ok: false, text: `La sucursal cierra el ${DAYS[day]}` };
-  if (lock) return { ok: false, text: `${name} tiene el día bloqueado: ${lockText(lock.lock_reason).toLowerCase()}` };
+  if (lock) return { ok: false, text: `${name} tiene el día bloqueado: ${inside(lockText(lock.lock_reason))}` };
   if ((model.byCell.get(`${person.id}/${day}`) ?? []).some((other) => copy || other.shift.id !== item.shift.id)) return { ok: false, text: `${name} ya tiene un turno ese día` };
   if (!person.role_ids.includes(item.shift.role_id)) return { ok: true, choose: true, text: person.role_ids.length > 0 ? `${name} no es ${model.roleName(item.shift.role_id)}: vas a elegir el puesto` : `${name} no tiene puestos` };
   return { ok: true, text: `${copy ? "Copiar" : "Mover"} a ${name}, ${DAYS[day]}` };

@@ -50,7 +50,7 @@ function answer(request, approve, reload, withdraw = false) {
       });
     },
   });
-  const body = h("div", { class: "stack-l" }, h("p", null, h("strong", null, request.employee.name), `: ${(KINDS[request.kind] ?? "").toLowerCase()}, ${requestDays(request)}.`),
+  const body = h("div", { class: "stack-l" }, h("p", null, h("strong", null, request.employee.name), `: ${inside(KINDS[request.kind] ?? "")}, ${requestDays(request)}.`),
     h("p", { class: "muted" }, approve ? "Esos días quedan bloqueados: no recibe turnos, ni a mano ni al generar." : withdraw ? "Los días que se habían bloqueado por este pedido vuelven a estar disponibles." : "Los días siguen disponibles para asignarle turnos."), form.el);
   const dialog = openDialog({ title: approve ? "Aprobar el pedido" : withdraw ? "Retirar la aprobación" : "No aprobar el pedido", size: "s", body, isDirty: form.isDirty, isBusy: () => form.busy });
 }

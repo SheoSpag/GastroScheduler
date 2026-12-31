@@ -19,7 +19,7 @@ const isEmail = (login) => Boolean(login?.includes("@"));
 function copyBox(text, label) {
   const state = h("span", { class: "muted", role: "status" });
   const input = h("input", { type: "text", readOnly: true, value: text, "aria-label": label, on: { focus: (event) => event.target.select() } });
-  const copy = button("Copiar", { iconName: "copy", "aria-label": `Copiar ${label.toLowerCase()}`, onClick: async () => {
+  const copy = button("Copiar", { iconName: "copy", "aria-label": `Copiar ${inside(label)}`, onClick: async () => {
     try { await navigator.clipboard.writeText(text); state.textContent = "Copiado."; } catch {
       input.focus();
       state.textContent = document.execCommand("copy") ? "Copiado." : "Quedó seleccionado: copialo con el teclado.";

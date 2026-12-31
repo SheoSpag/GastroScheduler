@@ -438,7 +438,7 @@ const ruleText = (value) => `Turnos de ${num(value.min_shift_minutes / 60)} a ${
 function levelText(context) {
   const open = WEEK.filter((number) => !isShut(context, number));
   const parts = [3, 2, 1].map((level) => [level, open.filter((number) => dayIn(context.draft, number)?.level === level)]).filter(([, days]) => days.length > 0);
-  return parts.map(([level, days]) => `${daysText(days)}: ${levelName(level).toLowerCase()}`).join(". ");
+  return parts.map(([level, days]) => `${daysText(days)}: ${inside(levelName(level))}`).join(". ");
 }
 
 /** One line about a section and how it is: ready | suggested | missing | has (the branch already had it). */
@@ -474,7 +474,7 @@ export function reviewStep(context, { steps, apply, nothingLeft }) {
     days: () => byDay((day) => { const shown = forEditor(day); return line(`${sentence(DAYS[day.week_day])}: ${shown.mode === "closed" ? "cerrado" : shown.mode === "free" ? "según cada área" : hoursText(shown)}`, `day:${day.week_day}`); }),
     areas: () => plainAreas(draft).map((area) => h("li", null, h("strong", null, place(area)), " ", suggestedTag(["area", "staff", "roles"].some((kind) => context.isSuggested(`${kind}:${area.key}`))), h("span", { class: "cell-sub" }, [area.roles.length > 0 ? list(area.roles) : "Sin puestos", area.minimum_staff !== null && area.maximum_staff !== null && sentence(`${staffRange(area)} a la vez`), area.opening_time && describeHours(area)].filter(Boolean).join(". ")))),
     management: () => (draft.has_management === null ? [] : draft.has_management ? leadAreas(draft).map((area) => line(`${area.roles.length > 0 ? list(area.roles) : place(area)}, ${area.minimum_staff === null || area.maximum_staff === null ? "falta cuánta gente" : `${staffRange(area)} a la vez`}`, `staff:${area.key}`)) : [line("Nadie aparte", "management")]),
-    demand: () => WEEK.filter((number) => !isShut(context, number) && dayIn(draft, number)?.level).map((number) => h("li", null, `${sentence(DAYS[number])}: ${levelName(dayIn(draft, number).level).toLowerCase()} `, h("span", { class: "muted", data: { hours: number } }), " ", suggestedTag(context.isSuggested(`level:${number}`)))),
+    demand: () => WEEK.filter((number) => !isShut(context, number) && dayIn(draft, number)?.level).map((number) => h("li", null, `${sentence(DAYS[number])}: ${inside(levelName(dayIn(draft, number).level))} `, h("span", { class: "muted", data: { hours: number } }), " ", suggestedTag(context.isSuggested(`level:${number}`)))),
     rules: () => (draft.rules ? [line(`${ruleText(draft.rules)}. Aviso previo: ${plural(draft.rules.notice_days ?? 0, "día", "días")}. Las pausas ${draft.rules.breaks_paid ? "se pagan" : "no se pagan"}.`, "rules")] : []),
   };
   const cards = own.map((item) => {

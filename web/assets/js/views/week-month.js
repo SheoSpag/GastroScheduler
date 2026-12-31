@@ -31,7 +31,7 @@ export function renderMonth({ model: base, month, filter, openWeek }) {
         return h("td", { class: date === model.today && "is-today" }, h("button", { type: "button", class: ["month-day", monthOf(date) !== month && "is-out"], data: { focusKey: `m-${date}` }, "aria-label": `${fullDate(date)}: ${text}${short ? `, faltan ${hours(missing)}` : ""}${conflict ? ", con conflictos" : ""}. Abrir la semana`, on: { click: () => openWeek(date) } },
           h("span", { class: "month-num" }, h("b", null, dayNumber(date)), (short || conflict) && h("span", { class: "text-bad" }, icon("alert", 16))),
           closed && people === 0 ? h("span", { class: "month-line" }, "Cerrado") : people > 0 && [
-            h("span", { class: "month-line" }, people, h("span", { class: "wide-only" }, ` ${people === 1 ? "persona" : "personas"}, ${hours(worked)}`)),
+            h("span", { class: "month-line" }, people, h("span", { class: "wide-only" }, people === 1 ? ` persona, ${hours(worked)}` : ` personas, ${hours(worked)}`)),
             byName ? items.slice(0, 3).map((item) => h("span", { class: ["month-shift", model.styleOf(item.areaId).tone] }, `${timeRange(item)} ${model.employees.get(item.shift.employee_id).name}`))
               : h("span", { class: "month-areas" }, model.areas.map((area) => {
                 const count = new Set(items.filter((item) => item.areaId === area.id).map((item) => item.shift.employee_id)).size;
